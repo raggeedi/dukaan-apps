@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sql:all": "node scripts/combine-migrations.mjs"
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@journeyapps/wa-sqlite": "^2.0.11",
     "@powersync/react": "^2.3.1",
     "@powersync/web": "^2.7.2",
+    "@supabase/supabase-js": "^2.120.1",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "react": "^19.3.1",

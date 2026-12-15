@@ -1,4 +1,4 @@
-import { db, DEMO_SHOP_ID } from '../db/database';
+import { db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
 
@@ -45,14 +45,14 @@ export async function saveSale(sale: SaleInput) {
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [saleId, DEMO_SHOP_ID, sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange],
+      [saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange],
     );
 
     if (bookChange !== 0) {
       await tx.execute(
         `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, created_at)
          VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
-        [DEMO_SHOP_ID, sale.customerId, bookChange, saleId],
+        [shopId(), sale.customerId, bookChange, saleId],
       );
     }
 
@@ -60,12 +60,12 @@ export async function saveSale(sale: SaleInput) {
       await tx.execute(
         `INSERT INTO sale_items (id, shop_id, sale_id, product_id, qty, unit_price, unit_cost)
          VALUES (uuid(), ?, ?, ?, ?, ?, ?)`,
-        [DEMO_SHOP_ID, saleId, line.product.id, line.qty, line.product.price ?? 0, line.product.cost_price],
+        [shopId(), saleId, line.product.id, line.qty, line.product.price ?? 0, line.product.cost_price],
       );
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
          VALUES (uuid(), ?, ?, ?, 'sale', datetime('now'))`,
-        [DEMO_SHOP_ID, line.product.id, -line.qty],
+        [shopId(), line.product.id, -line.qty],
       );
     }
   });

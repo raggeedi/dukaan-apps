@@ -1,4 +1,4 @@
-import { db, DEMO_SHOP_ID } from '../db/database';
+import { db, shopId } from '../db/database';
 
 // Saves a new client and returns their id, so the checkout can select them.
 export async function addCustomer(name: string, phone: string) {
@@ -6,7 +6,7 @@ export async function addCustomer(name: string, phone: string) {
   await db.execute(
     `INSERT INTO customers (id, shop_id, name, phone, created_at)
      VALUES (?, ?, ?, ?, datetime('now'))`,
-    [id, DEMO_SHOP_ID, name, phone || null],
+    [id, shopId(), name, phone || null],
   );
   return id;
 }
@@ -17,6 +17,6 @@ export async function recordRepayment(customerId: string, amount: number, paidBy
   await db.execute(
     `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, created_at)
      VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
-    [DEMO_SHOP_ID, customerId, -amount, paidBy],
+    [shopId(), customerId, -amount, paidBy],
   );
 }

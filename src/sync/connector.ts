@@ -1,0 +1,65 @@
+import { UpdateType, type AbstractPowerSyncDatabase, type PowerSyncBackendConnector } from '@powersync/web';
+import { supabase, POWERSYNC_URL } from './supabase';
+import { LOCAL_SHOP_ID, shopId } from '../db/database';
+
+// Postgres error codes that will never succeed if we try again
+// (bad data, broken rule, or not allowed by Row Level Security).
+// Such a change is skipped, so it does not block every change after it.
+const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/];
+
+// The "connector" is how PowerSync talks to our backend:
+// 1. fetchCredentials: who is logged in (a Supabase login token)
+// 2. uploadData: send changes made on this phone up to Supabase
+export class SupabaseConnector implements PowerSyncBackendConnector {
+  async fetchCredentials() {
+    const { data } = await supabase!.auth.getSession();
+    if (!data.session) return null; // not logged in: stay offline
+    return { endpoint: POWERSYNC_URL!, token: data.session.access_token };
+  }
+
+  async uploadData(database: AbstractPowerSyncDatabase) {
+    // Changes come in "transactions": a sale and its items go up together.
+    const transaction = await database.getNextCrudTransaction();
+    if (!transaction) return;
+
+    const realShop = shopId();
+    try {
+      for (const change of transaction.crud) {
+        const data: Record<string, unknown> = { ...change.opData };
+        // Rows made before going online belong to the phone's own pretend
+        // shop. Send them up as part of the real online shop instead.
+        if (data.shop_id === LOCAL_SHOP_ID) data.shop_id = realShop;
+
+        let result;
+        if (change.table === 'shops') {
+          // The shop row already exists online (made when you logged in),
+          // so only its name and currency are copied up.
+          if (change.op === UpdateType.DELETE) continue;
+          const patch: Record<string, unknown> = {};
+          if (data.name !== undefined) patch.name = data.name;
+          if (data.currency !== undefined) patch.currency = data.currency;
+          if (Object.keys(patch).length === 0) continue;
+          result = await supabase!.from('shops').update(patch).eq('id', realShop);
+        } else if (change.op === UpdateType.PUT) {
+          result = await supabase!.from(change.table).insert({ ...data, id: change.id });
+          // Already online (we sent it before, then lost the connection): fine.
+          if (result.error?.code === '23505') continue;
+        } else if (change.op === UpdateType.PATCH) {
+          result = await supabase!.from(change.table).update(data).eq('id', change.id);
+        } else {
+          result = await supabase!.from(change.table).delete().eq('id', change.id);
+        }
+        if (result.error) throw result.error;
+      }
+      await transaction.complete(); // tell PowerSync these changes are safe online
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? '';
+      if (NEVER_WORKS.some((pattern) => pattern.test(code))) {
+        console.error('Supabase refused this change, so it was skipped:', error);
+        await transaction.complete();
+      } else {
+        throw error; // e.g. no internet: PowerSync tries again in a few seconds
+      }
+    }
+  }
+}

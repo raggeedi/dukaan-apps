@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
+import { shopId } from './db/database';
 import type { Shop } from './db/schema';
 import { setCurrency } from './lib/money';
 import { BottomNav } from './components/BottomNav';
@@ -15,7 +16,12 @@ export function App() {
 
   // The shop's settings. When the currency changes in More, this query
   // re-runs, the whole app redraws, and every amount shows the new currency.
-  const { data: shops } = useQuery<Shop>('SELECT * FROM shops LIMIT 1');
+  const { data: shops } = useQuery<Shop>(
+    // The current shop first (right after logging in, the phone's old shop row
+    // is still there for a moment, until the online one arrives).
+    'SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1',
+    [shopId()],
+  );
   setCurrency(shops[0]?.currency ?? 'UGX');
 
   return (

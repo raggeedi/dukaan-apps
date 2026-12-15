@@ -8,8 +8,22 @@ export const db = new PowerSyncDatabase({
   database: { dbFilename: 'dukaan.sqlite' },
 });
 
-// Until Supabase is set up, every product belongs to this pretend shop.
-export const DEMO_SHOP_ID = '00000000-0000-0000-0000-000000000001';
+// Before you log in, everything belongs to this pretend shop that only
+// lives on this phone. After logging in, the real online shop's id is saved
+// on the phone and used for every new row instead.
+export const LOCAL_SHOP_ID = '00000000-0000-0000-0000-000000000001';
+const SHOP_KEY = 'dukaan.shopId';
+
+// The shop that new rows belong to.
+export function shopId(): string {
+  return localStorage.getItem(SHOP_KEY) ?? LOCAL_SHOP_ID;
+}
+export function setShopId(id: string | null) {
+  if (id) localStorage.setItem(SHOP_KEY, id);
+  else localStorage.removeItem(SHOP_KEY);
+}
+// True once this phone is linked to an online shop.
+export const isOnlineShop = () => shopId() !== LOCAL_SHOP_ID;
 
 // Fills an empty database with a few products, so the Sell screen has
 // something to show the first time you open the app.
@@ -39,7 +53,7 @@ export async function seedDemoProducts() {
       await tx.execute(
         `INSERT INTO products (id, shop_id, name, price, category, emoji, low_stock_at, created_at)
          VALUES (uuid(), ?, ?, ?, ?, ?, 5, datetime('now'))`,
-        [DEMO_SHOP_ID, name, price, category, emoji],
+        [LOCAL_SHOP_ID, name, price, category, emoji],
       );
     }
   });
@@ -58,7 +72,7 @@ export async function seedDemoCosts() {
     for (const [name, cost] of costs) {
       await tx.execute(
         'UPDATE products SET cost_price = ? WHERE name = ? AND shop_id = ? AND cost_price IS NULL',
-        [cost, name, DEMO_SHOP_ID],
+        [cost, name, LOCAL_SHOP_ID],
       );
     }
   });
@@ -79,7 +93,7 @@ export async function seedDemoStock() {
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
          VALUES (uuid(), ?, ?, ?, 'restock', datetime('now'))`,
-        [DEMO_SHOP_ID, p.id, qty],
+        [LOCAL_SHOP_ID, p.id, qty],
       );
     }
   });
@@ -97,7 +111,7 @@ export async function seedDemoCustomers() {
       await tx.execute(
         `INSERT INTO customers (id, shop_id, name, phone, created_at)
          VALUES (uuid(), ?, ?, ?, datetime('now'))`,
-        [DEMO_SHOP_ID, name, phone],
+        [LOCAL_SHOP_ID, name, phone],
       );
     }
   });
@@ -107,18 +121,18 @@ export async function seedDemoCustomers() {
 // opens, but only adds rows when they are missing.
 export async function ensureShopAndOwner() {
   await db.writeTransaction(async (tx) => {
-    const shop = await tx.getOptional('SELECT id FROM shops WHERE id = ?', [DEMO_SHOP_ID]);
+    const shop = await tx.getOptional('SELECT id FROM shops WHERE id = ?', [LOCAL_SHOP_ID]);
     if (!shop) {
       await tx.execute(
         `INSERT INTO shops (id, name, currency, created_at) VALUES (?, 'My Duka', 'UGX', datetime('now'))`,
-        [DEMO_SHOP_ID],
+        [LOCAL_SHOP_ID],
       );
     }
     const owner = await tx.getOptional("SELECT id FROM staff WHERE role = 'owner'");
     if (!owner) {
       await tx.execute(
         `INSERT INTO staff (id, shop_id, name, role, created_at) VALUES (uuid(), ?, 'Owner', 'owner', datetime('now'))`,
-        [DEMO_SHOP_ID],
+        [LOCAL_SHOP_ID],
       );
     }
   });

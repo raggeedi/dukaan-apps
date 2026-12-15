@@ -1,4 +1,4 @@
-import { db, DEMO_SHOP_ID } from '../db/database';
+import { db, shopId } from '../db/database';
 
 // Stock changes made from the Stock screen. (Sales take stock out in
 // src/sales/saveSale.ts.) Rule: never edit a stock row, only add a new one.
@@ -9,7 +9,7 @@ export async function addStockMove(productId: string, qtyChange: number, reason:
   await db.execute(
     `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
      VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
-    [DEMO_SHOP_ID, productId, qtyChange, reason],
+    [shopId(), productId, qtyChange, reason],
   );
 }
 
@@ -32,13 +32,13 @@ export async function createProduct(p: NewProduct) {
     await tx.execute(
       `INSERT INTO products (id, shop_id, name, barcode, price, cost_price, category, emoji, low_stock_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [id, DEMO_SHOP_ID, p.name, p.barcode || null, p.price, p.costPrice, p.category, p.emoji || '📦', p.lowStockAt],
+      [id, shopId(), p.name, p.barcode || null, p.price, p.costPrice, p.category, p.emoji || '📦', p.lowStockAt],
     );
     if (p.startingStock !== 0) {
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
          VALUES (uuid(), ?, ?, ?, 'restock', datetime('now'))`,
-        [DEMO_SHOP_ID, id, p.startingStock],
+        [shopId(), id, p.startingStock],
       );
     }
   });

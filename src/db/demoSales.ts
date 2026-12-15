@@ -1,4 +1,4 @@
-import { db, DEMO_SHOP_ID } from './database';
+import { db, shopId } from './database';
 
 // Fake clients and 30 days of fake sales, so every screen has something
 // to show while you are learning. It runs only when there are no sales yet.
@@ -57,7 +57,7 @@ export async function seedDemoSales() {
       const { id } = await tx.get<{ id: string }>('SELECT uuid() AS id');
       await tx.execute(
         `INSERT INTO customers (id, shop_id, name, phone, created_at) VALUES (?, ?, ?, ?, ?)`,
-        [id, DEMO_SHOP_ID, name, phone, timeAt(31, 9, 0)],
+        [id, shopId(), name, phone, timeAt(31, 9, 0)],
       );
       clientIds.push(id);
     }
@@ -106,25 +106,25 @@ export async function seedDemoSales() {
         await tx.execute(
           `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [saleId, DEMO_SHOP_ID, customerId, total, paidBy, cashGiven, change, bookChange, createdAt],
+          [saleId, shopId(), customerId, total, paidBy, cashGiven, change, bookChange, createdAt],
         );
         if (bookChange !== 0) {
           await tx.execute(
             `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, created_at)
              VALUES (uuid(), ?, ?, ?, ?, ?)`,
-            [DEMO_SHOP_ID, customerId, bookChange, saleId, createdAt],
+            [shopId(), customerId, bookChange, saleId, createdAt],
           );
         }
         for (const { p, qty } of lines.values()) {
           await tx.execute(
             `INSERT INTO sale_items (id, shop_id, sale_id, product_id, qty, unit_price, unit_cost)
              VALUES (uuid(), ?, ?, ?, ?, ?, ?)`,
-            [DEMO_SHOP_ID, saleId, p.id, qty, p.price, p.cost_price],
+            [shopId(), saleId, p.id, qty, p.price, p.cost_price],
           );
           await tx.execute(
             `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
              VALUES (uuid(), ?, ?, ?, 'sale', ?)`,
-            [DEMO_SHOP_ID, p.id, -qty, createdAt],
+            [shopId(), p.id, -qty, createdAt],
           );
         }
       }
@@ -140,7 +140,7 @@ export async function seedDemoSales() {
           await tx.execute(
             `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, created_at)
              VALUES (uuid(), ?, ?, ?, ?, ?)`,
-            [DEMO_SHOP_ID, clientId, -Math.floor(balance / 2000) * 1000, pick(['cash', 'momo', 'airtel']), timeAt(daysAgo, 17, 30)],
+            [shopId(), clientId, -Math.floor(balance / 2000) * 1000, pick(['cash', 'momo', 'airtel']), timeAt(daysAgo, 17, 30)],
           );
         }
       }
@@ -159,7 +159,7 @@ export async function seedDemoSales() {
         await tx.execute(
           `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
            VALUES (uuid(), ?, ?, ?, ?, ?)`,
-          [DEMO_SHOP_ID, p.id, qty, qty > 0 ? 'restock' : 'adjust', timeAt(1, 19, 0)],
+          [shopId(), p.id, qty, qty > 0 ? 'restock' : 'adjust', timeAt(1, 19, 0)],
         );
       }
     }

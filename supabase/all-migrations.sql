@@ -1,0 +1,302 @@
+-- ALL migrations in one file, to paste into the Supabase SQL editor once.
+-- Made from supabase/migrations/ (run: npm run sql:all). Don't edit by hand.
+
+-- ===== 20261215000000_shops_and_products.sql =====
+-- First Supabase migration: shops, who belongs to them, and products.
+-- Run it once in the Supabase SQL editor (or with `supabase db push`).
+
+-- A shop. Every other row in the app points to one of these.
+create table public.shops (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  currency   text not null default 'UGX',
+  owner_id   uuid not null references auth.users (id),
+  created_at timestamptz not null default now()
+);
+
+-- Which logged-in users may use which shop, and as what.
+create table public.shop_members (
+  shop_id  uuid not null references public.shops (id) on delete cascade,
+  user_id  uuid not null references auth.users (id) on delete cascade,
+  role     text not null default 'cashier' check (role in ('owner', 'cashier')),
+  pin_hash text,
+  primary key (shop_id, user_id)
+);
+
+-- The things a shop sells. Same columns as src/db/schema.ts.
+-- The id has no default on purpose: the phone makes it, so an offline
+-- product already has its final id before it reaches Supabase.
+create table public.products (
+  id           uuid primary key,
+  shop_id      uuid not null references public.shops (id) on delete cascade,
+  name         text not null,
+  barcode      text,
+  price        integer not null check (price >= 0),
+  category     text,
+  emoji        text,
+  low_stock_at integer default 5,
+  created_at   timestamptz not null default now()
+);
+create index products_shop_id_idx on public.products (shop_id);
+
+-- ---------- Row Level Security ----------
+-- With RLS on, a user can only touch rows the policies below allow.
+-- Without it, anyone with the app's public key could read every shop.
+
+alter table public.shops        enable row level security;
+alter table public.shop_members enable row level security;
+alter table public.products     enable row level security;
+
+-- Helper: is the logged-in user a member of this shop?
+-- "security definer" lets it read shop_members even though RLS is on there.
+create function public.is_shop_member(p_shop_id uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from shop_members
+    where shop_id = p_shop_id and user_id = auth.uid()
+  );
+$$;
+
+create policy "members see their shops" on public.shops
+  for select using (public.is_shop_member(id) or owner_id = auth.uid());
+create policy "users create their own shops" on public.shops
+  for insert with check (owner_id = auth.uid());
+
+create policy "members see members of their shops" on public.shop_members
+  for select using (public.is_shop_member(shop_id));
+
+create policy "members read products" on public.products
+  for select using (public.is_shop_member(shop_id));
+create policy "members add products" on public.products
+  for insert with check (public.is_shop_member(shop_id));
+create policy "members edit products" on public.products
+  for update using (public.is_shop_member(shop_id));
+
+-- When someone creates a shop, make them its owner member automatically.
+create function public.add_owner_as_member()
+returns trigger
+language plpgsql security definer set search_path = public
+as $$
+begin
+  insert into shop_members (shop_id, user_id, role) values (new.id, new.owner_id, 'owner');
+  return new;
+end;
+$$;
+
+create trigger shops_add_owner
+  after insert on public.shops
+  for each row execute function public.add_owner_as_member();
+
+-- ===== 20261216000000_stock_moves.sql =====
+-- Second migration: stock moves (every change to how many of a product a shop has).
+-- Run it after the first migration, the same way.
+
+-- Insert-only: a row is never edited or deleted. To fix a mistake, add a new row.
+-- Same columns as stock_moves in src/db/schema.ts.
+create table public.stock_moves (
+  id         uuid primary key,          -- made on the phone, like products
+  shop_id    uuid not null references public.shops (id) on delete cascade,
+  product_id uuid not null references public.products (id) on delete cascade,
+  qty_change integer not null,          -- +10 delivery, -2 sale, +/- count fix
+  reason     text not null check (reason in ('restock', 'sale', 'adjust')),
+  created_at timestamptz not null default now(),  -- time on the phone
+  synced_at  timestamptz not null default now()   -- time it reached the cloud
+);
+create index stock_moves_product_idx on public.stock_moves (product_id);
+create index stock_moves_shop_idx on public.stock_moves (shop_id);
+
+-- Stock on hand per product, always correct after sync.
+-- security_invoker makes the view obey the RLS rules of the tables below.
+create view public.product_stock with (security_invoker = true) as
+  select p.id as product_id, p.shop_id, coalesce(sum(m.qty_change), 0) as on_hand
+  from public.products p
+  left join public.stock_moves m on m.product_id = p.id
+  group by p.id;
+
+alter table public.stock_moves enable row level security;
+
+-- Members may read and add moves for their own shop. There is no update or
+-- delete policy, so nobody can change stock history, even with a tampered phone.
+create policy "members read stock moves" on public.stock_moves
+  for select using (public.is_shop_member(shop_id));
+create policy "members add stock moves" on public.stock_moves
+  for insert with check (public.is_shop_member(shop_id));
+
+-- ===== 20261217000000_customers_and_sales.sql =====
+-- Third migration: clients, and the sales (receipts) with their items.
+-- Same columns as customers, sales and sale_items in src/db/schema.ts.
+
+-- Clients of the shop. A walk-in buyer is not stored here.
+create table public.customers (
+  id         uuid primary key,          -- made on the phone
+  shop_id    uuid not null references public.shops (id) on delete cascade,
+  name       text not null,
+  phone      text,
+  created_at timestamptz not null default now()
+);
+create index customers_shop_idx on public.customers (shop_id);
+
+-- One row per finished sale. Insert-only.
+create table public.sales (
+  id           uuid primary key,
+  shop_id      uuid not null references public.shops (id) on delete cascade,
+  customer_id  uuid references public.customers (id),   -- null = walk-in
+  total        integer not null check (total >= 0),
+  paid_by      text not null check (paid_by in ('cash', 'airtel', 'momo')),
+  cash_given   integer,                                  -- cash only
+  change_given integer,                                  -- cash only
+  created_at   timestamptz not null default now(),       -- time on the phone
+  synced_at    timestamptz not null default now()        -- time it reached the cloud
+);
+create index sales_shop_idx on public.sales (shop_id, created_at);
+create index sales_customer_idx on public.sales (customer_id);
+
+-- What was in each sale, with the price at the moment of sale. Insert-only.
+create table public.sale_items (
+  id         uuid primary key,
+  shop_id    uuid not null references public.shops (id) on delete cascade,
+  sale_id    uuid not null references public.sales (id) on delete cascade,
+  product_id uuid not null references public.products (id),
+  qty        integer not null check (qty > 0),
+  unit_price integer not null check (unit_price >= 0)
+);
+create index sale_items_sale_idx on public.sale_items (sale_id);
+
+alter table public.customers  enable row level security;
+alter table public.sales      enable row level security;
+alter table public.sale_items enable row level security;
+
+-- Clients can be added and edited (e.g. a new phone number).
+create policy "members read customers" on public.customers
+  for select using (public.is_shop_member(shop_id));
+create policy "members add customers" on public.customers
+  for insert with check (public.is_shop_member(shop_id));
+create policy "members edit customers" on public.customers
+  for update using (public.is_shop_member(shop_id));
+
+-- Sales and their items can only be read and added, never changed or deleted.
+create policy "members read sales" on public.sales
+  for select using (public.is_shop_member(shop_id));
+create policy "members add sales" on public.sales
+  for insert with check (public.is_shop_member(shop_id));
+create policy "members read sale items" on public.sale_items
+  for select using (public.is_shop_member(shop_id));
+create policy "members add sale items" on public.sale_items
+  for insert with check (public.is_shop_member(shop_id));
+
+-- ===== 20261218000000_credit_entries.sql =====
+-- Fourth migration: the credit book (who demands money from whom).
+-- Same columns as credit_entries in src/db/schema.ts.
+
+-- How a sale changed the client's book: + you demand it from them,
+-- - they left extra and demand it from you, 0 = paid exactly.
+alter table public.sales add column book_change integer not null default 0;
+
+-- Every change between the shop and a client. Insert-only.
+create table public.credit_entries (
+  id          uuid primary key,          -- made on the phone
+  shop_id     uuid not null references public.shops (id) on delete cascade,
+  customer_id uuid not null references public.customers (id) on delete cascade,
+  amount      integer not null check (amount <> 0),   -- + you demand, − client paid/demands
+  sale_id     uuid references public.sales (id),      -- the sale it came from
+  paid_by     text check (paid_by in ('cash', 'airtel', 'momo')),  -- for repayments
+  created_at  timestamptz not null default now(),     -- time on the phone
+  synced_at   timestamptz not null default now()      -- time it reached the cloud
+);
+create index credit_entries_customer_idx on public.credit_entries (customer_id);
+
+-- Each client's balance: above 0 you demand it, below 0 the client demands it.
+create view public.customer_balances with (security_invoker = true) as
+  select c.id as customer_id, c.shop_id, coalesce(sum(e.amount), 0) as balance
+  from public.customers c
+  left join public.credit_entries e on e.customer_id = c.id
+  group by c.id;
+
+alter table public.credit_entries enable row level security;
+
+-- Read and add only: nobody can quietly erase or change the book.
+create policy "members read credit" on public.credit_entries
+  for select using (public.is_shop_member(shop_id));
+create policy "members add credit" on public.credit_entries
+  for insert with check (public.is_shop_member(shop_id));
+
+-- ===== 20261219000000_buying_price.sql =====
+-- Fifth migration: buying prices, so reports can show profit.
+
+-- What the shop pays for one (optional).
+alter table public.products add column cost_price integer check (cost_price >= 0);
+
+-- The buying price at the moment of sale, so old profit stays correct
+-- even if the buying price changes later.
+alter table public.sale_items add column unit_cost integer check (unit_cost >= 0);
+
+-- ===== 20261220000000_staff.sql =====
+-- Sixth migration: staff who use the app with a PIN (no email login needed).
+-- Same columns as staff in src/db/schema.ts. The shop name and currency
+-- already live in the `shops` table from the first migration.
+
+create table public.staff (
+  id         uuid primary key,          -- made on the phone
+  shop_id    uuid not null references public.shops (id) on delete cascade,
+  name       text not null,
+  role       text not null default 'cashier' check (role in ('owner', 'cashier')),
+  pin_hash   text,                      -- scrambled PIN, never the PIN itself
+  created_at timestamptz not null default now()
+);
+create index staff_shop_idx on public.staff (shop_id);
+
+alter table public.staff enable row level security;
+
+-- Helper: is the logged-in user the owner of this shop?
+create function public.is_shop_owner(p_shop_id uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from shop_members
+    where shop_id = p_shop_id and user_id = auth.uid() and role = 'owner'
+  );
+$$;
+
+-- Everyone in the shop can see the staff list (to switch user),
+-- but only the owner can add, change or remove staff.
+create policy "members read staff" on public.staff
+  for select using (public.is_shop_member(shop_id));
+create policy "owner adds staff" on public.staff
+  for insert with check (public.is_shop_owner(shop_id));
+create policy "owner edits staff" on public.staff
+  for update using (public.is_shop_owner(shop_id));
+create policy "owner removes staff" on public.staff
+  for delete using (public.is_shop_owner(shop_id));
+
+-- Only the owner may change the shop's name or currency.
+create policy "owner edits shop" on public.shops
+  for update using (public.is_shop_owner(id));
+
+-- ===== 20261221000000_online_sync.sql =====
+-- Seventh migration: what online sync needs.
+
+-- 1. Logged-in users may use the tables (Row Level Security above still
+--    decides WHICH rows). Supabase usually does this already; this makes sure.
+grant select, insert, update, delete on all tables in schema public to authenticated;
+
+-- 2. The owner may delete rows, so "Clear demo data" works online too.
+--    Cashiers still can't delete or change sales, stock or the credit book.
+create policy "owner deletes products" on public.products
+  for delete using (public.is_shop_owner(shop_id));
+create policy "owner deletes stock moves" on public.stock_moves
+  for delete using (public.is_shop_owner(shop_id));
+create policy "owner deletes customers" on public.customers
+  for delete using (public.is_shop_owner(shop_id));
+create policy "owner deletes sales" on public.sales
+  for delete using (public.is_shop_owner(shop_id));
+create policy "owner deletes sale items" on public.sale_items
+  for delete using (public.is_shop_owner(shop_id));
+create policy "owner deletes credit" on public.credit_entries
+  for delete using (public.is_shop_owner(shop_id));
+
+-- 3. A "publication" tells Postgres to send every change to PowerSync,
+--    which then passes it on to the phones. It must be called "powersync".
+create publication powersync for all tables;
