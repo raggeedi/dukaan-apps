@@ -38,6 +38,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/components/CustomerSheet.tsx` | One client's page in the book: balance, Record payment, history. |
 | `src/components/NewClientSheet.tsx` | Form to add a client from the Credit tab. |
 | `src/lib/dates.ts` | Shows saved times in the phone's own time zone, and works out where "today" starts. |
+| `src/db/demoSales.ts` | Fake clients and 30 days of fake sales for learning. Runs only when there are no sales. Remove its call in `main.tsx` for a real shop. |
 | `src/screens/ReportScreen.tsx` | The Report tab: sales, profit, money in by method, credit, top sellers, recent sales. |
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
 | `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
