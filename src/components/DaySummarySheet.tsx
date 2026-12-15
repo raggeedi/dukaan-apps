@@ -1,0 +1,184 @@
+import { useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { useQuery } from '@powersync/react';
+import { shopId } from '../db/database';
+import type { Shop } from '../db/schema';
+import { periodStart } from '../lib/dates';
+import { formatMoney } from '../lib/money';
+import { PAYMENT_METHODS } from '../lib/payments';
+import { useSession } from '../session/SessionContext';
+
+type Totals = { count: number; sales: number; credit_given: number };
+type MoneyRow = { paid_by: string; amount: number };
+type StaffRow = { staff_id: string | null; name: string | null; count: number; amount: number };
+type ItemRow = { product_id: string; name: string; emoji: string | null; qty: number };
+
+// "Today's summary": one page for the end of the day, to read, share on
+// WhatsApp or print. Everything comes from this phone's data, so it works offline.
+export function DaySummarySheet({ onClose }: { onClose: () => void }) {
+  const { isOwner } = useSession(); // profit and staff are only for the owner
+  const start = useMemo(() => periodStart(0), []); // since midnight today
+
+  const { data: shops } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
+  const { data: totalsRows } = useQuery<Totals>(
+    `SELECT COUNT(*) AS count,
+            COALESCE(SUM(total), 0) AS sales,
+            COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
+     FROM sales WHERE created_at >= ?`,
+    [start],
+  );
+  // Money that came in, per method: what was kept from sales plus credit paid back.
+  const { data: money } = useQuery<MoneyRow>(
+    `SELECT paid_by, SUM(amount) AS amount FROM (
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ?
+       UNION ALL
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND created_at >= ?
+     ) GROUP BY paid_by`,
+    [start, start],
+  );
+  const { data: profitRows } = useQuery<{ profit: number }>(
+    `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
+     FROM sale_items i JOIN sales s ON s.id = i.sale_id
+     WHERE s.created_at >= ?`,
+    [start],
+  );
+  const { data: byStaff } = useQuery<StaffRow>(
+    `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
+     FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
+     WHERE s.created_at >= ?
+     GROUP BY s.staff_id
+     ORDER BY amount DESC`,
+    [start],
+  );
+  const { data: items } = useQuery<ItemRow>(
+    `SELECT i.product_id, p.name, p.emoji, SUM(i.qty) AS qty
+     FROM sale_items i
+     JOIN sales s ON s.id = i.sale_id
+     JOIN products p ON p.id = i.product_id
+     WHERE s.created_at >= ?
+     GROUP BY i.product_id
+     ORDER BY qty DESC, p.name`,
+    [start],
+  );
+
+  const shopName = shops[0]?.name ?? 'My Duka';
+  const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
+  const profit = profitRows[0]?.profit ?? 0;
+  const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
+  const day = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const salesWord = (n: number) => `${n} ${n === 1 ? 'sale' : 'sales'}`;
+
+  // The same summary as a short text message, for WhatsApp.
+  function summaryText() {
+    const lines = [`*${shopName} · Today, ${day}*`, `Sales: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
+    if (isOwner) lines.push(`Profit: ${formatMoney(profit)}`);
+    lines.push('');
+    for (const m of PAYMENT_METHODS) lines.push(`${m.label}: ${formatMoney(moneyFor(m.id))}`);
+    lines.push(`Sold on credit: ${formatMoney(totals.credit_given)}`);
+    lines.push(`Cash in the drawer: ${formatMoney(moneyFor('cash'))}`);
+    if (isOwner && byStaff.length > 0) {
+      lines.push('');
+      for (const s of byStaff) lines.push(`${s.name ?? 'Unknown'}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
+    }
+    if (items.length > 0) {
+      const top = items.slice(0, 5).map((i) => `${i.name} ${i.qty}`);
+      const more = items.length > 5 ? ` +${items.length - 5} more` : '';
+      lines.push('', `Items: ${top.join(', ')}${more}`);
+    }
+    return lines.join('\n');
+  }
+
+  function shareOnWhatsApp() {
+    // wa.me opens WhatsApp with the message ready; you pick who to send it to.
+    window.open(`https://wa.me/?text=${encodeURIComponent(summaryText())}`, '_blank');
+  }
+
+  // createPortal puts the page straight inside <body>, so printing can hide
+  // the rest of the app (see @media print in styles.css).
+  return createPortal(
+    <div className="sheet-backdrop summary-portal" onClick={onClose}>
+      <div className="sheet print-area" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2>Today · {day}</h2>
+          <button className="link-button no-print" onClick={onClose}>
+            Close
+          </button>
+        </div>
+
+        <div className="summary-total">
+          <small>{shopName} · total sales</small>
+          <strong>{formatMoney(totals.sales)}</strong>
+          <span>
+            {salesWord(totals.count)}
+            {isOwner && (
+              <>
+                {' '}
+                · profit <b className="c-pos">{formatMoney(profit)}</b>
+              </>
+            )}
+          </span>
+        </div>
+
+        <h3>Money in</h3>
+        {PAYMENT_METHODS.map((m) => (
+          <div className="history-row" key={m.id}>
+            <span>
+              {m.icon} {m.label}
+            </span>
+            <strong>{formatMoney(moneyFor(m.id))}</strong>
+          </div>
+        ))}
+        <div className="history-row">
+          <span>📒 Sold on credit</span>
+          <strong className="c-amb">{formatMoney(totals.credit_given)}</strong>
+        </div>
+
+        <h3>Cash in the drawer</h3>
+        <div className="history-row">
+          <span>
+            Should be in the drawer
+            <small>cash sales − change + credit paid back in cash</small>
+          </span>
+          <strong>{formatMoney(moneyFor('cash'))}</strong>
+        </div>
+
+        {isOwner && (
+          <>
+            <h3>By staff</h3>
+            {byStaff.length === 0 && <p className="sheet-note">No sales yet today.</p>}
+            {byStaff.map((s) => (
+              <div className="history-row" key={s.staff_id ?? 'unknown'}>
+                <span>
+                  {s.name ?? 'Unknown'}
+                  <small>{salesWord(s.count)}</small>
+                </span>
+                <strong>{formatMoney(s.amount)}</strong>
+              </div>
+            ))}
+          </>
+        )}
+
+        <h3>Items sold</h3>
+        {items.length === 0 && <p className="sheet-note">Nothing sold yet today.</p>}
+        {items.map((i) => (
+          <div className="history-row" key={i.product_id}>
+            <span>
+              {i.emoji} {i.name}
+            </span>
+            <strong>{i.qty}</strong>
+          </div>
+        ))}
+
+        <div className="row-buttons summary-buttons no-print">
+          <button className="primary-button" onClick={shareOnWhatsApp}>
+            Share on WhatsApp
+          </button>
+          <button className="secondary-button" onClick={() => window.print()}>
+            Print / PDF
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

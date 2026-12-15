@@ -397,3 +397,20 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: var(--ink);
   font-weight: 500;
 }
+
+/* Today's summary (Report → 📄 Today's summary) */
+.summary-open { width: 100%; margin-bottom: 12px; }
+.summary-total { display: flex; flex-direction: column; align-items: center; padding: 8px 0 4px; text-align: center; }
+.summary-total small { color: var(--mute); }
+.summary-total strong { font-size: 32px; font-weight: 800; }
+.summary-total span { color: var(--mute); }
+.summary-buttons { margin-top: 16px; }
+.summary-buttons button { flex: 1; }
+
+/* Printing the summary: print only the summary page, without buttons. */
+@media print {
+  body > *:not(.summary-portal) { display: none !important; }
+  .summary-portal { position: static; background: none; display: block; }
+  .print-area { width: 100%; max-height: none; overflow: visible; border-radius: 0; background: #fff; }
+  .no-print { display: none !important; }
+}

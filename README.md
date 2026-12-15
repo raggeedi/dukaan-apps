@@ -170,3 +170,7 @@ On an online shop, a worker can log in on their own phone:
 Every sale, credit payment and stock change remembers who made it (`staff_id`): the worker logged in on their own phone, or whoever is picked under **Switch user**. The owner sees **Report → Sales by staff**, and each recent sale shows what was sold (like "2× Bread, 1× Soda +1 more") and says "by Amina". Sales from before this change show as "Unknown".
 
 On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the phone sends (`supabase/migrations/20261223000000_staff_on_sales.sql`).
+
+## Today's summary
+
+**Report → 📄 Today's summary** opens one page for the end of the day: total sales (and profit for the owner), money in by cash / Airtel / MoMo, sold on credit, the cash that should be in the drawer, sales by staff (owner only), and every item sold. **Share on WhatsApp** opens WhatsApp with the summary as a text message, and you pick who gets it. **Print / PDF** prints only the summary page. The code is in `src/components/DaySummarySheet.tsx`.
