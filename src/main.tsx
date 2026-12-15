@@ -1,8 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PowerSyncContext } from '@powersync/react';
-import { db, seedDemoProducts, seedDemoStock, seedDemoCustomers, seedDemoCosts } from './db/database';
+import {
+  db,
+  seedDemoProducts,
+  seedDemoStock,
+  seedDemoCustomers,
+  seedDemoCosts,
+  ensureShopAndOwner,
+  demoWasCleared,
+} from './db/database';
 import { seedDemoSales } from './db/demoSales';
+import { SessionProvider } from './session/SessionContext';
 import { App } from './App';
 import './styles.css';
 
@@ -10,23 +19,28 @@ import './styles.css';
 async function start() {
   // 1. Open the local SQLite database (creates it on first run).
   await db.init();
-  // 2. Add sample products if the database is empty.
-  await seedDemoProducts();
-  // 3. Give the demo products a starting stock count (only the first time).
-  await seedDemoStock();
-  //    ...and two sample clients.
-  await seedDemoCustomers();
-  //    ...and demo buying prices, for profit on the Report.
-  await seedDemoCosts();
-  //    ...and 30 days of fake sales and clients (remove for a real shop).
-  await seedDemoSales();
+  // 2. Make sure the shop and its owner exist.
+  await ensureShopAndOwner();
+
+  // 3. Fill an empty app with demo data, unless the owner cleared it
+  //    (More → Clear demo data). Each step only adds what is missing.
+  if (!demoWasCleared()) {
+    await seedDemoProducts(); // products
+    await seedDemoStock(); // their starting stock
+    await seedDemoCustomers(); // two sample clients
+    await seedDemoCosts(); // buying prices, for profit
+    await seedDemoSales(); // 30 days of fake sales and more clients
+  }
 
   // 4. Draw the app. PowerSyncContext hands the database to every screen,
   //    so any component can call useQuery() to read from it.
+  //    SessionProvider remembers who is using the app (owner or cashier).
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <PowerSyncContext.Provider value={db}>
-        <App />
+        <SessionProvider>
+          <App />
+        </SessionProvider>
       </PowerSyncContext.Provider>
     </StrictMode>,
   );
