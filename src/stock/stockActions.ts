@@ -16,6 +16,7 @@ export async function addStockMove(productId: string, qtyChange: number, reason:
 export type NewProduct = {
   name: string;
   price: number;
+  costPrice: number | null; // buying price, optional
   category: string;
   emoji: string;
   barcode: string;
@@ -29,9 +30,9 @@ export async function createProduct(p: NewProduct) {
     // We make the id here (not in SQL) because the stock row needs it too.
     const { id } = await tx.get<{ id: string }>('SELECT uuid() AS id');
     await tx.execute(
-      `INSERT INTO products (id, shop_id, name, barcode, price, category, emoji, low_stock_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [id, DEMO_SHOP_ID, p.name, p.barcode || null, p.price, p.category, p.emoji || '📦', p.lowStockAt],
+      `INSERT INTO products (id, shop_id, name, barcode, price, cost_price, category, emoji, low_stock_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [id, DEMO_SHOP_ID, p.name, p.barcode || null, p.price, p.costPrice, p.category, p.emoji || '📦', p.lowStockAt],
     );
     if (p.startingStock !== 0) {
       await tx.execute(
@@ -41,4 +42,9 @@ export async function createProduct(p: NewProduct) {
       );
     }
   });
+}
+
+// Saves a product's buying price (used to work out profit).
+export async function setCostPrice(productId: string, cost: number) {
+  await db.execute('UPDATE products SET cost_price = ? WHERE id = ?', [cost, productId]);
 }

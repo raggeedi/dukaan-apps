@@ -37,7 +37,8 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/screens/CreditScreen.tsx` | The Credit tab: who you demand money from, and who demands money from you. |
 | `src/components/CustomerSheet.tsx` | One client's page in the book: balance, Record payment, history. |
 | `src/components/NewClientSheet.tsx` | Form to add a client from the Credit tab. |
-| `src/lib/dates.ts` | Shows saved times in the phone's own time zone. |
+| `src/lib/dates.ts` | Shows saved times in the phone's own time zone, and works out where "today" starts. |
+| `src/screens/ReportScreen.tsx` | The Report tab: sales, profit, money in by method, credit, top sellers, recent sales. |
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
 | `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
 | `src/components/ProductForm.tsx` | The New product form. |
@@ -70,6 +71,13 @@ row in `credit_entries`, and the balance is the sum of their rows:
 - Below zero means **the client demands** that money from you. It is taken off
   their next purchase automatically.
 - Walk-in buyers have no book: they pay in full and get their change.
+
+## How the report works
+
+Every number on the Report tab is worked out from the sales saved on the phone,
+so it works offline. Profit = (selling price − buying price) × quantity, using the
+buying price saved with each sale. Products with no buying price are left out of
+profit (the Report says how many).
 
 ## Live site and previews
 

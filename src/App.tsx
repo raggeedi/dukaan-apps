@@ -3,6 +3,7 @@ import { BottomNav } from './components/BottomNav';
 import { SellScreen } from './screens/SellScreen';
 import { StockScreen } from './screens/StockScreen';
 import { CreditScreen } from './screens/CreditScreen';
+import { ReportScreen } from './screens/ReportScreen';
 
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
@@ -13,7 +14,8 @@ export function App() {
       {tab === 'sell' && <SellScreen />}
       {tab === 'stock' && <StockScreen />}
       {tab === 'credit' && <CreditScreen />}
-      {(tab === 'report' || tab === 'more') && <ComingSoon name={tab} />}
+      {tab === 'report' && <ReportScreen />}
+      {tab === 'more' && <ComingSoon name={tab} />}
       <BottomNav active={tab} onChange={setTab} />
     </div>
   );

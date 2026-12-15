@@ -11,8 +11,10 @@ const products = new Table({
   shop_id: column.text,
   name: column.text,
   barcode: column.text,
-  // Price in whole money units (e.g. 500 means UGX 500).
+  // Selling price in whole money units (e.g. 500 means UGX 500).
   price: column.integer,
+  // Buying price: what the shop pays for one. Optional, used for profit.
+  cost_price: column.integer,
   category: column.text,
   emoji: column.text,
   // Show a "low stock" warning when stock falls to this number.
@@ -77,6 +79,8 @@ const sale_items = new Table(
     product_id: column.text,
     qty: column.integer,
     unit_price: column.integer,
+    // The buying price at the moment of sale (empty if unknown), for profit.
+    unit_cost: column.integer,
   },
   { indexes: { sale: ['sale_id'] } },
 );

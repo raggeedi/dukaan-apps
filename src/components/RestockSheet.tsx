@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
-import { addStockMove } from '../stock/stockActions';
+import { addStockMove, setCostPrice } from '../stock/stockActions';
 
 type Props = { product: ProductWithStock; onClose: () => void };
 
@@ -9,6 +9,7 @@ type Props = { product: ProductWithStock; onClose: () => void };
 export function RestockSheet({ product, onClose }: Props) {
   const [arrived, setArrived] = useState(1);
   const [counted, setCounted] = useState('');
+  const [cost, setCost] = useState(product.cost_price != null ? String(product.cost_price) : '');
 
   async function addDelivery() {
     await addStockMove(product.id, arrived, 'restock');
@@ -20,6 +21,11 @@ export function RestockSheet({ product, onClose }: Props) {
     // app says 10, shelf has 8, so we add a row of -2.
     const difference = Number(counted) - product.on_hand;
     await addStockMove(product.id, difference, 'adjust');
+    onClose();
+  }
+
+  async function saveCost() {
+    await setCostPrice(product.id, Math.round(Number(cost)));
     onClose();
   }
 
@@ -63,6 +69,20 @@ export function RestockSheet({ product, onClose }: Props) {
           />
           <button className="secondary-button" disabled={counted === ''} onClick={fixCount}>
             Set count
+          </button>
+        </div>
+
+        <h3>Buying price (for profit)</h3>
+        <div className="count-row">
+          <input
+            type="number"
+            inputMode="numeric"
+            placeholder="What you pay for one"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+          />
+          <button className="secondary-button" disabled={cost === ''} onClick={saveCost}>
+            Save
           </button>
         </div>
       </div>
