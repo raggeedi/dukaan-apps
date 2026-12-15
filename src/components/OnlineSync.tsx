@@ -58,6 +58,8 @@ export function OnlineSync() {
         : status.dataFlowStatus.downloading
           ? 'Getting changes…'
           : 'Up to date ✓';
+    // If PowerSync could not connect or send, show why, to help fix setup.
+    const problem = status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError;
     return (
       <div className="card settings-card">
         <p className="sheet-note">
@@ -72,6 +74,7 @@ export function OnlineSync() {
             </>
           )}
         </p>
+        {problem && <p className="sheet-note c-neg">Problem: {problem.message}</p>}
         <button className="link-button danger" onClick={logOut}>
           Log out (empties this phone, your data stays online)
         </button>
