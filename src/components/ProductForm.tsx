@@ -5,10 +5,13 @@ import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './BarcodeScanner';
 import { db } from '../db/database';
 
-type Props = { onClose: () => void };
+type Props = {
+  onClose: () => void;
+  initialBarcode?: string; // filled in when you scanned a code that no product has yet
+};
 
 // The "New product" form on the Stock screen.
-export function ProductForm({ onClose }: Props) {
+export function ProductForm({ onClose, initialBarcode = '' }: Props) {
   // Each box on the form has its own piece of state.
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
@@ -16,7 +19,7 @@ export function ProductForm({ onClose }: Props) {
   const { isOwner } = useSession(); // only the owner sees buying prices
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [emoji, setEmoji] = useState('');
-  const [barcode, setBarcode] = useState('');
+  const [barcode, setBarcode] = useState(initialBarcode);
   const [startingStock, setStartingStock] = useState('0');
   const [lowStockAt, setLowStockAt] = useState('5');
   const [scanning, setScanning] = useState(false);

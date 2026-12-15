@@ -29,7 +29,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/App.tsx` | The frame: shows the current screen and the bottom tab bar. |
 | `src/db/schema.ts` | Lists the local tables and their columns. Must match Supabase. |
 | `src/db/database.ts` | Creates the local SQLite database and the demo products. |
-| `src/screens/SellScreen.tsx` | The Sell screen: search, category chips, product grid, cart. Opens the cart, then the checkout. |
+| `src/screens/SellScreen.tsx` | The Sell screen: search, scan, category chips, product grid (with a "+ New product" tile for the owner), cart. Opens the cart, then the checkout. |
 | `src/components/CheckoutSheet.tsx` | Checkout: walk-in or client, Cash / Airtel Money / MTN MoMo, and change to give. |
 | `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
 | `src/customers/customerActions.ts` | Adds a new client. |

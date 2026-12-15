@@ -12,6 +12,7 @@ import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { db } from '../db/database';
+import { ProductForm } from '../components/ProductForm';
 
 const categories = ['All', ...CATEGORIES];
 
@@ -22,8 +23,9 @@ export function SellScreen() {
   const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
   const [message, setMessage] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [adding, setAdding] = useState(false); // the New product form is open
   const cart = useCart();
-  const { staff } = useSession();
+  const { staff, isOwner } = useSession();
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops LIMIT 1');
 
   // Ask the LOCAL database for products. useQuery re-runs by itself
@@ -52,7 +54,7 @@ export function SellScreen() {
       showMessage(`Added ${product.name}`);
     } else {
       setSearch(code); // the grid will show "No products found"
-      showMessage(`No product has barcode ${code}. Add it in Stock.`);
+      showMessage(`No product has barcode ${code}. Tap + New product to add it.`);
     }
   }
 
@@ -112,6 +114,13 @@ export function SellScreen() {
         {products.map((p) => (
           <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => cart.add(p)} />
         ))}
+        {/* Owner only: a tile at the end of the grid to add a new product. */}
+        {isOwner && (
+          <button className="product-card add-tile" onClick={() => setAdding(true)}>
+            <span className="product-emoji">＋</span>
+            <span className="product-name">New product</span>
+          </button>
+        )}
       </div>
 
       {/* The blue bar only shows when something is in the cart. */}
@@ -135,6 +144,14 @@ export function SellScreen() {
 
       {panel === 'checkout' && (
         <CheckoutSheet total={cart.total} onConfirm={finishSale} onBack={() => setPanel('cart')} />
+      )}
+
+      {adding && (
+        <ProductForm
+          onClose={() => setAdding(false)}
+          // If the search box holds a scanned barcode, put it in the form.
+          initialBarcode={/^\d{6,}$/.test(search) ? search : ''}
+        />
       )}
 
       {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
