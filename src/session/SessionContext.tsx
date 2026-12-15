@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Staff } from '../db/schema';
-import { onlineRole, onlineUserId } from '../db/database';
+import { onlineRole, onlineUserId, setCurrentStaffId } from '../db/database';
 
 // "Who is using the app right now" (the owner or a cashier), shared with
 // every screen through React context, so any screen can call useSession().
@@ -27,6 +27,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const workerPhone = onlineRole() === 'cashier';
   if (workerPhone) {
     const me = everyone.find((s) => s.user_id && s.user_id === onlineUserId()) ?? null;
+    setCurrentStaffId(me?.id ?? null);
     return (
       <SessionContext.Provider value={{ staff: me, isOwner: false, workerPhone, switchTo: () => {} }}>
         {children}
@@ -36,6 +37,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // The saved person, or the owner if nobody was saved (or they were removed).
   const staff = everyone.find((s) => s.id === staffId) ?? everyone.find((s) => s.role === 'owner') ?? null;
+  setCurrentStaffId(staff?.id ?? null);
 
   function switchTo(id: string) {
     localStorage.setItem(STAFF_KEY, id);

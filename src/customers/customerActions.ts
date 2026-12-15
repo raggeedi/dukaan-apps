@@ -1,4 +1,4 @@
-import { db, shopId } from '../db/database';
+import { currentStaffId, db, shopId } from '../db/database';
 
 // Saves a new client and returns their id, so the checkout can select them.
 export async function addCustomer(name: string, phone: string) {
@@ -15,8 +15,8 @@ export async function addCustomer(name: string, phone: string) {
 // so their balance (the sum of their entries) goes down.
 export async function recordRepayment(customerId: string, amount: number, paidBy: string) {
   await db.execute(
-    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
-    [shopId(), customerId, -amount, paidBy],
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+    [shopId(), customerId, -amount, paidBy, currentStaffId()],
   );
 }

@@ -22,8 +22,15 @@ type TopRow = {
   qty: number;
   amount: number;
 };
+type StaffRow = {
+  staff_id: string | null;
+  name: string | null;
+  count: number;
+  amount: number;
+};
 type RecentRow = {
   id: string;
+  staff_name: string | null;
   total: number;
   paid_by: string;
   created_at: string;
@@ -92,10 +99,25 @@ export function ReportScreen() {
     [start],
   );
 
-  // 5. The last ten sales, with the client's name (empty for walk-ins).
+  // 5. Sales by staff: how much each person sold (empty name = unknown,
+  //    for sales made before we saved who made them).
+  const { data: byStaff } = useQuery<StaffRow>(
+    `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
+     FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
+     WHERE s.created_at >= ?
+     GROUP BY s.staff_id
+     ORDER BY amount DESC`,
+    [start],
+  );
+
+  // 6. The last ten sales, with the client's name (empty for walk-ins)
+  //    and who made the sale.
   const { data: recent } = useQuery<RecentRow>(
-    `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change, c.name AS customer_name
-     FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+    `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
+            c.name AS customer_name, st.name AS staff_name
+     FROM sales s
+     LEFT JOIN customers c ON c.id = s.customer_id
+     LEFT JOIN staff st ON st.id = s.staff_id
      WHERE s.created_at >= ?
      ORDER BY s.created_at DESC
      LIMIT 10`,
@@ -108,6 +130,7 @@ export function ReportScreen() {
   const methodLabel = (id: string) => PAYMENT_METHODS.find((m) => m.id === id);
 
   const topMax = Math.max(1, ...top.map((t) => t.qty));
+  const staffMax = Math.max(1, ...byStaff.map((s) => s.amount));
   // Up or down compared with the period before.
   const prevSales = prevRows[0]?.sales ?? 0;
   const change = prevSales > 0 ? Math.round(((summary.sales - prevSales) / prevSales) * 100) : null;
@@ -184,6 +207,27 @@ export function ReportScreen() {
           })}
         </div>
 
+        {isOwner && (
+          <div className="card">
+            <h3 className="card-title">Sales by staff</h3>
+            {byStaff.length === 0 && <p className="sheet-note">No sales yet.</p>}
+            {byStaff.map((s) => (
+              <div className="method-row" key={s.staff_id ?? 'unknown'}>
+                <span>
+                  {s.name ?? 'Unknown'}
+                  <small className="row-sub">
+                    {s.count} {s.count === 1 ? 'sale' : 'sales'}
+                  </small>
+                </span>
+                <div className="bar">
+                  <div className="bar-fill top" style={{ width: `${(s.amount / staffMax) * 100}%` }} />
+                </div>
+                <strong>{formatShort(s.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="card">
           <h3 className="card-title">Top sellers</h3>
           {top.length === 0 && <p className="sheet-note">No sales yet.</p>}
@@ -210,6 +254,7 @@ export function ReportScreen() {
                 <small>
                   {formatTime(r.created_at)} · {methodLabel(r.paid_by)?.label}
                   {r.book_change > 0 ? ' · on credit' : ''}
+                  {r.staff_name && <span className="by-staff">by {r.staff_name}</span>}
                 </small>
               </span>
               <strong className={r.book_change > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>

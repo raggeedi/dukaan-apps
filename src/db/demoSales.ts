@@ -104,8 +104,8 @@ export async function seedDemoSales() {
 
         const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
         await tx.execute(
-          `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM staff WHERE role = 'owner' LIMIT 1), ?)`,
           [saleId, shopId(), customerId, total, paidBy, cashGiven, change, bookChange, createdAt],
         );
         if (bookChange !== 0) {

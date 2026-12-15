@@ -379,3 +379,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .scanner-type .primary-button { width: auto; padding: 0 18px; margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Sales by staff (Report): "34 sales" under the name, and "by Amina" on recent sales. */
+.row-sub {
+  display: block;
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 0.8rem;
+}
+.by-staff {
+  display: block;
+  color: var(--brand);
+  font-weight: 700;
+}
