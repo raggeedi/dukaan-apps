@@ -5,11 +5,33 @@ import type { Shop } from '../db/schema';
 
 const connector = new SupabaseConnector();
 
-// Start syncing (used after logging in, and every time the app opens).
-export async function startSync() {
-  if (!supabase || shopId() === LOCAL_SHOP_ID) return;
+// If linking the phone to the online shop failed, why (shown on the More tab).
+export let linkProblem = '';
+
+// Start syncing (runs every time the app opens).
+// If someone is logged in but this phone is not linked to the online shop yet
+// (for example linking failed last time), try linking again first.
+let started: Promise<void> = Promise.resolve();
+export function startSync() {
+  started = runSync();
+  return started;
+}
+// Wait until the start-up sync step above has finished (used by the More tab).
+export function whenStarted() {
+  return started;
+}
+async function runSync() {
+  if (!supabase) return;
   const { data } = await supabase.auth.getSession();
-  if (data.session) await db.connect(connector);
+  if (!data.session) return;
+  try {
+    if (shopId() === LOCAL_SHOP_ID) await linkShop(data.session.user.id);
+    linkProblem = '';
+  } catch (error) {
+    linkProblem = (error as Error).message;
+    return;
+  }
+  await db.connect(connector);
 }
 
 export type LoginResult = 'ok' | 'check-email';
@@ -24,7 +46,13 @@ export async function logIn(email: string, password: string, newAccount: boolean
   // New accounts must click the link in their email first.
   if (!data.session) return 'check-email';
 
-  const userId = data.session.user.id;
+  await linkShop(data.session.user.id);
+  await db.connect(connector);
+  return 'ok';
+}
+
+// Link this phone to the logged-in person's online shop.
+async function linkShop(userId: string) {
   const { data: member, error: memberError } = await supabase!
     .from('shop_members')
     .select('shop_id')
@@ -52,8 +80,6 @@ export async function logIn(email: string, password: string, newAccount: boolean
     if (shopError) throw shopError;
     setShopId(id);
   }
-  await db.connect(connector);
-  return 'ok';
 }
 
 // Log out: stop syncing and empty this phone. The data stays safe online.

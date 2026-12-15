@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStatus } from '@powersync/react';
 import { onlineConfigured, missingSettings } from '../sync/supabase';
-import { currentEmail, logIn, logOut } from '../sync/account';
+import { currentEmail, linkProblem, logIn, logOut, whenStarted } from '../sync/account';
 import { formatTime } from '../lib/dates';
 
 // The "Online" card on the More tab: log in to back up the shop online
@@ -14,10 +14,12 @@ export function OnlineSync() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [problemText, setProblemText] = useState('');
 
   useEffect(() => {
-    currentEmail().then((e) => {
+    Promise.all([currentEmail(), whenStarted()]).then(([e]) => {
       setEmail(e);
+      setProblemText(linkProblem);
       setChecked(true);
     });
   }, []);
@@ -59,7 +61,7 @@ export function OnlineSync() {
           ? 'Getting changes…'
           : 'Up to date ✓';
     // If PowerSync could not connect or send, show why, to help fix setup.
-    const problem = status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError;
+    const problem = problemText || (status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError)?.message;
     return (
       <div className="card settings-card">
         <p className="sheet-note">
@@ -74,7 +76,7 @@ export function OnlineSync() {
             </>
           )}
         </p>
-        {problem && <p className="sheet-note c-neg">Problem: {problem.message}</p>}
+        {problem && <p className="sheet-note c-neg">Problem: {problem}</p>}
         <button className="link-button danger" onClick={logOut}>
           Log out (empties this phone, your data stays online)
         </button>
@@ -87,8 +89,8 @@ export function OnlineSync() {
   return (
     <div className="card settings-card form">
       <p className="sheet-note">
-        Log in to back up your shop and use it on more than one phone. On the first phone, what is on it goes
-        online. On another phone, its own data is replaced by the online shop.
+        Log in to back up your shop and use it on more than one phone. On the first phone, what is on it goes online. On
+        another phone, its own data is replaced by the online shop.
       </p>
       <input
         type="email"

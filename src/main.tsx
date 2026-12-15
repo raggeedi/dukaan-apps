@@ -26,15 +26,13 @@ import './styles.css';
 async function start() {
   // 1. Open the local SQLite database (creates it on first run).
   await db.init();
-  if (isOnlineShop()) {
-    // 2a. This phone is linked to an online shop: the shop, staff and all
-    //     data come from Supabase. Start syncing (works offline too: it
-    //     keeps trying in the background until there is internet).
-    startSync();
-  } else {
-    // 2b. Offline-only phone: make sure the shop and its owner exist.
+  if (!isOnlineShop()) {
+    // 2a. Offline-only phone: make sure the shop and its owner exist.
     await ensureShopAndOwner();
   }
+  // 2b. If someone is logged in, start syncing with the online shop (works
+  //     offline too: it keeps trying in the background until there is internet).
+  startSync();
 
   // 3. Fill an empty app with demo data, unless the owner cleared it
   //    (More → Clear demo data) or this phone is linked to an online shop.
