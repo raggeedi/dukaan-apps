@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStatus } from '@powersync/react';
-import { onlineConfigured } from '../sync/supabase';
+import { onlineConfigured, missingSettings } from '../sync/supabase';
 import { currentEmail, logIn, logOut } from '../sync/account';
 import { formatTime } from '../lib/dates';
 
@@ -26,6 +26,7 @@ export function OnlineSync() {
     return (
       <div className="card settings-card">
         <p className="sheet-note">Online backup is not set up in this version of the app yet.</p>
+        <p className="sheet-note">Missing: {missingSettings.join(', ')}</p>
       </div>
     );
   }

@@ -12,6 +12,15 @@ export const POWERSYNC_URL = import.meta.env.VITE_POWERSYNC_URL as string | unde
 // True when all three are set, so the app can go online.
 export const onlineConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY && POWERSYNC_URL);
 
+// The names of any settings that are empty, shown on the More tab to help fix setup.
+export const missingSettings = [
+  ['VITE_SUPABASE_URL', SUPABASE_URL],
+  ['VITE_SUPABASE_ANON_KEY', SUPABASE_KEY],
+  ['VITE_POWERSYNC_URL', POWERSYNC_URL],
+]
+  .filter(([, value]) => !value)
+  .map(([name]) => name as string);
+
 // The Supabase client: used for logging in and for sending changes up.
 // When the app is not configured yet, it is null and the app stays offline-only.
 export const supabase = onlineConfigured ? createClient(SUPABASE_URL!, SUPABASE_KEY!) : null;
