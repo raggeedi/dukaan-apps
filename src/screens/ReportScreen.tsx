@@ -31,12 +31,19 @@ type StaffRow = {
 type RecentRow = {
   id: string;
   staff_name: string | null;
+  items: string | null;
   total: number;
   paid_by: string;
   created_at: string;
   customer_name: string | null;
   book_change: number;
 };
+
+// "2× Bread, 1× Water, 3× Soap" → "2× Bread, 1× Water +1 more", so long sales fit on one line.
+function shortItems(items: string) {
+  const parts = items.split(', ');
+  return parts.length <= 2 ? items : `${parts.slice(0, 2).join(', ')} +${parts.length - 2} more`;
+}
 
 // The Report tab. Everything is worked out from the sales saved on this
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
@@ -114,7 +121,10 @@ export function ReportScreen() {
   //    and who made the sale.
   const { data: recent } = useQuery<RecentRow>(
     `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
-            c.name AS customer_name, st.name AS staff_name
+            c.name AS customer_name, st.name AS staff_name,
+            (SELECT group_concat(i.qty || '× ' || p.name, ', ')
+             FROM sale_items i JOIN products p ON p.id = i.product_id
+             WHERE i.sale_id = s.id) AS items
      FROM sales s
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
@@ -254,6 +264,7 @@ export function ReportScreen() {
                 <small>
                   {formatTime(r.created_at)} · {methodLabel(r.paid_by)?.label}
                   {r.book_change > 0 ? ' · on credit' : ''}
+                  {r.items && <span className="sale-items">{shortItems(r.items)}</span>}
                   {r.staff_name && <span className="by-staff">by {r.staff_name}</span>}
                 </small>
               </span>

@@ -392,3 +392,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: var(--brand);
   font-weight: 700;
 }
+.sale-items {
+  display: block;
+  color: var(--ink);
+  font-weight: 500;
+}
