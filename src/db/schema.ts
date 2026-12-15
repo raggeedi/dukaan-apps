@@ -59,9 +59,10 @@ const sales = new Table(
     // For cash only: what the buyer handed over, and the change given back.
     cash_given: column.integer,
     change_given: column.integer,
-    // The part of the total the client did not pay now (0 if paid in full).
-    // It is also written to credit_entries, so it shows in their lend book.
-    on_credit: column.integer,
+    // How this sale changed the client's book (also saved in credit_entries):
+    // +4500 = they paid 4,500 less (you demand it), -2000 = they paid 2,000
+    // extra and left it (they demand it from you), 0 = paid exactly.
+    book_change: column.integer,
     created_at: column.text,
   },
   { indexes: { customer: ['customer_id'] } },
@@ -80,17 +81,20 @@ const sale_items = new Table(
   { indexes: { sale: ['sale_id'] } },
 );
 
-// The lend book: every change to what a client owes. Never edited.
-// A client's balance is simply the sum of their amounts.
+// The credit book: every change between the shop and a client. Never edited.
+// A client's balance is the sum of their amounts:
+//   above 0 = you demand that much from the client,
+//   below 0 = the client demands that much from you.
 const credit_entries = new Table(
   {
     shop_id: column.text,
     customer_id: column.text,
-    // +3500 = the client now owes 3,500 more. -2000 = they paid back 2,000.
+    // +3500 = you now demand 3,500 more from the client.
+    // -2000 = the client paid 2,000 (back, or extra they left with you).
     amount: column.integer,
-    // The sale that created the debt (empty for a repayment).
+    // The sale this came from (empty for a payment made on the Credit tab).
     sale_id: column.text,
-    // How a repayment was made: 'cash', 'airtel' or 'momo' (empty for debt).
+    // How a Credit-tab payment was made: 'cash', 'airtel' or 'momo'.
     paid_by: column.text,
     created_at: column.text,
   },

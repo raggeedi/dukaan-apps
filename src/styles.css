@@ -194,8 +194,11 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: #e0e9ff; color: #1d4ed8; font-weight: 800; font-size: 20px;
   display: grid; place-items: center;
 }
-.balance { font-weight: 800; color: #16a34a; }
-.balance.owes { color: #b45309; }
+.balance { display: flex; flex-direction: column; align-items: flex-end; font-weight: 800; color: #16a34a; }
+.balance small { font-size: 11px; font-weight: 600; }
+.balance.you-demand { color: #b45309; }
+.balance.client-demands { color: #1d4ed8; }
+.change-box.demand { background: #e0e9ff; color: #1e3a8a; }
 .history-row {
   display: flex; justify-content: space-between; align-items: center;
   padding: 10px 0; border-bottom: 1px solid #e2e8f0;
@@ -203,5 +206,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .history-row span:first-child { display: flex; flex-direction: column; }
 .history-row small { color: #64748b; }
 .amount { font-weight: 700; }
-.amount.owes { color: #b45309; }
+.amount.you-demand { color: #b45309; }
 .amount.paid { color: #16a34a; }
+.extra-choice { margin-top: 12px; }

@@ -8,7 +8,7 @@ import { formatTime } from '../lib/dates';
 
 type Props = { customerId: string; onClose: () => void };
 
-// One client's page in the lend book: balance, "Record payment", history.
+// One client's page in the credit book: balance, "Record payment", history.
 export function CustomerSheet({ customerId, onClose }: Props) {
   const [amount, setAmount] = useState('');
   const [paidBy, setPaidBy] = useState<PaymentMethod>('cash');
@@ -31,6 +31,12 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   }
 
   const methodLabel = (id: string | null) => PAYMENT_METHODS.find((m) => m.id === id)?.label ?? '';
+  // Plain words for one line of history.
+  function historyLabel(e: CreditEntry) {
+    const amount = e.amount ?? 0;
+    if (!e.sale_id) return `Paid · ${methodLabel(e.paid_by)}`;
+    return amount > 0 ? 'Sale · paid less' : 'Sale · paid extra';
+  }
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -41,10 +47,14 @@ export function CustomerSheet({ customerId, onClose }: Props) {
         </div>
         <p className="sheet-note">{client?.phone ?? 'No phone'}</p>
 
-        <div className={balance > 0 ? 'change-box credit' : 'change-box'}>
-          <span>{balance > 0 ? 'Owes you' : 'Paid up'}</span>
-          <strong>{formatMoney(Math.max(0, balance))}</strong>
+        {/* Above 0: you demand money from the client. Below 0: they demand it from you. */}
+        <div className={balance > 0 ? 'change-box credit' : balance < 0 ? 'change-box demand' : 'change-box'}>
+          <span>{balance > 0 ? 'You demand' : balance < 0 ? 'Client demands' : 'Clear'}</span>
+          <strong>{formatMoney(Math.abs(balance))}</strong>
         </div>
+        {balance < 0 && (
+          <p className="sheet-note">This is taken off their next purchase automatically.</p>
+        )}
 
         {balance > 0 && (
           <>
@@ -84,10 +94,10 @@ export function CustomerSheet({ customerId, onClose }: Props) {
         {entries.map((e) => (
           <div className="history-row" key={e.id}>
             <span>
-              <strong>{(e.amount ?? 0) > 0 ? 'Took on credit' : `Paid · ${methodLabel(e.paid_by)}`}</strong>
+              <strong>{historyLabel(e)}</strong>
               <small>{formatTime(e.created_at)}</small>
             </span>
-            <span className={(e.amount ?? 0) > 0 ? 'amount owes' : 'amount paid'}>
+            <span className={(e.amount ?? 0) > 0 ? 'amount you-demand' : 'amount paid'}>
               {(e.amount ?? 0) > 0 ? '+' : '−'}
               {formatMoney(Math.abs(e.amount ?? 0))}
             </span>

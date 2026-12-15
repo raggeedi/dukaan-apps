@@ -9,6 +9,8 @@ export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
   paidBy: PaymentMethod;
   cashGiven: number | null;
+  clientCredit: number; // money we hold for this client, used up on this sale
+  keepExtra: boolean; // client overpaid: keep the extra in the book
 };
 
 type Props = {
@@ -18,7 +20,8 @@ type Props = {
 };
 
 // The second step of selling, after the cart:
-// 1) who is buying (walk-in or a saved client), 2) how they pay, 3) change.
+// 1) who is buying (walk-in or a saved client), 2) how they pay,
+// 3) cash given: change, or for a client the difference goes in the book.
 export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
   const [buyer, setBuyer] = useState<'walkin' | 'client'>('walkin');
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -28,6 +31,8 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
   const [newPhone, setNewPhone] = useState('');
   const [paidBy, setPaidBy] = useState<PaymentMethod>('cash');
   const [cashGiven, setCashGiven] = useState('');
+  // When a client pays extra: keep it in the book (true) or give change (false).
+  const [keepExtra, setKeepExtra] = useState(true);
 
   // Clients whose name or phone matches the search box.
   const { data: clients } = useQuery<Customer>(
@@ -35,17 +40,34 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
     [`%${search}%`, `%${search}%`],
   );
 
-  // Change = cash handed over minus the total. Negative means not enough yet.
+  const isClient = buyer === 'client' && customerId !== null;
+
+  // The selected client's balance in the book (+ you demand, − client demands).
+  const { data: balanceRows } = useQuery<{ balance: number }>(
+    'SELECT COALESCE(SUM(amount), 0) AS balance FROM credit_entries WHERE customer_id = ?',
+    [customerId ?? ''],
+  );
+  const balance = isClient ? (balanceRows[0]?.balance ?? 0) : 0;
+  // If the client demands money from us, it is used up first on this sale.
+  const clientCredit = Math.min(Math.max(0, -balance), total);
+  const toPay = total - clientCredit;
+
+  // Difference = cash handed over minus what they must pay now.
   const given = Number(cashGiven) || 0;
-  const change = given - total;
-  // Handy buttons: the exact amount and the next round notes above the total.
-  const quickAmounts = [total, ...[1000, 2000, 5000, 10000, 20000, 50000].filter((n) => n > total)].slice(0, 4);
+  const difference = given - toPay;
+  // Handy buttons: the exact amount and the next round notes above it.
+  const quickAmounts = [toPay, ...[1000, 2000, 5000, 10000, 20000, 50000].filter((n) => n > toPay)].slice(0, 4);
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
-  const isClient = buyer === 'client' && customerId !== null;
-  // A client may pay less: the rest goes on credit. A walk-in must pay in full.
-  const paymentReady = paidBy !== 'cash' || (cashGiven !== '' && (change >= 0 || isClient));
-  const shortOnCredit = paidBy === 'cash' && cashGiven !== '' && change < 0 && isClient;
+  // A client may pay less (you demand the rest). A walk-in must pay in full.
+  const paymentReady = paidBy !== 'cash' || (cashGiven !== '' && (difference >= 0 || isClient));
+  const cashEntered = paidBy === 'cash' && cashGiven !== '';
+
+  // Words on the Confirm button.
+  let confirmLabel = `Confirm payment · ${formatMoney(toPay)}`;
+  if (cashEntered && isClient && difference < 0) confirmLabel = `Confirm · You demand ${formatMoney(-difference)}`;
+  if (cashEntered && isClient && difference > 0 && keepExtra)
+    confirmLabel = `Confirm · Client demands ${formatMoney(difference)}`;
 
   async function saveNewClient() {
     if (newName.trim() === '') return;
@@ -62,6 +84,8 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
       customerId: buyer === 'client' ? customerId : null,
       paidBy,
       cashGiven: paidBy === 'cash' ? given : null,
+      clientCredit,
+      keepExtra,
     });
   }
 
@@ -127,6 +151,17 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
           </div>
         )}
 
+        {isClient && balance > 0 && (
+          <p className="sheet-note">You already demand {formatMoney(balance)} from this client.</p>
+        )}
+        {isClient && clientCredit > 0 && (
+          <div className="change-box demand">
+            <span>Client's money used</span>
+            <strong>−{formatMoney(clientCredit)}</strong>
+          </div>
+        )}
+        {clientCredit > 0 && <p className="sheet-note">Left to pay now: {formatMoney(toPay)}</p>}
+
         {/* ---- 2. How are they paying ---- */}
         <h3>How are they paying?</h3>
         <div className="pay-methods">
@@ -157,33 +192,52 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
             <div className="chips quick-cash">
               {quickAmounts.map((n) => (
                 <button key={n} className="chip" onClick={() => setCashGiven(String(n))}>
-                  {n === total ? 'Exact' : n.toLocaleString('en-US')}
+                  {n === toPay ? 'Exact' : n.toLocaleString('en-US')}
                 </button>
               ))}
             </div>
-            {cashGiven !== '' && change >= 0 && (
-              <div className="change-box">
-                <span>Change to give</span>
-                <strong>{formatMoney(change)}</strong>
+
+            {/* Paid extra. Walk-in: give change. Client: keep it in the book, or give change. */}
+            {cashEntered && difference > 0 && isClient && (
+              <div className="segmented extra-choice">
+                <button className={keepExtra ? 'active' : ''} onClick={() => setKeepExtra(true)}>
+                  Keep in book
+                </button>
+                <button className={!keepExtra ? 'active' : ''} onClick={() => setKeepExtra(false)}>
+                  Give change
+                </button>
               </div>
             )}
-            {cashGiven !== '' && change < 0 && (
-              // Short: a client's shortfall goes to the lend book; a walk-in can't.
+            {cashEntered && difference > 0 && isClient && keepExtra ? (
+              <div className="change-box demand">
+                <span>Client demands</span>
+                <strong>{formatMoney(difference)}</strong>
+              </div>
+            ) : (
+              cashEntered &&
+              difference >= 0 && (
+                <div className="change-box">
+                  <span>Change to give</span>
+                  <strong>{formatMoney(difference)}</strong>
+                </div>
+              )
+            )}
+
+            {/* Paid less. Client: you demand the rest. Walk-in: not allowed. */}
+            {cashEntered && difference < 0 && (
               <div className={isClient ? 'change-box credit' : 'change-box short'}>
-                <span>{isClient ? 'Goes on credit' : 'Still short'}</span>
-                <strong>{formatMoney(-change)}</strong>
+                <span>{isClient ? 'You demand' : 'Still short'}</span>
+                <strong>{formatMoney(-difference)}</strong>
               </div>
             )}
-            {cashGiven !== '' && change < 0 && !isClient && (
-              <p className="sheet-note">Choose a client to put the rest on credit.</p>
+            {cashEntered && difference < 0 && !isClient && (
+              <p className="sheet-note">Choose a client to demand the rest later.</p>
             )}
           </>
         )}
 
         <button className="primary-button" disabled={!buyerReady || !paymentReady} onClick={confirm}>
-          {shortOnCredit
-            ? `Confirm · ${formatMoney(-change)} on credit`
-            : `Confirm payment · ${formatMoney(total)}`}
+          {confirmLabel}
         </button>
       </div>
     </div>
