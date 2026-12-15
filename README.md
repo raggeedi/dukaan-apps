@@ -141,10 +141,10 @@ The app always works offline first. Logging in (More → Online backup) links th
 | `supabase/all-migrations.sql` | Every migration in one file, to paste into a new Supabase project once. |
 | `powersync/sync-config.yaml` | Which rows PowerSync sends to each phone: everything of the logged-in person's shop. |
 | `.env.example` | The 3 settings the app needs. Copy to `.env.local` on your computer. |
+| `.env.production` | The shop's real 3 public settings, used by every Cloudflare build (preview and live). |
 
 The first phone that logs in sends everything on it up and becomes the online shop. Another phone that logs in with the same account gets the online shop's data, and its own data is replaced.
 
 The 3 settings are public values. Never put the Supabase secret / `service_role` key or the database password in the app, in `.env` files that get committed, or in chat.
 
-On Cloudflare the 3 settings go under dukaan-apps → **Settings → Build → Variables and secrets**. They are read when the app is built, so after you change them the app only picks them up on the next build.
-If the More tab still says "Online backup is not set up", check that the 3 settings are in the **Build** section (not the first "Variables and Secrets" box, which is for the running server) and that each name has the right value.
+The real settings live in `.env.production`, so every build gets them. (Cloudflare's own Build variables did not reach PR preview builds, so we keep them in the code instead.) If the More tab says "Online backup is not set up", it lists which setting is missing: check that file.
