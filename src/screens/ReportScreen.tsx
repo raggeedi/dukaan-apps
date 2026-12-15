@@ -1,32 +1,50 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@powersync/react';
-import { formatMoney } from '../lib/money';
-import { formatTime, periodStart } from '../lib/dates';
-import { PAYMENT_METHODS } from '../lib/payments';
-import { useSession } from '../session/SessionContext';
+import { useMemo, useState } from "react";
+import { useQuery } from "@powersync/react";
+import { formatMoney, formatShort } from "../lib/money";
+import { formatTime, periodStart } from "../lib/dates";
+import { PAYMENT_METHODS } from "../lib/payments";
+import { useSession } from "../session/SessionContext";
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
-  { id: 'today', label: 'Today', daysBack: 0 },
-  { id: 'week', label: '7 days', daysBack: 6 },
-  { id: 'month', label: '30 days', daysBack: 29 },
+  { id: "today", label: "Today", daysBack: 0, before: "yesterday" },
+  { id: "week", label: "7 days", daysBack: 6, before: "the 7 days before" },
+  { id: "month", label: "30 days", daysBack: 29, before: "the 30 days before" },
 ];
 
 type Summary = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
 type ProfitRow = { profit: number; unknown_qty: number };
-type TopRow = { product_id: string; name: string; emoji: string | null; qty: number; amount: number };
-type RecentRow = { id: string; total: number; paid_by: string; created_at: string; customer_name: string | null };
+type TopRow = {
+  product_id: string;
+  name: string;
+  emoji: string | null;
+  qty: number;
+  amount: number;
+};
+type RecentRow = {
+  id: string;
+  total: number;
+  paid_by: string;
+  created_at: string;
+  customer_name: string | null;
+  book_change: number;
+};
 
 // The Report tab. Everything is worked out from the sales saved on this
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
 export function ReportScreen() {
-  const [periodId, setPeriodId] = useState('today');
+  const [periodId, setPeriodId] = useState("today");
   // Cashiers can see sales but not profit.
   const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
   // useMemo: work out the start time only when the period changes.
   const start = useMemo(() => periodStart(period.daysBack), [period.daysBack]);
+  // The same length of time just before, to compare with (today vs yesterday).
+  const prevStart = useMemo(
+    () => periodStart(period.daysBack * 2 + 1),
+    [period.daysBack],
+  );
 
   // 1. How many sales, how much they came to, and how much went on credit.
   const { data: summaryRows } = useQuery<Summary>(
@@ -35,6 +53,12 @@ export function ReportScreen() {
             COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
      FROM sales WHERE created_at >= ?`,
     [start],
+  );
+
+  // 1b. Sales in the period before, for the "▲ +5%" line.
+  const { data: prevRows } = useQuery<{ sales: number }>(
+    "SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE created_at >= ? AND created_at < ?",
+    [prevStart, start],
   );
 
   // 2. Money that actually came in, per payment method: what was kept from
@@ -73,7 +97,7 @@ export function ReportScreen() {
 
   // 5. The last ten sales, with the client's name (empty for walk-ins).
   const { data: recent } = useQuery<RecentRow>(
-    `SELECT s.id, s.total, s.paid_by, s.created_at, c.name AS customer_name
+    `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change, c.name AS customer_name
      FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
      WHERE s.created_at >= ?
      ORDER BY s.created_at DESC
@@ -86,16 +110,29 @@ export function ReportScreen() {
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
   const methodLabel = (id: string) => PAYMENT_METHODS.find((m) => m.id === id);
 
+  const topMax = Math.max(1, ...top.map((t) => t.qty));
+  // Up or down compared with the period before.
+  const prevSales = prevRows[0]?.sales ?? 0;
+  const change =
+    prevSales > 0
+      ? Math.round(((summary.sales - prevSales) / prevSales) * 100)
+      : null;
+
   return (
     <div className="screen">
       <header className="sell-header">
         <h1>Report</h1>
         <p>
-          {summary.count} sale{summary.count === 1 ? '' : 's'} · {period.label.toLowerCase()}
+          {summary.count} sale{summary.count === 1 ? "" : "s"} ·{" "}
+          {period.label.toLowerCase()}
         </p>
-        <div className="chips">
+        <div className="hero-seg">
           {PERIODS.map((p) => (
-            <button key={p.id} className={p.id === periodId ? 'chip active' : 'chip'} onClick={() => setPeriodId(p.id)}>
+            <button
+              key={p.id}
+              className={p.id === periodId ? "active" : ""}
+              onClick={() => setPeriodId(p.id)}
+            >
               {p.label}
             </button>
           ))}
@@ -103,80 +140,103 @@ export function ReportScreen() {
       </header>
 
       <div className="report">
-        <div className="tiles">
-          <div className="tile">
-            <span>Sales</span>
-            <strong>{formatMoney(summary.sales)}</strong>
+        {/* Colours have one job each: near-black totals, green profit,
+            amber for credit (money not in yet), red when going down. */}
+        <div className="kpis">
+          <div className="kpi">
+            <small>Sales</small>
+            <strong>{formatShort(summary.sales)}</strong>
+            {change !== null && (
+              <em className={change >= 0 ? "c-pos" : "c-neg"}>
+                {change >= 0 ? "▲ +" : "▼ "}
+                {change}% on {period.before}
+              </em>
+            )}
           </div>
           {isOwner && (
-            <div className="tile profit">
-              <span>Profit</span>
-              <strong>{formatMoney(profit.profit)}</strong>
+            <div className="kpi profit">
+              <small>Profit</small>
+              <strong className={profit.profit < 0 ? "c-neg" : ""}>
+                {formatShort(profit.profit)}
+              </strong>
+              <em className="c-pos">Money you made</em>
             </div>
           )}
-          <div className="tile">
-            <span>Money in</span>
-            <strong>{formatMoney(moneyIn)}</strong>
+          <div className="kpi">
+            <small>Money in</small>
+            <strong>{formatShort(moneyIn)}</strong>
+            <em>Cash and phone money</em>
           </div>
-          <div className="tile credit">
-            <span>Sold on credit</span>
-            <strong>{formatMoney(summary.credit_given)}</strong>
+          <div className="kpi credit">
+            <small>Sold on credit</small>
+            <strong>{formatShort(summary.credit_given)}</strong>
+            <em className="c-amb">Not paid yet</em>
           </div>
         </div>
         {isOwner && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {profit.unknown_qty} item{profit.unknown_qty === 1 ? '' : 's'} sold had no buying price, so they are not
-            in the profit. Add one on the Stock tab.
+            {profit.unknown_qty} item{profit.unknown_qty === 1 ? "" : "s"} sold
+            had no buying price, so they are not in the profit. Add one on the
+            Stock tab.
           </p>
         )}
 
-        <h3>Money in by method</h3>
         <div className="card">
+          <h3 className="card-title">Money in by method</h3>
           {PAYMENT_METHODS.map((m) => {
-            const amount = money.find((row) => row.paid_by === m.id)?.amount ?? 0;
-            const share = moneyIn > 0 ? Math.round((amount / moneyIn) * 100) : 0;
+            const amount =
+              money.find((row) => row.paid_by === m.id)?.amount ?? 0;
+            const share =
+              moneyIn > 0 ? Math.round((amount / moneyIn) * 100) : 0;
             return (
               <div className="method-row" key={m.id}>
-                <span>
-                  {m.icon} {m.label}
-                </span>
+                <span>{m.label}</span>
                 <div className="bar">
-                  <div className={`bar-fill ${m.id}`} style={{ width: `${share}%` }} />
+                  <div
+                    className={`bar-fill ${m.id}`}
+                    style={{ width: `${share}%` }}
+                  />
                 </div>
-                <strong>{formatMoney(amount)}</strong>
+                <strong>{formatShort(amount)}</strong>
               </div>
             );
           })}
         </div>
 
-        <h3>Top sellers</h3>
         <div className="card">
+          <h3 className="card-title">Top sellers</h3>
           {top.length === 0 && <p className="sheet-note">No sales yet.</p>}
-          {top.map((t, i) => (
-            <div className="history-row" key={t.product_id}>
+          {top.map((t) => (
+            <div className="method-row" key={t.product_id}>
               <span>
-                <strong>
-                  {i + 1}. {t.emoji} {t.name}
-                </strong>
-                <small>{t.qty} sold</small>
+                {t.emoji} {t.name}
               </span>
-              <strong>{formatMoney(t.amount)}</strong>
+              <div className="bar">
+                <div
+                  className="bar-fill top"
+                  style={{ width: `${(t.qty / topMax) * 100}%` }}
+                />
+              </div>
+              <strong>{t.qty} sold</strong>
             </div>
           ))}
         </div>
 
-        <h3>Recent sales</h3>
         <div className="card">
+          <h3 className="card-title">Recent sales</h3>
           {recent.length === 0 && <p className="sheet-note">No sales yet.</p>}
           {recent.map((r) => (
             <div className="history-row" key={r.id}>
               <span>
-                <strong>{r.customer_name ?? 'Walk-in'}</strong>
+                <strong>{r.customer_name ?? "Walk-in"}</strong>
                 <small>
                   {formatTime(r.created_at)} · {methodLabel(r.paid_by)?.label}
+                  {r.book_change > 0 ? " · on credit" : ""}
                 </small>
               </span>
-              <strong>{formatMoney(r.total)}</strong>
+              <strong className={r.book_change > 0 ? "c-amb" : ""}>
+                {formatMoney(r.total)}
+              </strong>
             </div>
           ))}
         </div>
