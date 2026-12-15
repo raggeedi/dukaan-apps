@@ -145,3 +145,5 @@ The app always works offline first. Logging in (More → Online backup) links th
 The first phone that logs in sends everything on it up and becomes the online shop. Another phone that logs in with the same account gets the online shop's data, and its own data is replaced.
 
 The 3 settings are public values. Never put the Supabase secret / `service_role` key or the database password in the app, in `.env` files that get committed, or in chat.
+
+On Cloudflare the 3 settings go under dukaan-apps → **Settings → Build → Variables and secrets**. They are read when the app is built, so after you change them the app only picks them up on the next build.
