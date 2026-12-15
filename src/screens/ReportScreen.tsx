@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
+import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
 import { formatTime, periodStart } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
@@ -49,6 +50,7 @@ function shortItems(items: string) {
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
 export function ReportScreen() {
   const [periodId, setPeriodId] = useState('today');
+  const [showSummary, setShowSummary] = useState(false);
   // Cashiers can see sales but not profit.
   const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
@@ -162,6 +164,10 @@ export function ReportScreen() {
       </header>
 
       <div className="report">
+        <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
+          📄 Today's summary
+        </button>
+
         {/* Colours have one job each: near-black totals, green profit,
             amber for credit (money not in yet), red when going down. */}
         <div className="kpis">
@@ -273,6 +279,7 @@ export function ReportScreen() {
           ))}
         </div>
       </div>
+      {showSummary && <DaySummarySheet onClose={() => setShowSummary(false)} />}
     </div>
   );
 }
