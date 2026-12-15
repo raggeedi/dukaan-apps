@@ -62,7 +62,8 @@ so two phones selling offline at the same time can never overwrite each other.
 - Previews: every pull request gets its own copy. Find the **Preview URL** in the
   Cloudflare comment on the PR, or under dukaan-apps → **Deployments** in Cloudflare.
   Preview builds use the **Previews Base** build settings: build command
-  `npm run build`, preview command `npx wrangler versions upload`.
+  `npm run build`, preview command `npx wrangler preview` (this needs the
+  `previews` block in `wrangler.jsonc`).
 
 ## Setting up the cloud (later)
 

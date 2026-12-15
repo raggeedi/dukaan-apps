@@ -13,5 +13,8 @@
   // Your live address: dukaan-apps.<your-name>.workers.dev
   "workers_dev": true,
   // A separate preview address for every branch and pull request.
-  "preview_urls": true
+  "preview_urls": true,
+  // Needed by `npx wrangler preview` (Cloudflare's PR previews). Empty means
+  // "previews use the same settings as above".
+  "previews": {}
 }
