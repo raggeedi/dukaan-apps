@@ -151,3 +151,38 @@ button:disabled { opacity: 0.4; cursor: default; }
 .form input, .form select { width: 100%; }
 .form-row { display: flex; gap: 12px; }
 .form .primary-button { margin-top: 8px; }
+
+/* ---------- Checkout (who is buying, payment, change) ---------- */
+.checkout-total { font-size: 32px; font-weight: 800; color: #1d4ed8; margin-top: 4px; }
+.segmented { display: flex; background: #eef2f9; border-radius: 14px; padding: 4px; gap: 4px; }
+.segmented button {
+  flex: 1; padding: 12px; border-radius: 10px; background: transparent; font-weight: 700; color: #475569;
+}
+.segmented button.active { background: white; color: #0f172a; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15); }
+.client-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.client-row {
+  display: flex; justify-content: space-between; align-items: center; text-align: left;
+  padding: 12px 14px; border-radius: 12px; background: #f8fafc; border: 2px solid transparent;
+}
+.client-row span { color: #64748b; font-size: 14px; }
+.client-row.selected { border-color: #1d4ed8; background: #e0e9ff; }
+.pay-methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pay-method {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 6px; border-radius: 14px; background: #f8fafc; border: 2px solid #e2e8f0;
+  font-weight: 700; font-size: 14px;
+}
+.pay-method span { font-size: 24px; }
+.pay-method.cash.active { border-color: #16a34a; background: #dcfce7; }
+.pay-method.airtel.active { border-color: #dc2626; background: #fee2e2; }   /* Airtel red */
+.pay-method.momo.active { border-color: #eab308; background: #fef9c3; }     /* MTN yellow */
+.cash-input { width: 100%; font-size: 22px !important; font-weight: 700; }
+.quick-cash { margin: 10px 0 0; }
+.quick-cash .chip { background: #eef2f9; }
+.change-box {
+  display: flex; justify-content: space-between; align-items: center; margin-top: 12px;
+  padding: 14px 16px; border-radius: 14px; background: #dcfce7; color: #166534; font-size: 18px;
+}
+.change-box strong { font-size: 24px; }
+.change-box.short { background: #fee2e2; color: #991b1b; }
+.sheet .primary-button { margin-top: 18px; }

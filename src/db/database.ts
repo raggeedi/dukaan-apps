@@ -65,3 +65,21 @@ export async function seedDemoStock() {
     }
   });
 }
+
+// Two sample clients, so the checkout has someone to pick the first time.
+export async function seedDemoCustomers() {
+  const row = await db.get<{ count: number }>('SELECT count(*) AS count FROM customers');
+  if (row.count > 0) return;
+  await db.writeTransaction(async (tx) => {
+    for (const [name, phone] of [
+      ['Mama Aisha', '0772 123456'],
+      ['John Okello', '0701 987654'],
+    ]) {
+      await tx.execute(
+        `INSERT INTO customers (id, shop_id, name, phone, created_at)
+         VALUES (uuid(), ?, ?, ?, datetime('now'))`,
+        [DEMO_SHOP_ID, name, phone],
+      );
+    }
+  });
+}

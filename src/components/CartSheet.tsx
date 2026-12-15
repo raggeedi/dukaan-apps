@@ -42,7 +42,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onFinish, onClose 
           <strong>{formatMoney(total)}</strong>
         </div>
         <button className="primary-button" onClick={onFinish}>
-          Finish sale
+          Next: payment
         </button>
       </div>
     </div>
