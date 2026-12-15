@@ -42,8 +42,8 @@ export function OnlineSync() {
       if (result === 'check-email') {
         setMessage('Account made. Open the email we sent you, tap the link, then log in here.');
       } else {
-        setEmail(typedEmail.trim());
-        setPassword('');
+        // Start fresh, so every screen uses the online shop and your role in it.
+        location.reload();
       }
     } catch (error) {
       setMessage((error as Error).message);
@@ -91,6 +91,10 @@ export function OnlineSync() {
       <p className="sheet-note">
         Log in to back up your shop and use it on more than one phone. On the first phone, what is on it goes online. On
         another phone, its own data is replaced by the online shop.
+      </p>
+      <p className="sheet-note">
+        <strong>Worker?</strong> Ask the owner to add your email under More → Staff first. Then make an account here
+        with that email, and you join their shop.
       </p>
       <input
         type="email"

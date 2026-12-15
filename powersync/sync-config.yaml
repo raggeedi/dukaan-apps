@@ -1,20 +1,35 @@
 # What PowerSync sends to each phone. Paste this in the PowerSync dashboard:
 # your instance → Sync Streams → paste → Validate → Deploy.
 #
-# One stream, "my_shop": every row of the shop(s) the logged-in user belongs to.
 # auth.user_id() is the id of the person logged in with Supabase.
+# Two streams, one per role (a person has one role in a shop):
+#  - owner_shop: the owner gets every row and every column of their shop.
+#  - cashier_shop: a worker gets the same rows, but never buying prices
+#    (products.cost_price, sale_items.unit_cost) or staff PINs (pin_hash).
 config:
   edition: 3
 
 streams:
-  my_shop:
+  owner_shop:
     auto_subscribe: true
     queries:
-      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
-      - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+
+  cashier_shop:
+    auto_subscribe: true
+    queries:
+      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, name, role, email, user_id, created_at FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, name, barcode, price, category, emoji, low_stock_at, created_at FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, sale_id, product_id, qty, unit_price FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')

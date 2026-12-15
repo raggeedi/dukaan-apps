@@ -120,6 +120,10 @@ const staff = new Table({
   role: column.text,
   // Never the PIN itself: a scrambled version of it (see src/lib/pin.ts).
   pin_hash: column.text,
+  // A worker's email: with it they can log in on their own phone (online shops).
+  email: column.text,
+  // Their login, filled in online when they first log in.
+  user_id: column.text,
   created_at: column.text,
 });
 

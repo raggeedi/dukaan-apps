@@ -1,4 +1,4 @@
-import { db, setShopId, shopId, LOCAL_SHOP_ID } from '../db/database';
+import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID } from '../db/database';
 import { supabase } from './supabase';
 import { SupabaseConnector } from './connector';
 import type { Shop } from '../db/schema';
@@ -26,6 +26,7 @@ async function runSync() {
   if (!data.session) return;
   try {
     if (shopId() === LOCAL_SHOP_ID) await linkShop(data.session.user.id);
+    await refreshRole(data.session.user.id);
     linkProblem = '';
   } catch (error) {
     linkProblem = (error as Error).message;
@@ -47,6 +48,7 @@ export async function logIn(email: string, password: string, newAccount: boolean
   if (!data.session) return 'check-email';
 
   await linkShop(data.session.user.id);
+  await refreshRole(data.session.user.id);
   await db.connect(connector);
   return 'ok';
 }
@@ -61,11 +63,19 @@ async function linkShop(userId: string) {
     .maybeSingle();
   if (memberError) throw memberError;
 
-  if (member) {
-    // This account already has an online shop (made on another phone).
-    // This phone's own data is replaced by the online shop's data.
+  // A worker the owner added (More → Staff) with this email joins that shop.
+  let joinShopId: string | null = member?.shop_id ?? null;
+  if (!joinShopId) {
+    const { data: invited, error: inviteError } = await supabase!.rpc('join_shop_by_invite');
+    if (inviteError) throw inviteError;
+    joinShopId = invited as string | null;
+  }
+
+  if (joinShopId) {
+    // This account already has an online shop (made on another phone, or the
+    // owner's shop for a worker). This phone's own data is replaced by it.
     await db.disconnectAndClear();
-    setShopId(member.shop_id);
+    setShopId(joinShopId);
   } else {
     // First phone for this account: make the online shop, using this
     // phone's shop name and currency. Everything on this phone goes up.
@@ -82,11 +92,26 @@ async function linkShop(userId: string) {
   }
 }
 
+// Remember this person's role in the shop ('owner' or 'cashier'), so the app
+// shows the right screens. Offline, the last saved role is kept.
+async function refreshRole(userId: string) {
+  const { data, error } = await supabase!
+    .from('shop_members')
+    .select('role')
+    .eq('shop_id', shopId())
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) return; // probably offline: keep the saved role
+  if (!data) throw new Error('You are no longer a member of this shop. Ask the owner, or log out.');
+  setOnlineLogin(data.role, userId);
+}
+
 // Log out: stop syncing and empty this phone. The data stays safe online.
 export async function logOut() {
   await db.disconnectAndClear();
   await supabase?.auth.signOut();
   setShopId(null);
+  setOnlineLogin(null, null);
   location.reload(); // start again as a fresh, offline phone
 }
 
