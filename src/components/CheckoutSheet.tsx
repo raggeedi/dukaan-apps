@@ -42,7 +42,10 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
   const quickAmounts = [total, ...[1000, 2000, 5000, 10000, 20000, 50000].filter((n) => n > total)].slice(0, 4);
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
-  const paymentReady = paidBy !== 'cash' || (cashGiven !== '' && change >= 0);
+  const isClient = buyer === 'client' && customerId !== null;
+  // A client may pay less: the rest goes on credit. A walk-in must pay in full.
+  const paymentReady = paidBy !== 'cash' || (cashGiven !== '' && (change >= 0 || isClient));
+  const shortOnCredit = paidBy === 'cash' && cashGiven !== '' && change < 0 && isClient;
 
   async function saveNewClient() {
     if (newName.trim() === '') return;
@@ -158,17 +161,29 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
                 </button>
               ))}
             </div>
-            {cashGiven !== '' && (
-              <div className={change >= 0 ? 'change-box' : 'change-box short'}>
-                <span>{change >= 0 ? 'Change to give' : 'Still short'}</span>
-                <strong>{formatMoney(Math.abs(change))}</strong>
+            {cashGiven !== '' && change >= 0 && (
+              <div className="change-box">
+                <span>Change to give</span>
+                <strong>{formatMoney(change)}</strong>
               </div>
+            )}
+            {cashGiven !== '' && change < 0 && (
+              // Short: a client's shortfall goes to the lend book; a walk-in can't.
+              <div className={isClient ? 'change-box credit' : 'change-box short'}>
+                <span>{isClient ? 'Goes on credit' : 'Still short'}</span>
+                <strong>{formatMoney(-change)}</strong>
+              </div>
+            )}
+            {cashGiven !== '' && change < 0 && !isClient && (
+              <p className="sheet-note">Choose a client to put the rest on credit.</p>
             )}
           </>
         )}
 
         <button className="primary-button" disabled={!buyerReady || !paymentReady} onClick={confirm}>
-          Confirm payment · {formatMoney(total)}
+          {shortOnCredit
+            ? `Confirm · ${formatMoney(-change)} on credit`
+            : `Confirm payment · ${formatMoney(total)}`}
         </button>
       </div>
     </div>

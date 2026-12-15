@@ -10,3 +10,13 @@ export async function addCustomer(name: string, phone: string) {
   );
   return id;
 }
+
+// Records money a client paid back. It is saved as a negative amount,
+// so their balance (the sum of their entries) goes down.
+export async function recordRepayment(customerId: string, amount: number, paidBy: string) {
+  await db.execute(
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
+    [DEMO_SHOP_ID, customerId, -amount, paidBy],
+  );
+}

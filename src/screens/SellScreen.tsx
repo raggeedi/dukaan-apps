@@ -32,9 +32,13 @@ export function SellScreen() {
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
-    const { change } = await saveSale({ lines: cart.lines, total: cart.total, ...choice });
+    const { change, onCredit } = await saveSale({ lines: cart.lines, total: cart.total, ...choice });
     setMessage(
-      change ? `Sale saved · Give change ${formatMoney(change)}` : `Sale of ${formatMoney(cart.total)} saved`,
+      onCredit > 0
+        ? `Sale saved · ${formatMoney(onCredit)} added to credit`
+        : change
+          ? `Sale saved · Give change ${formatMoney(change)}`
+          : `Sale of ${formatMoney(cart.total)} saved`,
     );
     cart.clear();
     setPanel('none');

@@ -1,4 +1,4 @@
-// The dark tab bar at the bottom. Sell and Stock work; the other tabs
+// The dark tab bar at the bottom. Sell, Credit and Stock work; the other tabs
 // are placeholders for screens we will build next.
 const tabs = [
   { id: 'sell', label: 'Sell', icon: '🛒' },

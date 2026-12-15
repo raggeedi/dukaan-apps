@@ -34,6 +34,10 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
 | `src/customers/customerActions.ts` | Adds a new client. |
 | `src/lib/payments.ts` | The list of payment methods. |
+| `src/screens/CreditScreen.tsx` | The Credit tab: clients and how much each owes. |
+| `src/components/CustomerSheet.tsx` | One client's lend book: balance, Record payment, history. |
+| `src/components/NewClientSheet.tsx` | Form to add a client from the Credit tab. |
+| `src/lib/dates.ts` | Shows saved times in the phone's own time zone. |
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
 | `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
 | `src/components/ProductForm.tsx` | The New product form. |
@@ -55,6 +59,12 @@ The app never stores "we have 12 bread". Instead, every change is a new row in
 `stock_moves`: `+24` when a delivery arrives, `-2` when two are sold, `-1` after
 counting the shelf. Stock on hand is the sum of those rows. Rows are never edited,
 so two phones selling offline at the same time can never overwrite each other.
+
+## How credit works
+
+Like stock, a client's debt is never stored as one number. Every change is a row
+in `credit_entries`: `+4,500` when a client pays less than the total at checkout,
+`-2,000` when they pay some back. What they owe is the sum of their rows.
 
 ## Live site and previews
 
