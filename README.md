@@ -147,3 +147,4 @@ The first phone that logs in sends everything on it up and becomes the online sh
 The 3 settings are public values. Never put the Supabase secret / `service_role` key or the database password in the app, in `.env` files that get committed, or in chat.
 
 On Cloudflare the 3 settings go under dukaan-apps → **Settings → Build → Variables and secrets**. They are read when the app is built, so after you change them the app only picks them up on the next build.
+If the More tab still says "Online backup is not set up", check that the 3 settings are in the **Build** section (not the first "Variables and Secrets" box, which is for the running server) and that each name has the right value.
