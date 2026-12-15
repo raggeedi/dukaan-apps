@@ -29,7 +29,11 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/App.tsx` | The frame: shows the current screen and the bottom tab bar. |
 | `src/db/schema.ts` | Lists the local tables and their columns. Must match Supabase. |
 | `src/db/database.ts` | Creates the local SQLite database and the demo products. |
-| `src/screens/SellScreen.tsx` | The Sell screen: search, category chips, product grid, cart. Finishing a sale takes the items out of stock. |
+| `src/screens/SellScreen.tsx` | The Sell screen: search, category chips, product grid, cart. Opens the cart, then the checkout. |
+| `src/components/CheckoutSheet.tsx` | Checkout: walk-in or client, Cash / Airtel Money / MTN MoMo, and change to give. |
+| `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
+| `src/customers/customerActions.ts` | Adds a new client. |
+| `src/lib/payments.ts` | The list of payment methods. |
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
 | `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
 | `src/components/ProductForm.tsx` | The New product form. |
@@ -42,6 +46,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/lib/money.ts` | Formats numbers as money, e.g. `UGX 5,500`. |
 | `src/styles.css` | All the colours, spacing and layout. |
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
+| `wrangler.jsonc` | Cloudflare settings: upload `dist`, open the app for any address, preview links for PRs. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |
 
 ## How stock is counted
@@ -50,6 +55,15 @@ The app never stores "we have 12 bread". Instead, every change is a new row in
 `stock_moves`: `+24` when a delivery arrives, `-2` when two are sold, `-1` after
 counting the shelf. Stock on hand is the sum of those rows. Rows are never edited,
 so two phones selling offline at the same time can never overwrite each other.
+
+## Live site and previews
+
+- Live: every merge to `main` is deployed by Cloudflare Workers Builds.
+- Previews: every pull request gets its own copy. Find the **Preview URL** in the
+  Cloudflare comment on the PR, or under dukaan-apps → **Deployments** in Cloudflare.
+  Preview builds use the **Previews Base** build settings: build command
+  `npm run build`, preview command `npx wrangler preview` (this needs the
+  `previews` block in `wrangler.jsonc`).
 
 ## Setting up the cloud (later)
 

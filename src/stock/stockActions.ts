@@ -1,8 +1,7 @@
 import { db, DEMO_SHOP_ID } from '../db/database';
-import type { CartLine } from '../cart/useCart';
 
-// All the ways the app changes stock live in this one file, so the
-// rule "never edit a stock row, only add a new one" is easy to see.
+// Stock changes made from the Stock screen. (Sales take stock out in
+// src/sales/saveSale.ts.) Rule: never edit a stock row, only add a new one.
 
 // Records one stock change, e.g. +12 when a delivery arrives.
 export async function addStockMove(productId: string, qtyChange: number, reason: 'restock' | 'adjust') {
@@ -12,20 +11,6 @@ export async function addStockMove(productId: string, qtyChange: number, reason:
      VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
     [DEMO_SHOP_ID, productId, qtyChange, reason],
   );
-}
-
-// Takes the sold items out of stock: one "-qty" row per cart line.
-// It is one transaction, so either every line is recorded or none is.
-export async function removeSoldStock(lines: CartLine[]) {
-  await db.writeTransaction(async (tx) => {
-    for (const line of lines) {
-      await tx.execute(
-        `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
-         VALUES (uuid(), ?, ?, ?, 'sale', datetime('now'))`,
-        [DEMO_SHOP_ID, line.product.id, -line.qty],
-      );
-    }
-  });
 }
 
 export type NewProduct = {

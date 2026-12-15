@@ -6,14 +6,16 @@ import { formatMoney } from '../lib/money';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
 import { CATEGORIES } from '../lib/categories';
-import { removeSoldStock } from '../stock/stockActions';
+import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
+import { saveSale } from '../sales/saveSale';
 
 const categories = ['All', ...CATEGORIES];
 
 export function SellScreen() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
-  const [cartOpen, setCartOpen] = useState(false);
+  // Which panel is open: none, the cart, or the checkout (payment) step.
+  const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
   const [message, setMessage] = useState('');
   const cart = useCart();
 
@@ -28,14 +30,15 @@ export function SellScreen() {
     [`%${search}%`, search, category, category],
   );
 
-  async function finishSale() {
-    // Take the sold items out of stock. Saving the sale itself (sales and
-    // sale_items rows) comes with the Report screen.
-    await removeSoldStock(cart.lines);
-    setMessage(`Sale of ${formatMoney(cart.total)} finished`);
+  async function finishSale(choice: CheckoutChoice) {
+    // Save the sale, its items and the stock changes to the local database.
+    const { change } = await saveSale({ lines: cart.lines, total: cart.total, ...choice });
+    setMessage(
+      change ? `Sale saved · Give change ${formatMoney(change)}` : `Sale of ${formatMoney(cart.total)} saved`,
+    );
     cart.clear();
-    setCartOpen(false);
-    setTimeout(() => setMessage(''), 2500);
+    setPanel('none');
+    setTimeout(() => setMessage(''), 3500);
   }
 
   return (
@@ -74,21 +77,25 @@ export function SellScreen() {
 
       {/* The blue bar only shows when something is in the cart. */}
       {cart.itemCount > 0 && (
-        <button className="cart-bar" onClick={() => setCartOpen(true)}>
+        <button className="cart-bar" onClick={() => setPanel('cart')}>
           <span>{cart.itemCount} item{cart.itemCount === 1 ? '' : 's'}</span>
           <strong>{formatMoney(cart.total)} · View cart</strong>
         </button>
       )}
 
-      {cartOpen && (
+      {panel === 'cart' && (
         <CartSheet
           lines={cart.lines}
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
-          onFinish={finishSale}
-          onClose={() => setCartOpen(false)}
+          onFinish={() => setPanel('checkout')}
+          onClose={() => setPanel('none')}
         />
+      )}
+
+      {panel === 'checkout' && (
+        <CheckoutSheet total={cart.total} onConfirm={finishSale} onBack={() => setPanel('cart')} />
       )}
 
       {message && <div className="toast">{message}</div>}
