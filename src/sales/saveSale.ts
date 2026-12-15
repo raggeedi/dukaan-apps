@@ -1,4 +1,4 @@
-import { db, shopId } from '../db/database';
+import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
 
@@ -43,16 +43,16 @@ export async function saveSale(sale: SaleInput) {
     const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
 
     await tx.execute(
-      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange],
+      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId()],
     );
 
     if (bookChange !== 0) {
       await tx.execute(
-        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
-        [shopId(), sale.customerId, bookChange, saleId],
+        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, staff_id, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+        [shopId(), sale.customerId, bookChange, saleId, currentStaffId()],
       );
     }
 
@@ -63,9 +63,9 @@ export async function saveSale(sale: SaleInput) {
         [shopId(), saleId, line.product.id, line.qty, line.product.price ?? 0, line.product.cost_price],
       );
       await tx.execute(
-        `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
-         VALUES (uuid(), ?, ?, ?, 'sale', datetime('now'))`,
-        [shopId(), line.product.id, -line.qty],
+        `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
+         VALUES (uuid(), ?, ?, ?, 'sale', ?, datetime('now'))`,
+        [shopId(), line.product.id, -line.qty, currentStaffId()],
       );
     }
   });

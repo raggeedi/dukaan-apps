@@ -23,6 +23,14 @@ export function setShopId(id: string | null) {
   else localStorage.removeItem(SHOP_KEY);
 }
 
+// Who is using the app right now (their staff id), so sales, credit payments
+// and restocks can remember who made them. Set by src/session/SessionContext.tsx.
+let currentStaff: string | null = null;
+export const currentStaffId = () => currentStaff;
+export const setCurrentStaffId = (id: string | null) => {
+  currentStaff = id;
+};
+
 // On a phone logged in to the online shop: the person's role there
 // ('owner' or 'cashier') and their login id. Empty on offline-only phones.
 const ROLE_KEY = 'dukaan.role';

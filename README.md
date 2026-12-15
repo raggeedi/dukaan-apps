@@ -164,3 +164,9 @@ On an online shop, a worker can log in on their own phone:
 | `powersync/sync-config.yaml` | Two streams: `owner_shop` (everything) and `cashier_shop` (no buying prices or PINs). |
 | `src/sync/account.ts` | After login: join by invite, or find/make the shop, and remember the role. |
 | `src/session/SessionContext.tsx` | On a worker's phone, the person is always that worker, as a cashier. |
+
+## Who made each sale
+
+Every sale, credit payment and stock change remembers who made it (`staff_id`): the worker logged in on their own phone, or whoever is picked under **Switch user**. The owner sees **Report → Sales by staff**, and each recent sale shows what was sold (like "2× Bread, 1× Soda +1 more") and says "by Amina". Sales from before this change show as "Unknown".
+
+On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the phone sends (`supabase/migrations/20261223000000_staff_on_sales.sql`).

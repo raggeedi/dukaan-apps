@@ -34,6 +34,8 @@ const stock_moves = new Table(
     qty_change: column.integer,
     // 'restock', 'sale' or 'adjust' (a correction after counting the shelf).
     reason: column.text,
+    // Who made this change (staff id). Empty for old rows.
+    staff_id: column.text,
     created_at: column.text,
   },
   // An index makes "find all moves for this product" fast.
@@ -65,6 +67,8 @@ const sales = new Table(
     // +4500 = they paid 4,500 less (you demand it), -2000 = they paid 2,000
     // extra and left it (they demand it from you), 0 = paid exactly.
     book_change: column.integer,
+    // Who made the sale (staff id). Empty for old sales.
+    staff_id: column.text,
     created_at: column.text,
   },
   { indexes: { customer: ['customer_id'] } },
@@ -100,6 +104,8 @@ const credit_entries = new Table(
     sale_id: column.text,
     // How a Credit-tab payment was made: 'cash', 'airtel' or 'momo'.
     paid_by: column.text,
+    // Who wrote it (staff id). Empty for old entries.
+    staff_id: column.text,
     created_at: column.text,
   },
   { indexes: { customer: ['customer_id'] } },
