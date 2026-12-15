@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PowerSyncContext } from '@powersync/react';
-import { db, seedDemoProducts } from './db/database';
+import { db, seedDemoProducts, seedDemoStock } from './db/database';
 import { App } from './App';
 import './styles.css';
 
@@ -11,8 +11,10 @@ async function start() {
   await db.init();
   // 2. Add sample products if the database is empty.
   await seedDemoProducts();
+  // 3. Give the demo products a starting stock count (only the first time).
+  await seedDemoStock();
 
-  // 3. Draw the app. PowerSyncContext hands the database to every screen,
+  // 4. Draw the app. PowerSyncContext hands the database to every screen,
   //    so any component can call useQuery() to read from it.
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

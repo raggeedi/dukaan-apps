@@ -1,5 +1,5 @@
-// The dark tab bar at the bottom. Only "Sell" exists for now;
-// the other tabs are placeholders for screens we will build next.
+// The dark tab bar at the bottom. Sell and Stock work; the other tabs
+// are placeholders for screens we will build next.
 const tabs = [
   { id: 'sell', label: 'Sell', icon: '🛒' },
   { id: 'credit', label: 'Credit', icon: '📖' },

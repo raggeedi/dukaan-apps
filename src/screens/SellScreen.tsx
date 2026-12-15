@@ -5,8 +5,10 @@ import { useCart } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
+import { CATEGORIES } from '../lib/categories';
+import { removeSoldStock } from '../stock/stockActions';
 
-const categories = ['All', 'Drinks', 'Food', 'Home'];
+const categories = ['All', ...CATEGORIES];
 
 export function SellScreen() {
   const [search, setSearch] = useState('');
@@ -26,9 +28,10 @@ export function SellScreen() {
     [`%${search}%`, search, category, category],
   );
 
-  function finishSale() {
-    // For now we only show a message. Saving the sale (sales, sale_items
-    // and stock_moves rows) is the next step of the build plan.
+  async function finishSale() {
+    // Take the sold items out of stock. Saving the sale itself (sales and
+    // sale_items rows) comes with the Report screen.
+    await removeSoldStock(cart.lines);
     setMessage(`Sale of ${formatMoney(cart.total)} finished`);
     cart.clear();
     setCartOpen(false);

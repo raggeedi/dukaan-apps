@@ -29,7 +29,12 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/App.tsx` | The frame: shows the current screen and the bottom tab bar. |
 | `src/db/schema.ts` | Lists the local tables and their columns. Must match Supabase. |
 | `src/db/database.ts` | Creates the local SQLite database and the demo products. |
-| `src/screens/SellScreen.tsx` | The Sell screen: search, category chips, product grid, cart. |
+| `src/screens/SellScreen.tsx` | The Sell screen: search, category chips, product grid, cart. Finishing a sale takes the items out of stock. |
+| `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
+| `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
+| `src/components/ProductForm.tsx` | The New product form. |
+| `src/stock/stockActions.ts` | Every write that changes stock: deliveries, count fixes, sales, new products. |
+| `src/lib/categories.ts` | The list of product categories (Drinks, Food, Home). |
 | `src/components/ProductCard.tsx` | One product tile in the grid. |
 | `src/components/CartSheet.tsx` | The cart panel that slides up from the bottom. |
 | `src/components/BottomNav.tsx` | The dark tab bar (Sell, Credit, Stock, Report, More). |
@@ -39,10 +44,17 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |
 
+## How stock is counted
+
+The app never stores "we have 12 bread". Instead, every change is a new row in
+`stock_moves`: `+24` when a delivery arrives, `-2` when two are sold, `-1` after
+counting the shelf. Stock on hand is the sum of those rows. Rows are never edited,
+so two phones selling offline at the same time can never overwrite each other.
+
 ## Setting up the cloud (later)
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor**, paste the file in `supabase/migrations/`, and run it.
+2. Open **SQL Editor**, paste each file in `supabase/migrations/` (oldest first), and run it.
 3. Create a free instance at [powersync.com](https://www.powersync.com) and connect it to
    your Supabase project (follow their Supabase guide).
 4. We will then add a connector so the local database syncs. Before that, we remove
