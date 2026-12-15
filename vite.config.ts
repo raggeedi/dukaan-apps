@@ -1,0 +1,37 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    // Lets Vite understand React's JSX files (.tsx).
+    react(),
+
+    // Turns the app into a PWA: adds a service worker that saves the app's
+    // files on the phone, so the app still opens with no internet.
+    VitePWA({
+      registerType: 'autoUpdate',
+      workbox: {
+        // Also cache the SQLite engine (.wasm), which is larger than the default 2 MB limit.
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        // Skip the encrypted-database (mc-) variants we don't use.
+        globIgnores: ['**/mc-*'],
+        maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+      },
+      manifest: {
+        name: 'Dukaan',
+        short_name: 'Dukaan',
+        description: 'Shop sales, stock and credit book that works offline',
+        theme_color: '#1d4ed8',
+        background_color: '#f4f6fb',
+        display: 'standalone',
+        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      },
+    }),
+  ],
+
+  // PowerSync ships web workers and a WebAssembly SQLite engine.
+  // Vite must not pre-bundle it, and workers must use ES modules.
+  optimizeDeps: { exclude: ['@powersync/web'] },
+  worker: { format: 'es' },
+});
