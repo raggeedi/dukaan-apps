@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { CATEGORIES } from '../lib/categories';
+import { createProduct } from '../stock/stockActions';
+
+type Props = { onClose: () => void };
+
+// The "New product" form on the Stock screen.
+export function ProductForm({ onClose }: Props) {
+  // Each box on the form has its own piece of state.
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [emoji, setEmoji] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [startingStock, setStartingStock] = useState('0');
+  const [lowStockAt, setLowStockAt] = useState('5');
+
+  // The Save button only works once the two required boxes are filled.
+  const canSave = name.trim() !== '' && Number(price) > 0;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); // Stop the browser reloading the page on submit.
+    if (!canSave) return;
+    await createProduct({
+      name: name.trim(),
+      price: Math.round(Number(price)),
+      category,
+      emoji: emoji.trim(),
+      barcode: barcode.trim(),
+      startingStock: Math.round(Number(startingStock) || 0),
+      lowStockAt: Math.round(Number(lowStockAt) || 0),
+    });
+    onClose();
+  }
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+        <div className="sheet-header">
+          <h2>New product</h2>
+          <button type="button" className="link-button" onClick={onClose}>Cancel</button>
+        </div>
+
+        <label>
+          Name *
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rice 1kg" autoFocus />
+        </label>
+        <div className="form-row">
+          <label>
+            Price *
+            <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </label>
+          <label>
+            Category
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="form-row">
+          <label>
+            Emoji
+            <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="📦" maxLength={4} />
+          </label>
+          <label>
+            Barcode
+            <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="optional" />
+          </label>
+        </div>
+        <div className="form-row">
+          <label>
+            Starting stock
+            <input
+              type="number"
+              inputMode="numeric"
+              value={startingStock}
+              onChange={(e) => setStartingStock(e.target.value)}
+            />
+          </label>
+          <label>
+            Warn when at or below
+            <input
+              type="number"
+              inputMode="numeric"
+              value={lowStockAt}
+              onChange={(e) => setLowStockAt(e.target.value)}
+            />
+          </label>
+        </div>
+
+        <button className="primary-button" type="submit" disabled={!canSave}>
+          Save product
+        </button>
+      </form>
+    </div>
+  );
+}

@@ -44,3 +44,24 @@ export async function seedDemoProducts() {
     }
   });
 }
+
+// Gives each demo product a starting stock count, so the Stock screen has
+// numbers to show. A few products start low on purpose, to show the warning.
+export async function seedDemoStock() {
+  const row = await db.get<{ count: number }>('SELECT count(*) AS count FROM stock_moves');
+  if (row.count > 0) return; // Stock already recorded: do nothing.
+
+  const products = await db.getAll<{ id: string; name: string }>('SELECT id, name FROM products');
+  const lowOnes = ['Bread', 'Matchbox', 'Cooking oil 1L'];
+
+  await db.writeTransaction(async (tx) => {
+    for (const p of products) {
+      const qty = lowOnes.includes(p.name) ? 3 : 24;
+      await tx.execute(
+        `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)
+         VALUES (uuid(), ?, ?, ?, 'restock', datetime('now'))`,
+        [DEMO_SHOP_ID, p.id, qty],
+      );
+    }
+  });
+}
