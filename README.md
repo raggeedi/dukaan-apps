@@ -56,6 +56,14 @@ The app never stores "we have 12 bread". Instead, every change is a new row in
 counting the shelf. Stock on hand is the sum of those rows. Rows are never edited,
 so two phones selling offline at the same time can never overwrite each other.
 
+## Live site and previews
+
+- Live: every merge to `main` is deployed by Cloudflare Workers Builds.
+- Previews: every pull request gets its own copy. Find the **Preview URL** in the
+  Cloudflare comment on the PR, or under dukaan-apps → **Deployments** in Cloudflare.
+  Preview builds use the **Previews Base** build settings: build command
+  `npm run build`, preview command `npx wrangler versions upload`.
+
 ## Setting up the cloud (later)
 
 1. Create a free project at [supabase.com](https://supabase.com).
