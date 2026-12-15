@@ -22,6 +22,20 @@ export function setShopId(id: string | null) {
   if (id) localStorage.setItem(SHOP_KEY, id);
   else localStorage.removeItem(SHOP_KEY);
 }
+
+// On a phone logged in to the online shop: the person's role there
+// ('owner' or 'cashier') and their login id. Empty on offline-only phones.
+const ROLE_KEY = 'dukaan.role';
+const USER_KEY = 'dukaan.userId';
+export const onlineRole = () => localStorage.getItem(ROLE_KEY) as 'owner' | 'cashier' | null;
+export const onlineUserId = () => localStorage.getItem(USER_KEY);
+export function setOnlineLogin(role: string | null, userId: string | null) {
+  if (role) localStorage.setItem(ROLE_KEY, role);
+  else localStorage.removeItem(ROLE_KEY);
+  if (userId) localStorage.setItem(USER_KEY, userId);
+  else localStorage.removeItem(USER_KEY);
+}
+
 // True once this phone is linked to an online shop.
 export const isOnlineShop = () => shopId() !== LOCAL_SHOP_ID;
 

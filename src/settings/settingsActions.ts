@@ -8,13 +8,20 @@ export async function saveShop(name: string, currency: string) {
 }
 
 // Adds a staff member. The PIN is scrambled (hashed) before saving.
-export async function addStaff(name: string, role: 'owner' | 'cashier', pin: string) {
+// The email is optional: with it, the worker can log in on their own phone.
+export async function addStaff(name: string, role: 'owner' | 'cashier', pin: string, email = '') {
   const { id } = await db.get<{ id: string }>('SELECT uuid() AS id');
   const pinHash = pin ? await hashPin(pin, id) : null;
   await db.execute(
-    `INSERT INTO staff (id, shop_id, name, role, pin_hash, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`,
-    [id, shopId(), name, role, pinHash],
+    `INSERT INTO staff (id, shop_id, name, role, pin_hash, email, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+    [id, shopId(), name, role, pinHash, email.trim().toLowerCase() || null],
   );
+}
+
+// Sets or changes a worker's email ('' removes it).
+export async function setStaffEmail(staffId: string, email: string) {
+  await db.execute('UPDATE staff SET email = ? WHERE id = ?', [email.trim().toLowerCase() || null, staffId]);
 }
 
 // Sets or changes someone's PIN ('' removes it).

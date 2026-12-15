@@ -148,3 +148,19 @@ The first phone that logs in sends everything on it up and becomes the online sh
 The 3 settings are public values. Never put the Supabase secret / `service_role` key or the database password in the app, in `.env` files that get committed, or in chat.
 
 The real settings live in `.env.production`, so every build gets them. (Cloudflare's own Build variables did not reach PR preview builds, so we keep them in the code instead.) If the More tab says "Online backup is not set up", it lists which setting is missing: check that file.
+
+## Workers on their own phones
+
+On an online shop, a worker can log in on their own phone:
+
+1. The owner adds them under **More → Staff** with their email.
+2. On their phone, the worker opens the app, goes to **More → Online backup** and makes an account with that same email.
+3. They join the shop as a cashier. Their phone never receives buying prices or PINs, and "Switch user" is hidden there.
+4. Removing them from Staff takes their access away.
+
+| File | What it does |
+|---|---|
+| `supabase/migrations/20261222000000_staff_logins.sql` | `join_shop_by_invite()` (a worker joins by email), removes access when a worker is removed, fills in the buying price for workers' sales, hides buying prices and PINs from workers in Supabase. |
+| `powersync/sync-config.yaml` | Two streams: `owner_shop` (everything) and `cashier_shop` (no buying prices or PINs). |
+| `src/sync/account.ts` | After login: join by invite, or find/make the shop, and remember the role. |
+| `src/session/SessionContext.tsx` | On a worker's phone, the person is always that worker, as a cashier. |
