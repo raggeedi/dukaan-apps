@@ -9,6 +9,7 @@ export function ProductForm({ onClose }: Props) {
   // Each box on the form has its own piece of state.
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
+  const [costPrice, setCostPrice] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [emoji, setEmoji] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -24,6 +25,7 @@ export function ProductForm({ onClose }: Props) {
     await createProduct({
       name: name.trim(),
       price: Math.round(Number(price)),
+      costPrice: costPrice === '' ? null : Math.round(Number(costPrice)),
       category,
       emoji: emoji.trim(),
       barcode: barcode.trim(),
@@ -47,9 +49,21 @@ export function ProductForm({ onClose }: Props) {
         </label>
         <div className="form-row">
           <label>
-            Price *
+            Selling price *
             <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
+          <label>
+            Buying price
+            <input
+              type="number"
+              inputMode="numeric"
+              value={costPrice}
+              onChange={(e) => setCostPrice(e.target.value)}
+              placeholder="for profit"
+            />
+          </label>
+        </div>
+        <div className="form-row">
           <label>
             Category
             <select value={category} onChange={(e) => setCategory(e.target.value)}>

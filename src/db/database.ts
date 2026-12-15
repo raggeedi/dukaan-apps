@@ -45,6 +45,25 @@ export async function seedDemoProducts() {
   });
 }
 
+// Demo buying prices, so the Report can show profit. Only fills products
+// that have no buying price yet, so it never overwrites one you typed.
+export async function seedDemoCosts() {
+  const costs: [string, number][] = [
+    ['Mandazi', 300], ['Eggs', 450], ['Bread', 4500], ['Soda 500ml', 1500],
+    ['Water 500ml', 600], ['Milk 500ml', 1500], ['Sugar 1kg', 3800],
+    ['Cooking oil 1L', 7500], ['Maize flour 2kg', 5800], ['Soap bar', 2800],
+    ['Matchbox', 120], ['Airtime 1000', 950],
+  ];
+  await db.writeTransaction(async (tx) => {
+    for (const [name, cost] of costs) {
+      await tx.execute(
+        'UPDATE products SET cost_price = ? WHERE name = ? AND shop_id = ? AND cost_price IS NULL',
+        [cost, name, DEMO_SHOP_ID],
+      );
+    }
+  });
+}
+
 // Gives each demo product a starting stock count, so the Stock screen has
 // numbers to show. A few products start low on purpose, to show the warning.
 export async function seedDemoStock() {

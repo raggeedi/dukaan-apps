@@ -58,9 +58,9 @@ export async function saveSale(sale: SaleInput) {
 
     for (const line of sale.lines) {
       await tx.execute(
-        `INSERT INTO sale_items (id, shop_id, sale_id, product_id, qty, unit_price)
-         VALUES (uuid(), ?, ?, ?, ?, ?)`,
-        [DEMO_SHOP_ID, saleId, line.product.id, line.qty, line.product.price ?? 0],
+        `INSERT INTO sale_items (id, shop_id, sale_id, product_id, qty, unit_price, unit_cost)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?)`,
+        [DEMO_SHOP_ID, saleId, line.product.id, line.qty, line.product.price ?? 0, line.product.cost_price],
       );
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)

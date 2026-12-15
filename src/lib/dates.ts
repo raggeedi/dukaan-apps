@@ -5,3 +5,13 @@ export function formatTime(sqliteTime: string | null): string {
   const date = new Date(sqliteTime.replace(' ', 'T') + 'Z');
   return date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+
+// The start of a report period, as the same UTC text SQLite saves, so it can
+// be compared with created_at. daysBack = 0 means "since midnight today"
+// (the phone's midnight, not UTC midnight).
+export function periodStart(daysBack: number): string {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0); // local midnight today
+  start.setDate(start.getDate() - daysBack);
+  return start.toISOString().slice(0, 19).replace('T', ' ');
+}

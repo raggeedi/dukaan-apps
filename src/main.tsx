@@ -1,7 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PowerSyncContext } from '@powersync/react';
-import { db, seedDemoProducts, seedDemoStock, seedDemoCustomers } from './db/database';
+import { db, seedDemoProducts, seedDemoStock, seedDemoCustomers, seedDemoCosts } from './db/database';
+import { seedDemoSales } from './db/demoSales';
 import { App } from './App';
 import './styles.css';
 
@@ -15,6 +16,10 @@ async function start() {
   await seedDemoStock();
   //    ...and two sample clients.
   await seedDemoCustomers();
+  //    ...and demo buying prices, for profit on the Report.
+  await seedDemoCosts();
+  //    ...and 30 days of fake sales and clients (remove for a real shop).
+  await seedDemoSales();
 
   // 4. Draw the app. PowerSyncContext hands the database to every screen,
   //    so any component can call useQuery() to read from it.
