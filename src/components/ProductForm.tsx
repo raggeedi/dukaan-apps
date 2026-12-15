@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { CATEGORIES } from '../lib/categories';
 import { createProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
+import { BarcodeScanner } from './BarcodeScanner';
+import { db } from '../db/database';
 
 type Props = { onClose: () => void };
 
@@ -17,6 +19,17 @@ export function ProductForm({ onClose }: Props) {
   const [barcode, setBarcode] = useState('');
   const [startingStock, setStartingStock] = useState('0');
   const [lowStockAt, setLowStockAt] = useState('5');
+  const [scanning, setScanning] = useState(false);
+  const [barcodeNote, setBarcodeNote] = useState('');
+
+  // Called when the camera reads a barcode. We also check that no
+  // other product already has this barcode.
+  async function gotBarcode(code: string) {
+    setScanning(false);
+    setBarcode(code);
+    const same = await db.getOptional<{ name: string }>('SELECT name FROM products WHERE barcode = ?', [code]);
+    setBarcodeNote(same ? `Careful: ${same.name} already has this barcode.` : '');
+  }
 
   // The Save button only works once the two required boxes are filled.
   const canSave = name.trim() !== '' && Number(price) > 0;
@@ -86,9 +99,15 @@ export function ProductForm({ onClose }: Props) {
           </label>
           <label>
             Barcode
-            <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="optional" />
+            <div className="input-with-button">
+              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="optional" />
+              <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label="Scan barcode">
+                📷
+              </button>
+            </div>
           </label>
         </div>
+        {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
         <div className="form-row">
           <label>
             Starting stock
@@ -114,6 +133,7 @@ export function ProductForm({ onClose }: Props) {
           Save product
         </button>
       </form>
+      {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
     </div>
   );
 }

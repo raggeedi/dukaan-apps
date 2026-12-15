@@ -56,6 +56,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/session/SessionContext.tsx` | Remembers who is using the app right now (owner or cashier). |
 | `src/settings/settingsActions.ts` | Every write from the More tab: save shop, add/remove staff, set PIN, clear demo data. |
 | `src/lib/pin.ts` | Turns a PIN into a scrambled code (hash) so the real PIN is never saved. |
+| `src/components/BarcodeScanner.tsx` | The camera panel that reads a barcode (uses the ZXing library, works offline). Has a box to type the numbers if the camera can't read it. |
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
 | `wrangler.jsonc` | Cloudflare settings: upload `dist`, open the app for any address, preview links for PRs. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |
@@ -110,3 +111,9 @@ profit (the Report says how many).
 - **Switch user** on the More tab changes who is using the phone. A PIN is asked if that person has one.
 - PINs are saved as a hash (a scrambled code), never as the real digits.
 - **Clear demo data** deletes the fake sales, clients and stock. Tick the box to also delete the demo products. It cannot be undone.
+
+## Barcode scanning
+
+- Tap 📷 next to the Sell search, point the back camera at a barcode, and that product goes straight into the cart.
+- If no product has that barcode, the app says so. Add it in Stock → New product, where 📷 next to Barcode fills the box for you.
+- The phone asks for camera permission the first time. The camera only works on `https://` sites or `localhost`.

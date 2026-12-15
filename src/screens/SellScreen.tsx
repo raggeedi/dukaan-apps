@@ -10,6 +10,8 @@ import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet'
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
+import { BarcodeScanner } from '../components/BarcodeScanner';
+import { db } from '../db/database';
 
 const categories = ['All', ...CATEGORIES];
 
@@ -19,6 +21,7 @@ export function SellScreen() {
   // Which panel is open: none, the cart, or the checkout (payment) step.
   const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
   const [message, setMessage] = useState('');
+  const [scanning, setScanning] = useState(false);
   const cart = useCart();
   const { staff } = useSession();
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops LIMIT 1');
@@ -34,13 +37,32 @@ export function SellScreen() {
     [`%${search}%`, search, category, category],
   );
 
+  // Shows a short message at the bottom for a few seconds.
+  function showMessage(text: string) {
+    setMessage(text);
+    setTimeout(() => setMessage(''), 3500);
+  }
+
+  // Called when the camera reads a barcode: find that product and put it in the cart.
+  async function gotBarcode(code: string) {
+    setScanning(false);
+    const product = await db.getOptional<Product>('SELECT * FROM products WHERE barcode = ?', [code]);
+    if (product) {
+      cart.add(product);
+      showMessage(`Added ${product.name}`);
+    } else {
+      setSearch(code); // the grid will show "No products found"
+      showMessage(`No product has barcode ${code}. Add it in Stock.`);
+    }
+  }
+
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
     const { change, bookChange } = await saveSale({ lines: cart.lines, total: cart.total, ...choice });
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
     const newInBook = bookChange - choice.clientCredit;
-    setMessage(
+    showMessage(
       newInBook > 0
         ? `Sale saved · You demand ${formatMoney(newInBook)}`
         : newInBook < 0
@@ -51,7 +73,6 @@ export function SellScreen() {
     );
     cart.clear();
     setPanel('none');
-    setTimeout(() => setMessage(''), 3500);
   }
 
   return (
@@ -59,13 +80,18 @@ export function SellScreen() {
       <header className="sell-header">
         <h1>{shops[0]?.name ?? 'My Duka'}</h1>
         <p>Selling as {staff?.name ?? 'Owner'}</p>
-        <input
-          className="search"
-          type="search"
-          placeholder="Name or barcode"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="search-row">
+          <input
+            className="search"
+            type="search"
+            placeholder="Name or barcode"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <button className="scan-button" onClick={() => setScanning(true)} aria-label="Scan barcode">
+            📷
+          </button>
+        </div>
         <div className="chips">
           {categories.map((c) => (
             <button
@@ -110,6 +136,8 @@ export function SellScreen() {
       {panel === 'checkout' && (
         <CheckoutSheet total={cart.total} onConfirm={finishSale} onBack={() => setPanel('cart')} />
       )}
+
+      {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
 
       {message && <div className="toast">{message}</div>}
     </div>
