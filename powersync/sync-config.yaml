@@ -1,0 +1,20 @@
+# What PowerSync sends to each phone. Paste this in the PowerSync dashboard:
+# your instance → Sync Streams → paste → Validate → Deploy.
+#
+# One stream, "my_shop": every row of the shop(s) the logged-in user belongs to.
+# auth.user_id() is the id of the person logged in with Supabase.
+config:
+  edition: 3
+
+streams:
+  my_shop:
+    auto_subscribe: true
+    queries:
+      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())
+      - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id())

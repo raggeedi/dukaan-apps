@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
 import { CURRENCIES } from '../lib/money';
-import { DEMO_SHOP_ID } from '../db/database';
+import { shopId } from '../db/database';
 import { useSession } from '../session/SessionContext';
 import { SwitchUserSheet } from '../components/SwitchUserSheet';
+import { OnlineSync } from '../components/OnlineSync';
 import { addStaff, clearDemoData, removeStaff, saveShop, setStaffPin } from '../settings/settingsActions';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
@@ -29,6 +30,8 @@ export function MoreScreen() {
 
         {isOwner ? (
           <>
+            <h3>Online backup</h3>
+            <OnlineSync />
             <ShopSettings />
             <StaffSettings />
             <DemoData />
@@ -45,7 +48,12 @@ export function MoreScreen() {
 
 // ---- Shop name and currency ----
 function ShopSettings() {
-  const { data: shops } = useQuery<Shop>('SELECT * FROM shops WHERE id = ?', [DEMO_SHOP_ID]);
+  const { data: shops } = useQuery<Shop>(
+    // The current shop first (right after logging in, the phone's old shop row
+    // is still there for a moment, until the online one arrives).
+    'SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1',
+    [shopId()],
+  );
   const shop = shops[0];
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('UGX');
@@ -203,8 +211,8 @@ function DemoData() {
         ) : (
           <>
             <p className="sheet-note">
-              <strong>This can't be undone.</strong> All sales, clients, the credit book and stock history on this
-              phone will be deleted. Shop name and staff stay.
+              <strong>This can't be undone.</strong> All sales, clients, the credit book and stock history on this phone
+              will be deleted. Shop name and staff stay.
             </p>
             <label className="check-row">
               <input type="checkbox" checked={alsoProducts} onChange={(e) => setAlsoProducts(e.target.checked)} />

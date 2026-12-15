@@ -2,26 +2,26 @@
 // Icons are small drawings (SVG paths), so they look the same on every phone.
 const tabs = [
   {
-    id: "sell",
-    label: "Sell",
-    icon: "M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.2a2 2 0 0 0 2-1.5L20 8H6 M10 20h.01 M17 20h.01",
+    id: 'sell',
+    label: 'Sell',
+    icon: 'M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.2a2 2 0 0 0 2-1.5L20 8H6 M10 20h.01 M17 20h.01',
   },
   {
-    id: "credit",
-    label: "Credit",
-    icon: "M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z M8 7h6 M8 11h6",
+    id: 'credit',
+    label: 'Credit',
+    icon: 'M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z M8 7h6 M8 11h6',
   },
   {
-    id: "stock",
-    label: "Stock",
-    icon: "M3 7l9-4 9 4-9 4-9-4z M3 7v10l9 4 9-4V7 M12 11v10",
+    id: 'stock',
+    label: 'Stock',
+    icon: 'M3 7l9-4 9 4-9 4-9-4z M3 7v10l9 4 9-4V7 M12 11v10',
   },
   {
-    id: "report",
-    label: "Report",
-    icon: "M4 20V10 M10 20V4 M16 20v-7 M22 20H2",
+    id: 'report',
+    label: 'Report',
+    icon: 'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',
   },
-  { id: "more", label: "More", icon: "M5 12h.01 M12 12h.01 M19 12h.01" },
+  { id: 'more', label: 'More', icon: 'M5 12h.01 M12 12h.01 M19 12h.01' },
 ];
 
 type Props = { active: string; onChange: (id: string) => void };
@@ -32,7 +32,7 @@ export function BottomNav({ active, onChange }: Props) {
       {tabs.map((tab) => (
         <button
           key={tab.id}
-          className={tab.id === active ? "nav-tab active" : "nav-tab"}
+          className={tab.id === active ? 'nav-tab active' : 'nav-tab'}
           onClick={() => onChange(tab.id)}
         >
           <svg

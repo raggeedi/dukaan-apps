@@ -1,9 +1,10 @@
-import { db, DEMO_SHOP_ID, markDemoCleared } from '../db/database';
+import { db, shopId, markDemoCleared } from '../db/database';
 import { hashPin } from '../lib/pin';
 
 // Saves the shop's name and currency.
 export async function saveShop(name: string, currency: string) {
-  await db.execute('UPDATE shops SET name = ?, currency = ? WHERE id = ?', [name, currency, DEMO_SHOP_ID]);
+  // There is only one shop on a phone, so every shop row is updated.
+  await db.execute('UPDATE shops SET name = ?, currency = ?', [name, currency]);
 }
 
 // Adds a staff member. The PIN is scrambled (hashed) before saving.
@@ -12,7 +13,7 @@ export async function addStaff(name: string, role: 'owner' | 'cashier', pin: str
   const pinHash = pin ? await hashPin(pin, id) : null;
   await db.execute(
     `INSERT INTO staff (id, shop_id, name, role, pin_hash, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`,
-    [id, DEMO_SHOP_ID, name, role, pinHash],
+    [id, shopId(), name, role, pinHash],
   );
 }
 

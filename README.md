@@ -123,3 +123,25 @@ profit (the Report says how many).
 - The app uses the **Fresh green** look and the **Plus Jakarta Sans** font. The font is saved inside the app, so it works offline.
 - All colours live at the top of `src/styles.css` as variables. The app is always light, even when the phone is in dark mode.
 - Each colour has one job: near-black for names and totals, grey for small labels, green for profit, money in and "You demand", amber for money sold on credit, red for low stock, "Client demands" and going down. MTN MoMo is yellow and Airtel is red only in payment charts.
+
+## Online backup and sync (Supabase + PowerSync)
+
+The app always works offline first. Logging in (More → Online backup) links the phone to an online shop:
+
+- **Supabase** keeps the real database online and handles logins.
+- **PowerSync** copies changes between Supabase and the SQLite database on each phone.
+
+| File | What it does |
+|---|---|
+| `src/sync/supabase.ts` | Reads the 3 public settings (`VITE_...`) and makes the Supabase client. |
+| `src/sync/connector.ts` | Sends changes made on the phone up to Supabase, and gives PowerSync the login token. |
+| `src/sync/account.ts` | Log in, create account, log out, and link the phone to the online shop. |
+| `src/components/OnlineSync.tsx` | The "Online backup" card on the More tab. |
+| `supabase/migrations/20261221000000_online_sync.sql` | Lets the owner delete rows (for Clear demo data) and makes the `powersync` publication. |
+| `supabase/all-migrations.sql` | Every migration in one file, to paste into a new Supabase project once. |
+| `powersync/sync-config.yaml` | Which rows PowerSync sends to each phone: everything of the logged-in person's shop. |
+| `.env.example` | The 3 settings the app needs. Copy to `.env.local` on your computer. |
+
+The first phone that logs in sends everything on it up and becomes the online shop. Another phone that logs in with the same account gets the online shop's data, and its own data is replaced.
+
+The 3 settings are public values. Never put the Supabase secret / `service_role` key or the database password in the app, in `.env` files that get committed, or in chat.
