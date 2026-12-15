@@ -117,3 +117,9 @@ profit (the Report says how many).
 - Tap 📷 next to the Sell search, point the back camera at a barcode, and that product goes straight into the cart.
 - If no product has that barcode, the app says so. Add it in Stock → New product, where 📷 next to Barcode fills the box for you.
 - The phone asks for camera permission the first time. The camera only works on `https://` sites or `localhost`.
+
+## Look and colours
+
+- The app uses the **Fresh green** look and the **Plus Jakarta Sans** font. The font is saved inside the app, so it works offline.
+- All colours live at the top of `src/styles.css` as variables. The app is always light, even when the phone is in dark mode.
+- Each colour has one job: near-black for names and totals, grey for small labels, green for profit, money in and "You demand", amber for money sold on credit, red for low stock, "Client demands" and going down. MTN MoMo is yellow and Airtel is red only in payment charts.

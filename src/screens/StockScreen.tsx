@@ -1,15 +1,15 @@
-import { useState } from 'react';
-import { useQuery } from '@powersync/react';
-import type { Product } from '../db/schema';
-import { formatMoney } from '../lib/money';
-import { RestockSheet } from '../components/RestockSheet';
-import { ProductForm } from '../components/ProductForm';
+import { useState } from "react";
+import { useQuery } from "@powersync/react";
+import type { Product } from "../db/schema";
+import { formatMoney, formatShort } from "../lib/money";
+import { RestockSheet } from "../components/RestockSheet";
+import { ProductForm } from "../components/ProductForm";
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
 
 export function StockScreen() {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [onlyLow, setOnlyLow] = useState(false);
   const [selected, setSelected] = useState<ProductWithStock | null>(null);
   const [adding, setAdding] = useState(false);
@@ -29,16 +29,33 @@ export function StockScreen() {
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);
-  const lowCount = products.filter(isLow).length;
-  const shown = onlyLow ? products.filter(isLow) : products;
+  const low = products.filter(isLow);
+  const lowCount = low.length;
+  // "Buy soon" goes in its own box on top; the list below has the rest.
+  const rest = onlyLow ? [] : products.filter((p) => !isLow(p));
+  // What everything on the shelf is worth at selling price.
+  const value = products.reduce(
+    (sum, p) => sum + Math.max(0, p.on_hand) * (p.price ?? 0),
+    0,
+  );
 
   return (
     <div className="screen">
       <header className="sell-header">
         <h1>Stock</h1>
-        <p>
-          {products.length} products · {lowCount} running low
-        </p>
+        <p>Stock value {formatShort(value)} at selling price</p>
+        <div className="today two">
+          <div>
+            <small>Products</small>
+            <strong>{products.length}</strong>
+          </div>
+          <div className="warn">
+            <small>Buy soon</small>
+            <strong>
+              {lowCount} item{lowCount === 1 ? "" : "s"}
+            </strong>
+          </div>
+        </div>
         <input
           className="search"
           type="search"
@@ -46,42 +63,78 @@ export function StockScreen() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className="chips">
-          <button className={!onlyLow ? 'chip active' : 'chip'} onClick={() => setOnlyLow(false)}>
-            All
-          </button>
-          <button className={onlyLow ? 'chip active' : 'chip'} onClick={() => setOnlyLow(true)}>
-            Running low ({lowCount})
-          </button>
-        </div>
       </header>
 
-      {isLoading && <p className="empty">Loading…</p>}
-      {!isLoading && shown.length === 0 && <p className="empty">No products found.</p>}
+      <div className="chips page-chips">
+        <button
+          className={!onlyLow ? "chip active" : "chip"}
+          onClick={() => setOnlyLow(false)}
+        >
+          All
+        </button>
+        <button
+          className={onlyLow ? "chip active" : "chip"}
+          onClick={() => setOnlyLow(true)}
+        >
+          Buy soon ({lowCount})
+        </button>
+      </div>
 
+      {isLoading && <p className="empty">Loading…</p>}
+      {!isLoading && products.length === 0 && (
+        <p className="empty">No products found.</p>
+      )}
+
+      {/* Products at or below their warning level, with a quick Restock button. */}
+      {low.length > 0 && (
+        <section className="buy-soon">
+          <h2>Buy soon</h2>
+          {low.map((p) => (
+            <div className="buy-row" key={p.id}>
+              <span className="product-emoji">{p.emoji ?? "📦"}</span>
+              <span className="buy-row-text">
+                {p.name}
+                <small>
+                  {p.on_hand <= 0 ? "None left" : `Only ${p.on_hand} left`}
+                </small>
+              </span>
+              <button onClick={() => setSelected(p)}>Restock</button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {rest.length > 0 && <h2 className="section-title">Everything else</h2>}
       <div className="stock-list">
-        {shown.map((p) => (
-          <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
-            <span className="product-emoji small">{p.emoji ?? '📦'}</span>
+        {rest.map((p) => (
+          <button
+            key={p.id}
+            className="stock-row"
+            onClick={() => setSelected(p)}
+          >
+            <span className="product-emoji small">{p.emoji ?? "📦"}</span>
             <span className="stock-row-text">
               <strong>{p.name}</strong>
               <span>{formatMoney(p.price ?? 0)}</span>
             </span>
-            {/* Red when low, so the shopkeeper sees what to buy next.
-                It can even go below 0 if two phones sold the last one offline. */}
-            <span className={isLow(p) ? 'stock-count low' : 'stock-count'}>
+            <span className="stock-count">
               {p.on_hand}
-              <small>{isLow(p) ? 'low' : 'in stock'}</small>
+              <small>in stock</small>
             </span>
           </button>
         ))}
       </div>
 
-      <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
+      <button
+        className="cart-bar add-product-bar"
+        onClick={() => setAdding(true)}
+      >
         <strong>+ New product</strong>
       </button>
 
-      {selected && <RestockSheet product={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <RestockSheet product={selected} onClose={() => setSelected(null)} />
+      )}
       {adding && <ProductForm onClose={() => setAdding(false)} />}
     </div>
   );

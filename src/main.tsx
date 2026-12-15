@@ -13,6 +13,11 @@ import {
 import { seedDemoSales } from './db/demoSales';
 import { SessionProvider } from './session/SessionContext';
 import { App } from './App';
+// The app's font, saved inside the app so it works offline.
+import '@fontsource/plus-jakarta-sans/500.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
 
 // This is the first code that runs when the app opens.

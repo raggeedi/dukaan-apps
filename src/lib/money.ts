@@ -13,3 +13,12 @@ export function formatMoney(amount: number): string {
 
 // Currencies the shop can choose in More → Shop.
 export const CURRENCIES = ['UGX', 'KES', 'TZS', 'RWF', 'BDT', 'USD'];
+
+// Short money for small boxes: UGX 186k, UGX 1.24M.
+export function formatShort(amount: number): string {
+  const sign = amount < 0 ? '−' : '';
+  const n = Math.abs(amount);
+  if (n >= 1_000_000) return `${sign}${currency} ${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
+  if (n >= 10_000) return `${sign}${currency} ${Math.round(n / 1000)}k`;
+  return `${sign}${currency} ${n.toLocaleString('en-US')}`;
+}

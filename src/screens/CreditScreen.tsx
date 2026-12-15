@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { useQuery } from '@powersync/react';
-import type { Customer } from '../db/schema';
-import { formatMoney } from '../lib/money';
-import { CustomerSheet } from '../components/CustomerSheet';
-import { NewClientSheet } from '../components/NewClientSheet';
+import { useState } from "react";
+import { useQuery } from "@powersync/react";
+import type { Customer } from "../db/schema";
+import { formatMoney } from "../lib/money";
+import { CustomerSheet } from "../components/CustomerSheet";
+import { NewClientSheet } from "../components/NewClientSheet";
 
 // A client plus their balance in the book:
 // above 0 = you demand it from them, below 0 = they demand it from you.
@@ -11,7 +11,7 @@ export type CustomerWithBalance = Customer & { balance: number };
 
 // The credit book: who you demand money from, and who demands money from you.
 export function CreditScreen() {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [selected, setSelected] = useState<CustomerWithBalance | null>(null);
   const [adding, setAdding] = useState(false);
@@ -28,18 +28,29 @@ export function CreditScreen() {
   );
 
   const open = clients.filter((c) => c.balance !== 0);
-  const youDemand = clients.filter((c) => c.balance > 0).reduce((sum, c) => sum + c.balance, 0);
-  const theyDemand = clients.filter((c) => c.balance < 0).reduce((sum, c) => sum - c.balance, 0);
+  const youDemand = clients
+    .filter((c) => c.balance > 0)
+    .reduce((sum, c) => sum + c.balance, 0);
+  const theyDemand = clients
+    .filter((c) => c.balance < 0)
+    .reduce((sum, c) => sum - c.balance, 0);
   const shown = onlyOpen ? open : clients;
 
   return (
     <div className="screen">
       <header className="sell-header">
         <h1>Credit book</h1>
-        <p>
-          You demand {formatMoney(youDemand)}
-          {theyDemand > 0 && ` · Clients demand ${formatMoney(theyDemand)}`}
-        </p>
+        <p>Who you demand money from, and who demands from you</p>
+        <div className="today two">
+          <div>
+            <small>You demand</small>
+            <strong>{formatMoney(youDemand)}</strong>
+          </div>
+          <div>
+            <small>Clients demand</small>
+            <strong>{formatMoney(theyDemand)}</strong>
+          </div>
+        </div>
         <input
           className="search"
           type="search"
@@ -47,39 +58,62 @@ export function CreditScreen() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <div className="chips">
-          <button className={onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(true)}>
-            Open ({open.length})
-          </button>
-          <button className={!onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(false)}>
-            All clients
-          </button>
-        </div>
       </header>
+
+      <div className="chips page-chips">
+        <button
+          className={onlyOpen ? "chip active" : "chip"}
+          onClick={() => setOnlyOpen(true)}
+        >
+          Open ({open.length})
+        </button>
+        <button
+          className={!onlyOpen ? "chip active" : "chip"}
+          onClick={() => setOnlyOpen(false)}
+        >
+          All clients
+        </button>
+      </div>
 
       {isLoading && <p className="empty">Loading…</p>}
       {!isLoading && shown.length === 0 && (
-        <p className="empty">{onlyOpen ? 'The book is clear. 🎉' : 'No clients yet.'}</p>
+        <p className="empty">
+          {onlyOpen ? "The book is clear. 🎉" : "No clients yet."}
+        </p>
       )}
 
       <div className="stock-list">
         {shown.map((c) => (
-          <button key={c.id} className="stock-row" onClick={() => setSelected(c)}>
-            <span className="avatar">{(c.name ?? '?').charAt(0).toUpperCase()}</span>
+          <button
+            key={c.id}
+            className="stock-row"
+            onClick={() => setSelected(c)}
+          >
+            <span className="avatar">
+              {(c.name ?? "?").charAt(0).toUpperCase()}
+            </span>
             <span className="stock-row-text">
               <strong>{c.name}</strong>
-              <span>{c.phone ?? 'No phone'}</span>
+              <span>{c.phone ?? "No phone"}</span>
             </span>
             <BalanceTag balance={c.balance} />
           </button>
         ))}
       </div>
 
-      <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
+      <button
+        className="cart-bar add-product-bar"
+        onClick={() => setAdding(true)}
+      >
         <strong>+ New client</strong>
       </button>
 
-      {selected && <CustomerSheet customerId={selected.id} onClose={() => setSelected(null)} />}
+      {selected && (
+        <CustomerSheet
+          customerId={selected.id}
+          onClose={() => setSelected(null)}
+        />
+      )}
       {adding && <NewClientSheet onClose={() => setAdding(false)} />}
     </div>
   );

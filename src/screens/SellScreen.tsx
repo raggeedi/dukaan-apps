@@ -1,66 +1,100 @@
-import { useState } from 'react';
-import { useQuery } from '@powersync/react';
-import type { Product } from '../db/schema';
-import { useCart } from '../cart/useCart';
-import { formatMoney } from '../lib/money';
-import { ProductCard } from '../components/ProductCard';
-import { CartSheet } from '../components/CartSheet';
-import { CATEGORIES } from '../lib/categories';
-import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
-import { saveSale } from '../sales/saveSale';
-import { useSession } from '../session/SessionContext';
-import type { Shop } from '../db/schema';
-import { BarcodeScanner } from '../components/BarcodeScanner';
-import { db } from '../db/database';
-import { ProductForm } from '../components/ProductForm';
+import { useState } from "react";
+import { useQuery } from "@powersync/react";
+import type { Product } from "../db/schema";
+import type { SellProduct } from "../components/ProductCard";
+import { useCart } from "../cart/useCart";
+import { formatMoney, formatShort } from "../lib/money";
+import { periodStart } from "../lib/dates";
+import { ProductCard } from "../components/ProductCard";
+import { CartSheet } from "../components/CartSheet";
+import { CATEGORIES } from "../lib/categories";
+import {
+  CheckoutSheet,
+  type CheckoutChoice,
+} from "../components/CheckoutSheet";
+import { saveSale } from "../sales/saveSale";
+import { useSession } from "../session/SessionContext";
+import type { Shop } from "../db/schema";
+import { BarcodeScanner } from "../components/BarcodeScanner";
+import { db } from "../db/database";
+import { ProductForm } from "../components/ProductForm";
 
-const categories = ['All', ...CATEGORIES];
+const categories = ["All", ...CATEGORIES];
 
 export function SellScreen() {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
   // Which panel is open: none, the cart, or the checkout (payment) step.
-  const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
-  const [message, setMessage] = useState('');
+  const [panel, setPanel] = useState<"none" | "cart" | "checkout">("none");
+  const [message, setMessage] = useState("");
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false); // the New product form is open
   const cart = useCart();
   const { staff, isOwner } = useSession();
-  const { data: shops } = useQuery<Shop>('SELECT * FROM shops LIMIT 1');
+  const { data: shops } = useQuery<Shop>("SELECT * FROM shops LIMIT 1");
 
   // Ask the LOCAL database for products. useQuery re-runs by itself
   // whenever the products table changes, so the grid is always up to date.
   // The "?" marks are filled in, in order, from the list after the SQL.
-  const { data: products, isLoading } = useQuery<Product>(
-    `SELECT * FROM products
-     WHERE (name LIKE ? OR barcode = ?)
-       AND (? = 'All' OR category = ?)
-     ORDER BY name`,
+  // on_hand (how many are left) is the sum of the product's stock moves.
+  const { data: products, isLoading } = useQuery<SellProduct>(
+    `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
+     FROM products p
+     WHERE (p.name LIKE ? OR p.barcode = ?)
+       AND (? = 'All' OR p.category = ?)
+     ORDER BY p.name`,
     [`%${search}%`, search, category, category],
   );
+
+  // The "Today" card in the header: sales today, cash taken today, and how
+  // many products are running low. All read from the local database.
+  const todayStart = periodStart(0);
+  const { data: todayRows } = useQuery<{ sales: number; cash: number }>(
+    `SELECT
+       (SELECT COALESCE(SUM(total), 0) FROM sales WHERE created_at >= ?) AS sales,
+       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND created_at >= ?)
+       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND created_at >= ?) AS cash`,
+    [todayStart, todayStart, todayStart],
+  );
+  const { data: lowRows } = useQuery<{ low: number }>(
+    `SELECT COUNT(*) AS low FROM (
+       SELECT p.id FROM products p LEFT JOIN stock_moves m ON m.product_id = p.id
+       GROUP BY p.id HAVING COALESCE(SUM(m.qty_change), 0) <= COALESCE(p.low_stock_at, 0))`,
+  );
+  const today = todayRows[0] ?? { sales: 0, cash: 0 };
+  const lowCount = lowRows[0]?.low ?? 0;
 
   // Shows a short message at the bottom for a few seconds.
   function showMessage(text: string) {
     setMessage(text);
-    setTimeout(() => setMessage(''), 3500);
+    setTimeout(() => setMessage(""), 3500);
   }
 
   // Called when the camera reads a barcode: find that product and put it in the cart.
   async function gotBarcode(code: string) {
     setScanning(false);
-    const product = await db.getOptional<Product>('SELECT * FROM products WHERE barcode = ?', [code]);
+    const product = await db.getOptional<Product>(
+      "SELECT * FROM products WHERE barcode = ?",
+      [code],
+    );
     if (product) {
       cart.add(product);
       showMessage(`Added ${product.name}`);
     } else {
       setSearch(code); // the grid will show "No products found"
-      showMessage(`No product has barcode ${code}. Tap + New product to add it.`);
+      showMessage(
+        `No product has barcode ${code}. Tap + New product to add it.`,
+      );
     }
   }
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
-    const { change, bookChange } = await saveSale({ lines: cart.lines, total: cart.total, ...choice });
+    const { change, bookChange } = await saveSale({
+      lines: cart.lines,
+      total: cart.total,
+      ...choice,
+    });
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
     const newInBook = bookChange - choice.clientCredit;
@@ -70,18 +104,34 @@ export function SellScreen() {
         : newInBook < 0
           ? `Sale saved · Client demands ${formatMoney(-newInBook)}`
           : change
-          ? `Sale saved · Give change ${formatMoney(change)}`
-          : `Sale of ${formatMoney(cart.total)} saved`,
+            ? `Sale saved · Give change ${formatMoney(change)}`
+            : `Sale of ${formatMoney(cart.total)} saved`,
     );
     cart.clear();
-    setPanel('none');
+    setPanel("none");
   }
 
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>{shops[0]?.name ?? 'My Duka'}</h1>
-        <p>Selling as {staff?.name ?? 'Owner'}</p>
+        <h1>{shops[0]?.name ?? "My Duka"}</h1>
+        <p>Selling as {staff?.name ?? "Owner"}</p>
+        <div className="today">
+          <div>
+            <small>Sales today</small>
+            <strong>{formatShort(today.sales)}</strong>
+          </div>
+          <div>
+            <small>Cash in hand</small>
+            <strong>{formatShort(today.cash)}</strong>
+          </div>
+          <div className="warn">
+            <small>Running low</small>
+            <strong>
+              {lowCount} item{lowCount === 1 ? "" : "s"}
+            </strong>
+          </div>
+        </div>
         <div className="search-row">
           <input
             className="search"
@@ -90,33 +140,48 @@ export function SellScreen() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button className="scan-button" onClick={() => setScanning(true)} aria-label="Scan barcode">
+          <button
+            className="scan-button"
+            onClick={() => setScanning(true)}
+            aria-label="Scan barcode"
+          >
             📷
           </button>
         </div>
-        <div className="chips">
-          {categories.map((c) => (
-            <button
-              key={c}
-              className={c === category ? 'chip active' : 'chip'}
-              onClick={() => setCategory(c)}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
       </header>
 
+      <div className="chips page-chips">
+        {categories.map((c) => (
+          <button
+            key={c}
+            className={c === category ? "chip active" : "chip"}
+            onClick={() => setCategory(c)}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+
       {isLoading && <p className="empty">Loading…</p>}
-      {!isLoading && products.length === 0 && <p className="empty">No products found.</p>}
+      {!isLoading && products.length === 0 && (
+        <p className="empty">No products found.</p>
+      )}
 
       <div className="product-grid">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => cart.add(p)} />
+          <ProductCard
+            key={p.id}
+            product={p}
+            inCart={cart.qtyOf(p.id)}
+            onTap={() => cart.add(p)}
+          />
         ))}
         {/* Owner only: a tile at the end of the grid to add a new product. */}
         {isOwner && (
-          <button className="product-card add-tile" onClick={() => setAdding(true)}>
+          <button
+            className="product-card add-tile"
+            onClick={() => setAdding(true)}
+          >
             <span className="product-emoji">＋</span>
             <span className="product-name">New product</span>
           </button>
@@ -125,36 +190,48 @@ export function SellScreen() {
 
       {/* The blue bar only shows when something is in the cart. */}
       {cart.itemCount > 0 && (
-        <button className="cart-bar" onClick={() => setPanel('cart')}>
-          <span>{cart.itemCount} item{cart.itemCount === 1 ? '' : 's'}</span>
-          <strong>{formatMoney(cart.total)} · View cart</strong>
+        <button className="cart-bar" onClick={() => setPanel("cart")}>
+          <span>
+            {cart.itemCount} item{cart.itemCount === 1 ? "" : "s"} ·{" "}
+            {formatMoney(cart.total)}
+          </span>
+          <em>Pay</em>
         </button>
       )}
 
-      {panel === 'cart' && (
+      {panel === "cart" && (
         <CartSheet
           lines={cart.lines}
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
-          onFinish={() => setPanel('checkout')}
-          onClose={() => setPanel('none')}
+          onFinish={() => setPanel("checkout")}
+          onClose={() => setPanel("none")}
         />
       )}
 
-      {panel === 'checkout' && (
-        <CheckoutSheet total={cart.total} onConfirm={finishSale} onBack={() => setPanel('cart')} />
+      {panel === "checkout" && (
+        <CheckoutSheet
+          total={cart.total}
+          onConfirm={finishSale}
+          onBack={() => setPanel("cart")}
+        />
       )}
 
       {adding && (
         <ProductForm
           onClose={() => setAdding(false)}
           // If the search box holds a scanned barcode, put it in the form.
-          initialBarcode={/^\d{6,}$/.test(search) ? search : ''}
+          initialBarcode={/^\d{6,}$/.test(search) ? search : ""}
         />
       )}
 
-      {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
+      {scanning && (
+        <BarcodeScanner
+          onFound={gotBarcode}
+          onClose={() => setScanning(false)}
+        />
+      )}
 
       {message && <div className="toast">{message}</div>}
     </div>
