@@ -8,24 +8,53 @@ export type SaleInput = {
   customerId: string | null; // null = walk-in buyer
   paidBy: PaymentMethod;
   cashGiven: number | null; // only for cash
+  // Money the shop already holds for this client (the client demands it).
+  // It is used up first, so they pay less now. 0 for walk-ins.
+  clientCredit: number;
+  // Client paid too much in cash: true = keep the extra in the book
+  // (the client demands it later), false = give it back as change.
+  keepExtra: boolean;
 };
 
-// Saves a finished sale. Three kinds of rows are written together:
+// Saves a finished sale. These rows are written together:
 //   1. one `sales` row (the receipt),
 //   2. one `sale_items` row per product in the cart,
-//   3. one `stock_moves` row per product, taking it out of stock.
+//   3. one `stock_moves` row per product, taking it out of stock,
+//   4. for a client, one `credit_entries` row if the book changes:
+//        +  the client paid less: you demand the rest from them,
+//        -  the client paid more and left it: they demand it from you.
 // writeTransaction means all of them are saved, or none if something fails.
 export async function saveSale(sale: SaleInput) {
-  const change = sale.paidBy === 'cash' && sale.cashGiven !== null ? sale.cashGiven - sale.total : null;
+  const isClient = sale.customerId !== null;
+  // What the buyer has to hand over now, after using any money we hold for them.
+  const toPay = sale.total - sale.clientCredit;
+  const given = sale.paidBy === 'cash' && sale.cashGiven !== null ? sale.cashGiven : toPay;
+  const extra = Math.max(0, given - toPay);
+
+  // Change: a walk-in always gets it; a client only if they don't keep it in the book.
+  const change = sale.paidBy === 'cash' && extra > 0 && !(isClient && sale.keepExtra) ? extra : 0;
+  // Money that really stays in the drawer for this sale.
+  const kept = given - change;
+  // The change to the client's book (walk-ins have no book):
+  // positive = you demand it from them, negative = they demand it from you.
+  const bookChange = isClient ? sale.total - kept : 0;
 
   await db.writeTransaction(async (tx) => {
     const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
 
     await tx.execute(
-      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [saleId, DEMO_SHOP_ID, sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change],
+      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [saleId, DEMO_SHOP_ID, sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange],
     );
+
+    if (bookChange !== 0) {
+      await tx.execute(
+        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, datetime('now'))`,
+        [DEMO_SHOP_ID, sale.customerId, bookChange, saleId],
+      );
+    }
 
     for (const line of sale.lines) {
       await tx.execute(
@@ -41,5 +70,5 @@ export async function saveSale(sale: SaleInput) {
     }
   });
 
-  return { change };
+  return { change, bookChange };
 }
