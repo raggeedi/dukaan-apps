@@ -22,7 +22,7 @@ export default defineConfig({
         name: 'Dukaan',
         short_name: 'Dukaan',
         description: 'Shop sales, stock and credit book that works offline',
-        theme_color: '#1d4ed8',
+        theme_color: '#047857',
         background_color: '#f4f6fb',
         display: 'standalone',
         icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }],

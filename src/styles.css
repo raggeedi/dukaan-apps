@@ -8,6 +8,8 @@
      --amber  amber: sold on credit, money not in yet
      --neg    red: low stock, "Client demands", going down, errors
      --momo / --airtel: only for those payment methods
+   The app is always light. (A dark mode could be added later as a
+   switch in More, by giving these variables darker values.)
    ===================================================================== */
 :root {
   --brand: #047857;        /* buttons, active tab, cart bar */
@@ -31,29 +33,7 @@
   --airtel: #e11d48;       /* Airtel red */
   --shadow: 0 2px 10px rgba(12, 31, 23, 0.06);
   --radius: 22px;
-  color-scheme: light dark;
-}
-
-/* Dark mode: the same jobs, with lighter shades. The phone picks it. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand: #10b981;
-    --brand-ink: #04140d;
-    --hero: linear-gradient(160deg, #022c22, #065f46);
-    --bg: #08130e;
-    --card: #102019;
-    --soft: #163024;
-    --line: #1b3328;
-    --ink: #e3f1ea;
-    --mute: #86a397;
-    --pos: #34d399;
-    --amber: #fbbf24;
-    --neg: #f87171;
-    --price-bg: #365314;
-    --price-ink: #ecfccb;
-    --cash: #34d399;
-    --shadow: none;
-  }
+  color-scheme: light; /* always light, even when the phone is in dark mode */
 }
 
 /* ---------- Basics ---------- */

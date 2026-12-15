@@ -121,5 +121,5 @@ profit (the Report says how many).
 ## Look and colours
 
 - The app uses the **Fresh green** look and the **Plus Jakarta Sans** font. The font is saved inside the app, so it works offline.
-- All colours live at the top of `src/styles.css` as variables. Light and dark mode change only those lines, and the phone picks the mode.
+- All colours live at the top of `src/styles.css` as variables. The app is always light, even when the phone is in dark mode.
 - Each colour has one job: near-black for names and totals, grey for small labels, green for profit, money in and "You demand", amber for money sold on credit, red for low stock, "Client demands" and going down. MTN MoMo is yellow and Airtel is red only in payment charts.
