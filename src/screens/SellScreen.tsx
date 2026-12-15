@@ -8,6 +8,8 @@ import { CartSheet } from '../components/CartSheet';
 import { CATEGORIES } from '../lib/categories';
 import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
 import { saveSale } from '../sales/saveSale';
+import { useSession } from '../session/SessionContext';
+import type { Shop } from '../db/schema';
 
 const categories = ['All', ...CATEGORIES];
 
@@ -18,6 +20,8 @@ export function SellScreen() {
   const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
   const [message, setMessage] = useState('');
   const cart = useCart();
+  const { staff } = useSession();
+  const { data: shops } = useQuery<Shop>('SELECT * FROM shops LIMIT 1');
 
   // Ask the LOCAL database for products. useQuery re-runs by itself
   // whenever the products table changes, so the grid is always up to date.
@@ -53,8 +57,8 @@ export function SellScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>My Duka</h1>
-        <p>Selling as Owner</p>
+        <h1>{shops[0]?.name ?? 'My Duka'}</h1>
+        <p>Selling as {staff?.name ?? 'Owner'}</p>
         <input
           className="search"
           type="search"

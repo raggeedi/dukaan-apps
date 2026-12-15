@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CATEGORIES } from '../lib/categories';
 import { createProduct } from '../stock/stockActions';
+import { useSession } from '../session/SessionContext';
 
 type Props = { onClose: () => void };
 
@@ -10,6 +11,7 @@ export function ProductForm({ onClose }: Props) {
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
+  const { isOwner } = useSession(); // only the owner sees buying prices
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [emoji, setEmoji] = useState('');
   const [barcode, setBarcode] = useState('');
@@ -40,7 +42,9 @@ export function ProductForm({ onClose }: Props) {
       <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="sheet-header">
           <h2>New product</h2>
-          <button type="button" className="link-button" onClick={onClose}>Cancel</button>
+          <button type="button" className="link-button" onClick={onClose}>
+            Cancel
+          </button>
         </div>
 
         <label>
@@ -52,16 +56,18 @@ export function ProductForm({ onClose }: Props) {
             Selling price *
             <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
-          <label>
-            Buying price
-            <input
-              type="number"
-              inputMode="numeric"
-              value={costPrice}
-              onChange={(e) => setCostPrice(e.target.value)}
-              placeholder="for profit"
-            />
-          </label>
+          {isOwner && (
+            <label>
+              Buying price
+              <input
+                type="number"
+                inputMode="numeric"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
+                placeholder="for profit"
+              />
+            </label>
+          )}
         </div>
         <div className="form-row">
           <label>

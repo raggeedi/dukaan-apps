@@ -230,3 +230,21 @@ button:disabled { opacity: 0.4; cursor: default; }
 .bar-fill { height: 100%; border-radius: 4px; background: #16a34a; }
 .bar-fill.airtel { background: #dc2626; }
 .bar-fill.momo { background: #eab308; }
+
+/* ---------- More / settings ---------- */
+.settings-card { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.settings-card input, .settings-card select, .inline-form input, .pin-input {
+  padding: 12px; border: 1px solid #cbd5e1; border-radius: 12px; font-size: 16px; background: white;
+}
+.inline-form { padding: 10px 0 14px; }
+.inline-form input { min-width: 0; flex: 1; }
+.inline-form .pin-small { flex: 0 0 90px; }
+.row-buttons { display: flex; gap: 12px; }
+.link-button.danger { color: #dc2626; }
+.danger-button {
+  padding: 12px 18px; border-radius: 14px; background: #dc2626; color: white; font-weight: 700;
+}
+.check-row { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.pin-input { font-size: 28px !important; text-align: center; letter-spacing: 12px; }
+.error-text { color: #dc2626; font-weight: 600; margin: 0; }
+.report .primary-button { margin-top: 4px; }

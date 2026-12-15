@@ -105,7 +105,34 @@ const credit_entries = new Table(
   { indexes: { customer: ['customer_id'] } },
 );
 
-export const AppSchema = new Schema({ products, stock_moves, customers, sales, sale_items, credit_entries });
+// The shop itself: its name and currency. There is one row for now.
+const shops = new Table({
+  name: column.text,
+  currency: column.text,
+  created_at: column.text,
+});
+
+// The people who use the app in this shop, each with an optional PIN.
+// 'owner' sees everything. 'cashier' can sell but can't see profit or settings.
+const staff = new Table({
+  shop_id: column.text,
+  name: column.text,
+  role: column.text,
+  // Never the PIN itself: a scrambled version of it (see src/lib/pin.ts).
+  pin_hash: column.text,
+  created_at: column.text,
+});
+
+export const AppSchema = new Schema({
+  products,
+  stock_moves,
+  customers,
+  sales,
+  sale_items,
+  credit_entries,
+  shops,
+  staff,
+});
 
 // A TypeScript type for one product row, made from the table above.
 // Use it anywhere you handle a product, so the editor can catch typos.
@@ -113,3 +140,5 @@ export type Product = (typeof AppSchema)['types']['products'];
 export type StockMove = (typeof AppSchema)['types']['stock_moves'];
 export type Customer = (typeof AppSchema)['types']['customers'];
 export type CreditEntry = (typeof AppSchema)['types']['credit_entries'];
+export type Shop = (typeof AppSchema)['types']['shops'];
+export type Staff = (typeof AppSchema)['types']['staff'];

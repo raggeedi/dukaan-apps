@@ -102,3 +102,30 @@ export async function seedDemoCustomers() {
     }
   });
 }
+
+// Makes sure the shop row and one owner exist. Runs every time the app
+// opens, but only adds rows when they are missing.
+export async function ensureShopAndOwner() {
+  await db.writeTransaction(async (tx) => {
+    const shop = await tx.getOptional('SELECT id FROM shops WHERE id = ?', [DEMO_SHOP_ID]);
+    if (!shop) {
+      await tx.execute(
+        `INSERT INTO shops (id, name, currency, created_at) VALUES (?, 'My Duka', 'UGX', datetime('now'))`,
+        [DEMO_SHOP_ID],
+      );
+    }
+    const owner = await tx.getOptional("SELECT id FROM staff WHERE role = 'owner'");
+    if (!owner) {
+      await tx.execute(
+        `INSERT INTO staff (id, shop_id, name, role, created_at) VALUES (uuid(), ?, 'Owner', 'owner', datetime('now'))`,
+        [DEMO_SHOP_ID],
+      );
+    }
+  });
+}
+
+// After "Clear demo data" we remember it on this device, so the demo
+// products, clients and sales are not added again next time.
+const DEMO_CLEARED_KEY = 'dukaan.demoCleared';
+export const demoWasCleared = () => localStorage.getItem(DEMO_CLEARED_KEY) === '1';
+export const markDemoCleared = () => localStorage.setItem(DEMO_CLEARED_KEY, '1');

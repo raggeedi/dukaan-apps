@@ -3,6 +3,7 @@ import { useQuery } from '@powersync/react';
 import { formatMoney } from '../lib/money';
 import { formatTime, periodStart } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
+import { useSession } from '../session/SessionContext';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -21,6 +22,8 @@ type RecentRow = { id: string; total: number; paid_by: string; created_at: strin
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
 export function ReportScreen() {
   const [periodId, setPeriodId] = useState('today');
+  // Cashiers can see sales but not profit.
+  const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
   // useMemo: work out the start time only when the period changes.
   const start = useMemo(() => periodStart(period.daysBack), [period.daysBack]);
@@ -105,10 +108,12 @@ export function ReportScreen() {
             <span>Sales</span>
             <strong>{formatMoney(summary.sales)}</strong>
           </div>
-          <div className="tile profit">
-            <span>Profit</span>
-            <strong>{formatMoney(profit.profit)}</strong>
-          </div>
+          {isOwner && (
+            <div className="tile profit">
+              <span>Profit</span>
+              <strong>{formatMoney(profit.profit)}</strong>
+            </div>
+          )}
           <div className="tile">
             <span>Money in</span>
             <strong>{formatMoney(moneyIn)}</strong>
@@ -118,7 +123,7 @@ export function ReportScreen() {
             <strong>{formatMoney(summary.credit_given)}</strong>
           </div>
         </div>
-        {profit.unknown_qty > 0 && (
+        {isOwner && profit.unknown_qty > 0 && (
           <p className="sheet-note">
             {profit.unknown_qty} item{profit.unknown_qty === 1 ? '' : 's'} sold had no buying price, so they are not
             in the profit. Add one on the Stock tab.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
 import { addStockMove, setCostPrice } from '../stock/stockActions';
+import { useSession } from '../session/SessionContext';
 
 type Props = { product: ProductWithStock; onClose: () => void };
 
@@ -8,6 +9,7 @@ type Props = { product: ProductWithStock; onClose: () => void };
 // Two jobs: add a delivery, or fix the number after counting the shelf.
 export function RestockSheet({ product, onClose }: Props) {
   const [arrived, setArrived] = useState(1);
+  const { isOwner } = useSession(); // only the owner sees buying prices
   const [counted, setCounted] = useState('');
   const [cost, setCost] = useState(product.cost_price != null ? String(product.cost_price) : '');
 
@@ -36,7 +38,9 @@ export function RestockSheet({ product, onClose }: Props) {
           <h2>
             {product.emoji} {product.name}
           </h2>
-          <button className="link-button" onClick={onClose}>Close</button>
+          <button className="link-button" onClick={onClose}>
+            Close
+          </button>
         </div>
         <p className="sheet-note">
           In stock now: <strong>{product.on_hand}</strong>
@@ -44,7 +48,9 @@ export function RestockSheet({ product, onClose }: Props) {
 
         <h3>New delivery</h3>
         <div className="stepper">
-          <button onClick={() => setArrived(Math.max(1, arrived - 1))} aria-label="One less">−</button>
+          <button onClick={() => setArrived(Math.max(1, arrived - 1))} aria-label="One less">
+            −
+          </button>
           <input
             type="number"
             inputMode="numeric"
@@ -52,7 +58,9 @@ export function RestockSheet({ product, onClose }: Props) {
             value={arrived}
             onChange={(e) => setArrived(Math.max(1, Number(e.target.value) || 1))}
           />
-          <button onClick={() => setArrived(arrived + 1)} aria-label="One more">+</button>
+          <button onClick={() => setArrived(arrived + 1)} aria-label="One more">
+            +
+          </button>
         </div>
         <button className="primary-button" onClick={addDelivery}>
           Add {arrived} to stock
@@ -72,19 +80,21 @@ export function RestockSheet({ product, onClose }: Props) {
           </button>
         </div>
 
-        <h3>Buying price (for profit)</h3>
-        <div className="count-row">
-          <input
-            type="number"
-            inputMode="numeric"
-            placeholder="What you pay for one"
-            value={cost}
-            onChange={(e) => setCost(e.target.value)}
-          />
-          <button className="secondary-button" disabled={cost === ''} onClick={saveCost}>
-            Save
-          </button>
-        </div>
+        {isOwner && <h3>Buying price (for profit)</h3>}
+        {isOwner && (
+          <div className="count-row">
+            <input
+              type="number"
+              inputMode="numeric"
+              placeholder="What you pay for one"
+              value={cost}
+              onChange={(e) => setCost(e.target.value)}
+            />
+            <button className="secondary-button" disabled={cost === ''} onClick={saveCost}>
+              Save
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -51,6 +51,11 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/cart/useCart.ts` | Cart logic: add, remove, clear, total. |
 | `src/lib/money.ts` | Formats numbers as money, e.g. `UGX 5,500`. |
 | `src/styles.css` | All the colours, spacing and layout. |
+| `src/screens/MoreScreen.tsx` | The More tab: shop name, currency, staff and PINs, clear demo data. Settings are owner-only. |
+| `src/components/SwitchUserSheet.tsx` | Pick who is using the phone and type their PIN. |
+| `src/session/SessionContext.tsx` | Remembers who is using the app right now (owner or cashier). |
+| `src/settings/settingsActions.ts` | Every write from the More tab: save shop, add/remove staff, set PIN, clear demo data. |
+| `src/lib/pin.ts` | Turns a PIN into a scrambled code (hash) so the real PIN is never saved. |
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
 | `wrangler.jsonc` | Cloudflare settings: upload `dist`, open the app for any address, preview links for PRs. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |
@@ -97,3 +102,11 @@ profit (the Report says how many).
    your Supabase project (follow their Supabase guide).
 4. We will then add a connector so the local database syncs. Before that, we remove
    the demo products so they do not get uploaded.
+
+## Staff and settings
+
+- The first person is the **Owner**. The owner can add **cashiers** in More, each with a 4–6 digit PIN.
+- A cashier can sell, restock and use the credit book, but cannot see profit, buying prices or settings.
+- **Switch user** on the More tab changes who is using the phone. A PIN is asked if that person has one.
+- PINs are saved as a hash (a scrambled code), never as the real digits.
+- **Clear demo data** deletes the fake sales, clients and stock. Tick the box to also delete the demo products. It cannot be undone.
