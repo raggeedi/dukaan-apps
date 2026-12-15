@@ -1,0 +1,17 @@
+// Settings Cloudflare uses to deploy the app (Workers static assets).
+// Cloudflare runs `npm run build`, then uploads the `dist` folder.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "dukaan-apps",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The folder `npm run build` creates.
+    "directory": "./dist",
+    // Any unknown address (like /stock) gets index.html, so the app opens.
+    "not_found_handling": "single-page-application"
+  },
+  // Your live address: dukaan-apps.<your-name>.workers.dev
+  "workers_dev": true,
+  // A separate preview address for every branch and pull request.
+  "preview_urls": true
+}

@@ -46,6 +46,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/lib/money.ts` | Formats numbers as money, e.g. `UGX 5,500`. |
 | `src/styles.css` | All the colours, spacing and layout. |
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
+| `wrangler.jsonc` | Cloudflare settings: upload `dist`, open the app for any address, preview links for PRs. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |
 
 ## How stock is counted
