@@ -26,28 +26,28 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
             COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE created_at >= ? AND created_at < ?`,
+     FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [start, end],
   );
   // Money that came in, per method: what was kept from sales plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ? AND created_at < ?
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND created_at >= ? AND created_at < ?
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end],
   );
   const { data: profitRows } = useQuery<{ profit: number }>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
-     WHERE s.created_at >= ? AND s.created_at < ?`,
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ? AND s.created_at < ?
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY s.staff_id
      ORDER BY amount DESC`,
     [start, end],
@@ -57,7 +57,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
-     WHERE s.created_at >= ? AND s.created_at < ?
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY i.product_id
      ORDER BY qty DESC, p.name`,
     [start, end],

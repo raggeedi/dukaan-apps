@@ -24,7 +24,7 @@ export function CalendarSheet({
 
   // The times of every sale in this month, to know which days get a dot.
   const { data: sales } = useQuery<{ created_at: string }>(
-    'SELECT created_at FROM sales WHERE created_at >= ? AND created_at < ?',
+    'SELECT created_at FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
     [toDbTime(month), toDbTime(nextMonth)],
   );
   // The day numbers (1 to 31) that had at least one sale.
