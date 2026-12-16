@@ -94,7 +94,7 @@ export function ReportScreen() {
     [start, end],
   );
 
-  // 1b. Sales in the period before, for the "▲ +5%" line.
+  // 1b. Sales in the period before, for the "▲ UGX 12k more than yesterday" line.
   const { data: prevRows } = useQuery<{ sales: number }>(
     'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
     [prevStart, start],
@@ -172,7 +172,8 @@ export function ReportScreen() {
   const staffMax = Math.max(1, ...byStaff.map((s) => s.amount));
   // Up or down compared with the period before.
   const prevSales = prevRows[0]?.sales ?? 0;
-  const change = prevSales > 0 ? Math.round(((summary.sales - prevSales) / prevSales) * 100) : null;
+  // In money, not percent: "▲ UGX 12k more than yesterday". Hidden when both are 0.
+  const change = prevSales > 0 || summary.sales > 0 ? summary.sales - prevSales : null;
 
   return (
     <div className="screen">
@@ -231,8 +232,9 @@ export function ReportScreen() {
             <strong>{formatShort(summary.sales)}</strong>
             {change !== null && (
               <em className={change >= 0 ? 'c-pos' : 'c-neg'}>
-                {change >= 0 ? '▲ +' : '▼ '}
-                {change}% on {period.before}
+                {change === 0
+                  ? `Same as ${period.before}`
+                  : `${change > 0 ? '▲' : '▼'} ${formatShort(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${period.before}`}
               </em>
             )}
           </div>
