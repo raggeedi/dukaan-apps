@@ -436,3 +436,28 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .cal-grid button.has-sales::after { position: absolute; left: 50%; bottom: 5px; margin-left: -3px; }
 .cal-grid button.picked.has-sales::after { background: var(--price-bg); }
+
+/* ---------- More: account card and "Your shop" rows ---------- */
+.account-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.account-top { display: flex; align-items: center; gap: 12px; }
+.account-avatar { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--soft); color: var(--brand); font-weight: 800; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+.account-who { min-width: 0; flex: 1; }
+.account-who small, .account-stats small, .shop-row-text small { display: block; color: var(--mute); font-size: 12px; }
+.account-who strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-badge { flex: none; border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 800; }
+.sync-badge.ok { background: #dcfce7; color: var(--pos); }
+.sync-badge.busy { background: var(--soft); color: var(--brand); }
+.sync-badge.off { background: #fef3c7; color: var(--amber); }
+.account-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.account-stats div { background: var(--bg); border-radius: 14px; padding: 10px 12px; }
+.logout-button { border: 2px solid #fecaca; color: var(--neg); background: none; border-radius: 14px; padding: 11px; font-weight: 800; }
+.sheet-note.center { text-align: center; }
+.login-title { font-size: 17px; }
+.link-button.inline { min-height: 0; padding: 0; font-size: inherit; }
+.locked-note { background: #fff7ed; color: #9a3412; border-radius: 14px; padding: 12px 14px; margin: 0; font-size: 14px; }
+.shop-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border-radius: 18px; padding: 14px; box-shadow: var(--shadow); color: var(--ink); }
+.shop-row-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--soft); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.shop-row-text { flex: 1; min-width: 0; }
+.shop-row-text strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-row-arrow { color: var(--brand); font-weight: 800; font-size: 22px; transition: transform 0.15s; }
+.shop-row.open .shop-row-arrow { transform: rotate(90deg); }

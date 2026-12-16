@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useStatus } from '@powersync/react';
 import { onlineConfigured, missingSettings } from '../sync/supabase';
 import { currentEmail, linkProblem, logIn, logOut, whenStarted } from '../sync/account';
-import { formatTime } from '../lib/dates';
+import { formatTime, sameDay } from '../lib/dates';
+import { onlineRole } from '../db/database';
 import { clearRefusedChanges, refusedChanges } from '../sync/connector';
 
 // The "Online" card on the More tab: log in to back up the shop online
@@ -52,36 +53,53 @@ export function OnlineSync() {
     setBusy(false);
   }
 
-  // Logged in: show if the phone is up to date.
+  // Logged in: who you are, whether the phone is up to date, and Log out.
   if (email) {
-    const state = !status.connected
-      ? 'Offline. Changes are saved on the phone and go up when there is internet.'
+    // The small badge at the top right, and its colour.
+    const [badge, badgeClass] = !status.connected
+      ? ['Offline', 'off']
       : status.dataFlowStatus.uploading
-        ? 'Sending changes…'
+        ? ['Sending…', 'busy']
         : status.dataFlowStatus.downloading
-          ? 'Getting changes…'
-          : 'Up to date ✓';
+          ? ['Getting…', 'busy']
+          : ['✓ Up to date', 'ok'];
     // If PowerSync could not connect or send, show why, to help fix setup.
     const problem = problemText || (status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError)?.message;
+    const synced = status.lastSyncedAt;
+    const syncedText = !synced
+      ? 'Not yet'
+      : sameDay(synced, new Date())
+        ? `Today, ${synced.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+        : formatTime(synced.toISOString());
     return (
-      <div className="card settings-card">
-        <p className="sheet-note">
-          Logged in as <strong>{email}</strong>
-        </p>
-        <p>
-          <strong>{state}</strong>
-          {status.lastSyncedAt && (
-            <>
-              <br />
-              <small className="sheet-note">Last synced {formatTime(status.lastSyncedAt.toISOString())}</small>
-            </>
-          )}
-        </p>
+      <div className="card account-card">
+        <div className="account-top">
+          <span className="account-avatar">{email[0].toUpperCase()}</span>
+          <span className="account-who">
+            <small>Logged in as</small>
+            <strong>{email}</strong>
+          </span>
+          <span className={`sync-badge ${badgeClass}`}>{badge}</span>
+        </div>
+        <div className="account-stats">
+          <div>
+            <small>Last synced</small>
+            <strong>{syncedText}</strong>
+          </div>
+          <div>
+            <small>Your role</small>
+            <strong>{onlineRole() === 'cashier' ? 'Cashier' : 'Owner'}</strong>
+          </div>
+        </div>
+        {!status.connected && (
+          <p className="sheet-note">No internet. Changes are saved on the phone and go up when there is internet.</p>
+        )}
         {problem && <p className="sheet-note c-neg">Problem: {problem}</p>}
         <RefusedList />
-        <button className="link-button danger" onClick={logOut}>
-          Log out (empties this phone, your data stays online)
+        <button className="logout-button" onClick={logOut}>
+          Log out
         </button>
+        <p className="sheet-note center">Logging out empties this phone. Your data stays safe online.</p>
       </div>
     );
   }
@@ -90,13 +108,10 @@ export function OnlineSync() {
   const ready = typedEmail.includes('@') && password.length >= 6;
   return (
     <div className="card settings-card form">
+      <strong className="login-title">Log in to your shop</strong>
       <p className="sheet-note">
-        Log in to back up your shop and use it on more than one phone. On the first phone, what is on it goes online. On
-        another phone, its own data is replaced by the online shop.
-      </p>
-      <p className="sheet-note">
-        <strong>Worker?</strong> Ask the owner to add your email under More → Staff first. Then make an account here
-        with that email, and you join their shop.
+        Back up your shop and use it on more than one phone. On the first phone, what is on it goes online. On another
+        phone, its own data is replaced by the online shop.
       </p>
       <input
         type="email"
@@ -113,14 +128,19 @@ export function OnlineSync() {
         onChange={(e) => setPassword(e.target.value)}
       />
       {message && <p className="error-text">{message}</p>}
-      <div className="row-buttons">
-        <button className="primary-button" disabled={!ready || busy} onClick={() => submit(false)}>
-          Log in
-        </button>
-        <button className="secondary-button" disabled={!ready || busy} onClick={() => submit(true)}>
+      <button className="primary-button" disabled={!ready || busy} onClick={() => submit(false)}>
+        Log in
+      </button>
+      <p className="sheet-note center">
+        New here?{' '}
+        <button className="link-button inline" disabled={!ready || busy} onClick={() => submit(true)}>
           Create account
         </button>
-      </div>
+      </p>
+      <p className="sheet-note">
+        <strong>Worker?</strong> Ask the owner to add your email under Staff first. Then make an account here with that
+        email, and you join their shop.
+      </p>
     </div>
   );
 }
