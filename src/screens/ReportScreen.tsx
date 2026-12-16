@@ -90,13 +90,13 @@ export function ReportScreen() {
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
             COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE created_at >= ? AND created_at < ?`,
+     FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [start, end],
   );
 
   // 1b. Sales in the period before, for the "▲ +5%" line.
   const { data: prevRows } = useQuery<{ sales: number }>(
-    'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE created_at >= ? AND created_at < ?',
+    'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
     [prevStart, start],
   );
 
@@ -104,10 +104,10 @@ export function ReportScreen() {
   //    sales (total minus what went in the book) plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ? AND created_at < ?
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries
-       WHERE sale_id IS NULL AND created_at >= ? AND created_at < ?
+       WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end],
   );
@@ -118,7 +118,7 @@ export function ReportScreen() {
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
             COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN i.qty ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
-     WHERE s.created_at >= ? AND s.created_at < ?`,
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
 
@@ -128,7 +128,7 @@ export function ReportScreen() {
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
-     WHERE s.created_at >= ? AND s.created_at < ?
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY i.product_id
      ORDER BY amount DESC
      LIMIT 5`,
@@ -140,7 +140,7 @@ export function ReportScreen() {
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ? AND s.created_at < ?
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY s.staff_id
      ORDER BY amount DESC`,
     [start, end],
@@ -157,8 +157,8 @@ export function ReportScreen() {
      FROM sales s
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ? AND s.created_at < ?
-     ORDER BY s.created_at DESC
+     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     ORDER BY datetime(s.created_at) DESC
      LIMIT ?`,
     [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );

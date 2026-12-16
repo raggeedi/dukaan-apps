@@ -9,7 +9,11 @@ export function formatTime(sqliteTime: string | null): string {
 }
 
 // The start of a report period, as the same UTC text SQLite saves, so it can
-// be compared with created_at. daysBack = 0 means "since midnight today"
+// be compared with created_at. Always compare with datetime(created_at), not
+// created_at itself: sales that came from the online shop are saved as
+// "2026-12-15T19:36:00.000Z" (with a T), and as plain text a T sorts after a
+// space, so yesterday evening's online sales looked like they were "today".
+// datetime() turns both kinds into the same "2026-12-15 19:36:00". daysBack = 0 means "since midnight today"
 // (the phone's midnight, not UTC midnight).
 export function periodStart(daysBack: number): string {
   const start = new Date();

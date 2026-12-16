@@ -17,7 +17,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // update the moment a payment is saved.
   const { data: people } = useQuery<Customer>('SELECT * FROM customers WHERE id = ?', [customerId]);
   const { data: entries } = useQuery<CreditEntry>(
-    'SELECT * FROM credit_entries WHERE customer_id = ? ORDER BY created_at DESC',
+    'SELECT * FROM credit_entries WHERE customer_id = ? ORDER BY datetime(created_at) DESC',
     [customerId],
   );
   const client = people[0];

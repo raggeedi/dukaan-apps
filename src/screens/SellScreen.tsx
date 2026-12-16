@@ -53,9 +53,9 @@ export function SellScreen() {
   const todayStart = periodStart(0);
   const { data: todayRows } = useQuery<{ sales: number; cash: number }>(
     `SELECT
-       (SELECT COALESCE(SUM(total), 0) FROM sales WHERE created_at >= ?) AS sales,
-       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND created_at >= ?)
-       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND created_at >= ?) AS cash`,
+       (SELECT COALESCE(SUM(total), 0) FROM sales WHERE datetime(created_at) >= ?) AS sales,
+       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND datetime(created_at) >= ?)
+       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?) AS cash`,
     [todayStart, todayStart, todayStart],
   );
   const { data: lowRows } = useQuery<{ low: number }>(
