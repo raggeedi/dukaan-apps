@@ -32,7 +32,7 @@ async function runSync() {
     linkProblem = (error as Error).message;
     return;
   }
-  await db.connect(connector);
+  await db.connect(connector, SYNC_OPTIONS);
 }
 
 export type LoginResult = 'ok' | 'check-email';
@@ -49,7 +49,7 @@ export async function logIn(email: string, password: string, newAccount: boolean
 
   await linkShop(data.session.user.id);
   await refreshRole(data.session.user.id);
-  await db.connect(connector);
+  await db.connect(connector, SYNC_OPTIONS);
   return 'ok';
 }
 
@@ -105,6 +105,10 @@ async function refreshRole(userId: string) {
   if (!data) throw new Error('You are no longer a member of this shop. Ask the owner, or log out.');
   setOnlineLogin(data.role, userId);
 }
+
+// How PowerSync connects. Phones on slow networks can take longer than the
+// default 30 seconds to get the first answer, so we wait up to 90 seconds.
+const SYNC_OPTIONS = { connectTimeoutMs: 90_000 };
 
 // Log out: stop syncing and empty this phone. The data stays safe online.
 export async function logOut() {
