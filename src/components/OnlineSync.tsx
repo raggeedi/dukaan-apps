@@ -3,6 +3,7 @@ import { useStatus } from '@powersync/react';
 import { onlineConfigured, missingSettings } from '../sync/supabase';
 import { currentEmail, linkProblem, logIn, logOut, whenStarted } from '../sync/account';
 import { formatTime } from '../lib/dates';
+import { clearRefusedChanges, refusedChanges } from '../sync/connector';
 
 // The "Online" card on the More tab: log in to back up the shop online
 // and share it between phones. Without logging in, the app works offline only.
@@ -77,6 +78,7 @@ export function OnlineSync() {
           )}
         </p>
         {problem && <p className="sheet-note c-neg">Problem: {problem}</p>}
+        <RefusedList />
         <button className="link-button danger" onClick={logOut}>
           Log out (empties this phone, your data stays online)
         </button>
@@ -119,6 +121,38 @@ export function OnlineSync() {
           Create account
         </button>
       </div>
+    </div>
+  );
+}
+
+// Changes Supabase refused (they stay on this phone only). Shown in red with
+// the reason, so a setup problem can be found and fixed.
+function RefusedList() {
+  const [list, setList] = useState(refusedChanges);
+  useEffect(() => {
+    const timer = setInterval(() => setList(refusedChanges()), 3000); // look again every few seconds
+    return () => clearInterval(timer);
+  }, []);
+  if (list.length === 0) return null;
+  return (
+    <div className="sheet-note c-neg">
+      <p>
+        <strong>{list.length === 1 ? '1 change was' : `${list.length} changes were`} not saved online:</strong>
+      </p>
+      {list.map((r) => (
+        <p key={r.at}>
+          {r.table}: {r.message}
+        </p>
+      ))}
+      <button
+        className="link-button"
+        onClick={() => {
+          clearRefusedChanges();
+          setList([]);
+        }}
+      >
+        Hide
+      </button>
     </div>
   );
 }
