@@ -4,6 +4,7 @@ import type { Customer } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NewClientSheet } from '../components/NewClientSheet';
+import { sendCreditReminder } from '../customers/creditReminder';
 
 // A client plus their balance in the book:
 // above 0 = you demand it from them, below 0 = they demand it from you.
@@ -79,6 +80,21 @@ export function CreditScreen() {
               <span>{c.phone ?? 'No phone'}</span>
             </span>
             <BalanceTag balance={c.balance} />
+            {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
+                stopPropagation: tapping it does not also open the client's page. */}
+            {c.balance > 0 && c.phone && (
+              <span
+                role="button"
+                className="whatsapp-mini"
+                aria-label={`Send ${c.name} a reminder on WhatsApp`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sendCreditReminder(c.id);
+                }}
+              >
+                📲
+              </span>
+            )}
           </button>
         ))}
       </div>
