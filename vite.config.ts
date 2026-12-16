@@ -19,8 +19,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
       manifest: {
-        name: 'Dukaan',
-        short_name: 'Dukaan',
+        name: 'Geeldoon',
+        short_name: 'Geeldoon',
         description: 'Shop sales, stock and credit book that works offline',
         theme_color: '#047857',
         background_color: '#f4f6fb',
