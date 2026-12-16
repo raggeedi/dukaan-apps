@@ -1,6 +1,6 @@
 import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared } from '../db/database';
 import { supabase } from './supabase';
-import { SupabaseConnector } from './connector';
+import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 
 const connector = new SupabaseConnector();
@@ -32,7 +32,7 @@ async function runSync() {
     linkProblem = (error as Error).message;
     return;
   }
-  await db.connect(connector);
+  await db.connect(connector, SYNC_OPTIONS);
 }
 
 export type LoginResult = 'ok' | 'check-email';
@@ -49,7 +49,7 @@ export async function logIn(email: string, password: string, newAccount: boolean
 
   await linkShop(data.session.user.id);
   await refreshRole(data.session.user.id);
-  await db.connect(connector);
+  await db.connect(connector, SYNC_OPTIONS);
   return 'ok';
 }
 
@@ -106,12 +106,17 @@ async function refreshRole(userId: string) {
   setOnlineLogin(data.role, userId);
 }
 
+// How PowerSync connects. Phones on slow networks can take longer than the
+// default 30 seconds to get the first answer, so we wait up to 90 seconds.
+const SYNC_OPTIONS = { connectTimeoutMs: 90_000 };
+
 // Log out: stop syncing and empty this phone. The data stays safe online.
 export async function logOut() {
   await db.disconnectAndClear();
   await supabase?.auth.signOut();
   setShopId(null);
   setOnlineLogin(null, null);
+  clearRefusedChanges(); // old "not saved online" messages belong to the old login
   // Don't fill the emptied phone with demo sales again: that made it look
   // as if the shop's data was still here after logging out.
   markDemoCleared();
