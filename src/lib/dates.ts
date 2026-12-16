@@ -17,3 +17,32 @@ export function periodStart(daysBack: number): string {
   start.setDate(start.getDate() - daysBack);
   return start.toISOString().slice(0, 19).replace('T', ' ');
 }
+
+// Turns a time saved in the database into a JavaScript Date (see formatTime).
+export function parseDbTime(sqliteTime: string): Date {
+  return new Date(sqliteTime.replace(' ', 'T').replace(/Z$/, '') + 'Z');
+}
+
+// Midnight (the phone's own time) at the start of the given day, plus or
+// minus some days. Used by the calendar: dayStart(d, 1) is the next midnight.
+export function dayStart(day: Date, plusDays = 0): Date {
+  const d = new Date(day);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + plusDays);
+  return d;
+}
+
+// A Date as the same UTC text SQLite saves, so it can be compared with created_at.
+export function toDbTime(date: Date): string {
+  return date.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+// True when both dates are on the same calendar day.
+export function sameDay(a: Date, b: Date): boolean {
+  return a.toDateString() === b.toDateString();
+}
+
+// "Mon 15 Dec"
+export function formatDay(day: Date): string {
+  return day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
