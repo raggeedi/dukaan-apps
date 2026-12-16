@@ -7,6 +7,26 @@ import { LOCAL_SHOP_ID, shopId } from '../db/database';
 // Such a change is skipped, so it does not block every change after it.
 const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/];
 
+// Changes Supabase refused, kept on the phone so the More tab can show them
+// (otherwise a refused sale would just quietly never reach the online database).
+const REFUSED_KEY = 'dukaan.refused';
+export type Refused = { table: string; message: string; at: string };
+export function refusedChanges(): Refused[] {
+  try {
+    return JSON.parse(localStorage.getItem(REFUSED_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+export function clearRefusedChanges() {
+  localStorage.removeItem(REFUSED_KEY);
+}
+function rememberRefused(table: string, error: { code?: string; message?: string; details?: string }) {
+  const message = [error.message, error.details, error.code && `(code ${error.code})`].filter(Boolean).join(' ');
+  const list = [{ table, message, at: new Date().toISOString() }, ...refusedChanges()].slice(0, 5);
+  localStorage.setItem(REFUSED_KEY, JSON.stringify(list));
+}
+
 // The "connector" is how PowerSync talks to our backend:
 // 1. fetchCredentials: who is logged in (a Supabase login token)
 // 2. uploadData: send changes made on this phone up to Supabase
@@ -23,8 +43,10 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (!transaction) return;
 
     const realShop = shopId();
+    let table = '';
     try {
       for (const change of transaction.crud) {
+        table = change.table;
         const data: Record<string, unknown> = { ...change.opData };
         // Rows made before going online belong to the phone's own pretend
         // shop. Send them up as part of the real online shop instead.
@@ -56,6 +78,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       const code = (error as { code?: string }).code ?? '';
       if (NEVER_WORKS.some((pattern) => pattern.test(code))) {
         console.error('Supabase refused this change, so it was skipped:', error);
+        rememberRefused(table, error as { code?: string; message?: string; details?: string });
         await transaction.complete();
       } else {
         throw error; // e.g. no internet: PowerSync tries again in a few seconds
