@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
 import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
-import { periodStart } from '../lib/dates';
+import { dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
@@ -13,64 +13,67 @@ type MoneyRow = { paid_by: string; amount: number };
 type StaffRow = { staff_id: string | null; name: string | null; count: number; amount: number };
 type ItemRow = { product_id: string; name: string; emoji: string | null; qty: number };
 
-// "Today's summary": one page for the end of the day, to read, share on
+// "Today's summary" (or any day picked on the calendar): one page for the end of the day, to read, share on
 // WhatsApp or print. Everything comes from this phone's data, so it works offline.
-export function DaySummarySheet({ onClose }: { onClose: () => void }) {
+export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => void }) {
   const { isOwner } = useSession(); // profit and staff are only for the owner
-  const start = useMemo(() => periodStart(0), []); // since midnight today
+  // From midnight at the start of the day to midnight at its end.
+  const start = useMemo(() => toDbTime(dayStart(day)), [day]);
+  const end = useMemo(() => toDbTime(dayStart(day, 1)), [day]);
 
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const { data: totalsRows } = useQuery<Totals>(
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
             COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE created_at >= ?`,
-    [start],
+     FROM sales WHERE created_at >= ? AND created_at < ?`,
+    [start, end],
   );
   // Money that came in, per method: what was kept from sales plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ?
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ? AND created_at < ?
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND created_at >= ?
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND created_at >= ? AND created_at < ?
      ) GROUP BY paid_by`,
-    [start, start],
+    [start, end, start, end],
   );
   const { data: profitRows } = useQuery<{ profit: number }>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
-     WHERE s.created_at >= ?`,
-    [start],
+     WHERE s.created_at >= ? AND s.created_at < ?`,
+    [start, end],
   );
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ?
+     WHERE s.created_at >= ? AND s.created_at < ?
      GROUP BY s.staff_id
      ORDER BY amount DESC`,
-    [start],
+    [start, end],
   );
   const { data: items } = useQuery<ItemRow>(
     `SELECT i.product_id, p.name, p.emoji, SUM(i.qty) AS qty
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
-     WHERE s.created_at >= ?
+     WHERE s.created_at >= ? AND s.created_at < ?
      GROUP BY i.product_id
      ORDER BY qty DESC, p.name`,
-    [start],
+    [start, end],
   );
 
   const shopName = shops[0]?.name ?? 'My Duka';
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0]?.profit ?? 0;
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
-  const day = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.
+  const title = sameDay(day, new Date()) ? `Today · ${formatDay(day)}` : formatDay(day);
   const salesWord = (n: number) => `${n} ${n === 1 ? 'sale' : 'sales'}`;
 
   // The same summary as a short text message, for WhatsApp.
   function summaryText() {
-    const lines = [`*${shopName} · Today, ${day}*`, `Sales: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
+    const lines = [`*${shopName} · ${title}*`, `Sales: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
     if (isOwner) lines.push(`Profit: ${formatMoney(profit)}`);
     lines.push('');
     for (const m of PAYMENT_METHODS) lines.push(`${m.label}: ${formatMoney(moneyFor(m.id))}`);
@@ -99,7 +102,7 @@ export function DaySummarySheet({ onClose }: { onClose: () => void }) {
     <div className="sheet-backdrop summary-portal" onClick={onClose}>
       <div className="sheet print-area" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>Today · {day}</h2>
+          <h2>{title}</h2>
           <button className="link-button no-print" onClick={onClose}>
             Close
           </button>

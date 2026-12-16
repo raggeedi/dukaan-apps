@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
+import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
-import { formatTime, periodStart } from '../lib/dates';
+import { dayStart, formatDay, formatTime, periodStart, sameDay, toDbTime } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 
@@ -11,7 +12,10 @@ const PERIODS = [
   { id: 'today', label: 'Today', daysBack: 0, before: 'yesterday' },
   { id: 'week', label: '7 days', daysBack: 6, before: 'the 7 days before' },
   { id: 'month', label: '30 days', daysBack: 29, before: 'the 30 days before' },
+  { id: 'day', label: '📅 Day', daysBack: 0, before: 'the day before' }, // a day picked on the calendar
 ];
+// "No end": for Today, 7 days and 30 days the report runs up to now.
+const NO_END = '9999-12-31';
 
 type Summary = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -51,21 +55,43 @@ function shortItems(items: string) {
 export function ReportScreen() {
   const [periodId, setPeriodId] = useState('today');
   const [showSummary, setShowSummary] = useState(false);
+  // The day picked on the calendar (midnight), and whether the calendar is open.
+  const [pickedDay, setPickedDay] = useState(() => dayStart(new Date()));
+  const [showCalendar, setShowCalendar] = useState(false);
   // Cashiers can see sales but not profit.
   const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
-  // useMemo: work out the start time only when the period changes.
-  const start = useMemo(() => periodStart(period.daysBack), [period.daysBack]);
-  // The same length of time just before, to compare with (today vs yesterday).
-  const prevStart = useMemo(() => periodStart(period.daysBack * 2 + 1), [period.daysBack]);
+  const isDay = periodId === 'day';
+  const isToday = sameDay(pickedDay, new Date());
+
+  // useMemo: work out the times only when the period or day changes.
+  // start/end: the period shown. prevStart: the same length of time just
+  // before it, to compare with (today vs yesterday). It ends at start.
+  const { start, end, prevStart } = useMemo(() => {
+    if (isDay) {
+      return {
+        start: toDbTime(pickedDay),
+        end: toDbTime(dayStart(pickedDay, 1)),
+        prevStart: toDbTime(dayStart(pickedDay, -1)),
+      };
+    }
+    return { start: periodStart(period.daysBack), end: NO_END, prevStart: periodStart(period.daysBack * 2 + 1) };
+  }, [isDay, pickedDay, period.daysBack]);
+
+  // Pick a day on the calendar (or with the ‹ › arrows).
+  function pickDay(day: Date) {
+    setPickedDay(dayStart(day));
+    setPeriodId('day');
+    setShowCalendar(false);
+  }
 
   // 1. How many sales, how much they came to, and how much went on credit.
   const { data: summaryRows } = useQuery<Summary>(
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
             COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE created_at >= ?`,
-    [start],
+     FROM sales WHERE created_at >= ? AND created_at < ?`,
+    [start, end],
   );
 
   // 1b. Sales in the period before, for the "▲ +5%" line.
@@ -78,11 +104,12 @@ export function ReportScreen() {
   //    sales (total minus what went in the book) plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ?
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE created_at >= ? AND created_at < ?
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND created_at >= ?
+       SELECT paid_by, -amount AS amount FROM credit_entries
+       WHERE sale_id IS NULL AND created_at >= ? AND created_at < ?
      ) GROUP BY paid_by`,
-    [start, start],
+    [start, end, start, end],
   );
 
   // 3. Profit = (selling price - buying price) x how many, for each item sold.
@@ -91,8 +118,8 @@ export function ReportScreen() {
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
             COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN i.qty ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
-     WHERE s.created_at >= ?`,
-    [start],
+     WHERE s.created_at >= ? AND s.created_at < ?`,
+    [start, end],
   );
 
   // 4. The five products that brought in the most money.
@@ -101,11 +128,11 @@ export function ReportScreen() {
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
-     WHERE s.created_at >= ?
+     WHERE s.created_at >= ? AND s.created_at < ?
      GROUP BY i.product_id
      ORDER BY amount DESC
      LIMIT 5`,
-    [start],
+    [start, end],
   );
 
   // 5. Sales by staff: how much each person sold (empty name = unknown,
@@ -113,13 +140,13 @@ export function ReportScreen() {
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ?
+     WHERE s.created_at >= ? AND s.created_at < ?
      GROUP BY s.staff_id
      ORDER BY amount DESC`,
-    [start],
+    [start, end],
   );
 
-  // 6. The last ten sales, with the client's name (empty for walk-ins)
+  // 6. The last ten sales (or all sales of a picked day), with the client's name (empty for walk-ins)
   //    and who made the sale.
   const { data: recent } = useQuery<RecentRow>(
     `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
@@ -130,10 +157,10 @@ export function ReportScreen() {
      FROM sales s
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.created_at >= ?
+     WHERE s.created_at >= ? AND s.created_at < ?
      ORDER BY s.created_at DESC
-     LIMIT 10`,
-    [start],
+     LIMIT ?`,
+    [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );
 
   const summary = summaryRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
@@ -152,20 +179,48 @@ export function ReportScreen() {
       <header className="sell-header">
         <h1>Report</h1>
         <p>
-          {summary.count} sale{summary.count === 1 ? '' : 's'} · {period.label.toLowerCase()}
+          {summary.count} sale{summary.count === 1 ? '' : 's'} ·{' '}
+          {isDay ? (isToday ? 'today' : formatDay(pickedDay)) : period.label.toLowerCase()}
         </p>
-        <div className="hero-seg">
+        <div className="hero-seg four">
           {PERIODS.map((p) => (
-            <button key={p.id} className={p.id === periodId ? 'active' : ''} onClick={() => setPeriodId(p.id)}>
+            <button
+              key={p.id}
+              className={p.id === periodId ? 'active' : ''}
+              // 📅 Day opens the calendar; the others switch straight away.
+              onClick={() => (p.id === 'day' ? setShowCalendar(true) : setPeriodId(p.id))}
+            >
               {p.label}
             </button>
           ))}
         </div>
+        {isDay && (
+          <div className="day-bar">
+            <button onClick={() => pickDay(dayStart(pickedDay, -1))} aria-label="Day before">
+              ‹
+            </button>
+            <button className="day-name" onClick={() => setShowCalendar(true)}>
+              📅{' '}
+              {pickedDay.toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </button>
+            <button onClick={() => pickDay(dayStart(pickedDay, 1))} disabled={isToday} aria-label="Day after">
+              ›
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="report">
         <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
-          📄 Today's summary
+          📄{' '}
+          {isDay && !isToday
+            ? `Summary for ${pickedDay.getDate()} ${pickedDay.toLocaleDateString('en-GB', { month: 'short' })}`
+            : "Today's summary"}
         </button>
 
         {/* Colours have one job each: near-black totals, green profit,
@@ -261,7 +316,7 @@ export function ReportScreen() {
         </div>
 
         <div className="card">
-          <h3 className="card-title">Recent sales</h3>
+          <h3 className="card-title">{isDay ? 'Sales that day' : 'Recent sales'}</h3>
           {recent.length === 0 && <p className="sheet-note">No sales yet.</p>}
           {recent.map((r) => (
             <div className="history-row" key={r.id}>
@@ -279,7 +334,10 @@ export function ReportScreen() {
           ))}
         </div>
       </div>
-      {showSummary && <DaySummarySheet onClose={() => setShowSummary(false)} />}
+      {showSummary && (
+        <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} onClose={() => setShowSummary(false)} />
+      )}
+      {showCalendar && <CalendarSheet value={pickedDay} onPick={pickDay} onClose={() => setShowCalendar(false)} />}
     </div>
   );
 }

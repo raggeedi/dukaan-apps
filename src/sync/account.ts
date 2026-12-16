@@ -1,4 +1,4 @@
-import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID } from '../db/database';
+import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared } from '../db/database';
 import { supabase } from './supabase';
 import { SupabaseConnector } from './connector';
 import type { Shop } from '../db/schema';
@@ -112,6 +112,9 @@ export async function logOut() {
   await supabase?.auth.signOut();
   setShopId(null);
   setOnlineLogin(null, null);
+  // Don't fill the emptied phone with demo sales again: that made it look
+  // as if the shop's data was still here after logging out.
+  markDemoCleared();
   location.reload(); // start again as a fresh, offline phone
 }
 
