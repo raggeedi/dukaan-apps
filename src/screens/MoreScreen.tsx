@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
 import { CURRENCIES } from '../lib/money';
-import { shopId } from '../db/database';
+import { isOnlineShop, shopId } from '../db/database';
+import { onlineConfigured } from '../sync/supabase';
 import { useSession } from '../session/SessionContext';
 import { SwitchUserSheet } from '../components/SwitchUserSheet';
 import { OnlineSync } from '../components/OnlineSync';
@@ -20,6 +21,13 @@ import {
 export function MoreScreen() {
   const { staff: me, isOwner, workerPhone } = useSession();
   const [switching, setSwitching] = useState(false);
+  // Which "Your shop" row is open (shop, staff or demo), or none.
+  const [open, setOpen] = useState<'shop' | 'staff' | 'demo' | null>(null);
+  // Shop name and staff are "inside": only shown once this phone is logged in
+  // (linked to the online shop). If online backup isn't set up in this
+  // version of the app, they are always shown, so the app still works.
+  const loggedIn = isOnlineShop() || !onlineConfigured;
+  const toggle = (row: 'shop' | 'staff' | 'demo') => setOpen(open === row ? null : row);
 
   return (
     <div className="screen">
@@ -39,18 +47,46 @@ export function MoreScreen() {
 
         {isOwner ? (
           <>
-            <h3>Online backup</h3>
+            <h3>☁️ Online backup</h3>
             <OnlineSync />
-            <ShopSettings />
-            <StaffSettings />
-            <DemoData />
+            {loggedIn ? (
+              <>
+                <h3>Your shop</h3>
+                <ShopRow
+                  icon="🏪"
+                  label="Shop name and money"
+                  value={<ShopSummary />}
+                  open={open === 'shop'}
+                  onClick={() => toggle('shop')}
+                />
+                {open === 'shop' && <ShopSettings />}
+                <ShopRow
+                  icon="👥"
+                  label="Staff"
+                  value={<StaffSummary />}
+                  open={open === 'staff'}
+                  onClick={() => toggle('staff')}
+                />
+                {open === 'staff' && <StaffSettings />}
+                <ShopRow
+                  icon="🧪"
+                  label="Demo data"
+                  value="Clear demo sales"
+                  open={open === 'demo'}
+                  onClick={() => toggle('demo')}
+                />
+                {open === 'demo' && <DemoData />}
+              </>
+            ) : (
+              <p className="locked-note">🔒 Shop name and staff are inside, after you log in.</p>
+            )}
           </>
         ) : (
           <>
             <p className="sheet-note">Shop settings, staff and profit are only for the owner.</p>
             {workerPhone && (
               <>
-                <h3>Online backup</h3>
+                <h3>☁️ Online backup</h3>
                 <OnlineSync />
               </>
             )}
@@ -61,6 +97,34 @@ export function MoreScreen() {
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}
     </div>
   );
+}
+
+// ---- A row under "Your shop": tap it to open or close what is inside ----
+function ShopRow(props: { icon: string; label: string; value: ReactNode; open: boolean; onClick: () => void }) {
+  return (
+    <button className={`shop-row${props.open ? ' open' : ''}`} onClick={props.onClick}>
+      <span className="shop-row-icon">{props.icon}</span>
+      <span className="shop-row-text">
+        <small>{props.label}</small>
+        <strong>{props.value}</strong>
+      </span>
+      <span className="shop-row-arrow">›</span>
+    </button>
+  );
+}
+
+// "My Duka · UGX"
+function ShopSummary() {
+  const { data } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
+  return <>{data[0] ? `${data[0].name} · ${data[0].currency}` : '…'}</>;
+}
+
+// "Owner, Amina"
+function StaffSummary() {
+  const { data } = useQuery<{ names: string | null }>(
+    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff ORDER BY role DESC, name)",
+  );
+  return <>{data[0]?.names ?? '…'}</>;
 }
 
 // ---- Shop name and currency ----
@@ -92,7 +156,6 @@ function ShopSettings() {
 
   return (
     <>
-      <h3>Shop</h3>
       <div className="card form settings-card">
         <label>
           Shop name
@@ -152,7 +215,6 @@ function StaffSettings() {
 
   return (
     <>
-      <h3>Staff</h3>
       <div className="card">
         {everyone.map((s) => (
           <div className="history-row" key={s.id}>
@@ -273,7 +335,6 @@ function DemoData() {
 
   return (
     <>
-      <h3>Demo data</h3>
       <div className="card settings-card">
         {done ? (
           <p className="sheet-note">Demo data cleared. The app is ready for your real shop.</p>
