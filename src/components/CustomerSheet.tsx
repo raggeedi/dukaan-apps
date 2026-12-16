@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
-import type { CreditEntry, Customer } from '../db/schema';
+import type { Customer } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS, type PaymentMethod } from '../lib/payments';
+import {
+  entryLabel,
+  groupByDay,
+  HISTORY_SQL,
+  sendCreditReminder,
+  type HistoryEntry,
+} from '../customers/creditReminder';
 import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
 
@@ -16,10 +23,8 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // These queries re-run by themselves, so the balance and history
   // update the moment a payment is saved.
   const { data: people } = useQuery<Customer>('SELECT * FROM customers WHERE id = ?', [customerId]);
-  const { data: entries } = useQuery<CreditEntry>(
-    'SELECT * FROM credit_entries WHERE customer_id = ? ORDER BY datetime(created_at) DESC',
-    [customerId],
-  );
+  // Every book entry, newest first, with what was bought (see creditReminder.ts).
+  const { data: entries } = useQuery<HistoryEntry>(HISTORY_SQL, [customerId]);
   const client = people[0];
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
   const value = Math.round(Number(amount) || 0);
@@ -30,20 +35,14 @@ export function CustomerSheet({ customerId, onClose }: Props) {
     setAmount('');
   }
 
-  const methodLabel = (id: string | null) => PAYMENT_METHODS.find((m) => m.id === id)?.label ?? '';
-  // Plain words for one line of history.
-  function historyLabel(e: CreditEntry) {
-    const amount = e.amount ?? 0;
-    if (!e.sale_id) return `Paid · ${methodLabel(e.paid_by)}`;
-    return amount > 0 ? 'Sale · paid less' : 'Sale · paid extra';
-  }
-
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>{client?.name}</h2>
-          <button className="link-button" onClick={onClose}>Close</button>
+          <button className="link-button" onClick={onClose}>
+            Close
+          </button>
         </div>
         <p className="sheet-note">{client?.phone ?? 'No phone'}</p>
 
@@ -52,9 +51,12 @@ export function CustomerSheet({ customerId, onClose }: Props) {
           <span>{balance > 0 ? 'You demand' : balance < 0 ? 'Client demands' : 'Clear'}</span>
           <strong>{formatMoney(Math.abs(balance))}</strong>
         </div>
-        {balance < 0 && (
-          <p className="sheet-note">This is taken off their next purchase automatically.</p>
+        {balance > 0 && client?.phone && (
+          <button className="whatsapp-button" onClick={() => sendCreditReminder(customerId)}>
+            📲 Send reminder on WhatsApp
+          </button>
         )}
+        {balance < 0 && <p className="sheet-note">This is taken off their next purchase automatically.</p>}
 
         {balance > 0 && (
           <>
@@ -91,16 +93,22 @@ export function CustomerSheet({ customerId, onClose }: Props) {
 
         <h3>History</h3>
         {entries.length === 0 && <p className="sheet-note">No credit yet.</p>}
-        {entries.map((e) => (
-          <div className="history-row" key={e.id}>
-            <span>
-              <strong>{historyLabel(e)}</strong>
-              <small>{formatTime(e.created_at)}</small>
-            </span>
-            <span className={(e.amount ?? 0) > 0 ? 'amount you-demand' : 'amount paid'}>
-              {(e.amount ?? 0) > 0 ? '+' : '−'}
-              {formatMoney(Math.abs(e.amount ?? 0))}
-            </span>
+        {/* History by day: "Mon 14 Dec", then that day's entries with what was bought. */}
+        {groupByDay(entries).map((d) => (
+          <div key={d.day}>
+            <p className="history-day">{d.day}</p>
+            {d.entries.map((e) => (
+              <div className="history-row" key={e.id}>
+                <span>
+                  <strong>{entryLabel(e)}</strong>
+                  <small>{e.items ?? formatTime(e.created_at)}</small>
+                </span>
+                <span className={e.amount > 0 ? 'amount you-demand' : 'amount paid'}>
+                  {e.amount > 0 ? '+' : '−'}
+                  {formatMoney(Math.abs(e.amount))}
+                </span>
+              </div>
+            ))}
           </div>
         ))}
       </div>
