@@ -5,6 +5,7 @@ import { formatMoney } from '../lib/money';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NewClientSheet } from '../components/NewClientSheet';
 import { sendCreditReminder } from '../customers/creditReminder';
+import { WhatsAppIcon } from '../components/WhatsAppIcon';
 
 // A client plus their balance in the book:
 // above 0 = you demand it from them, below 0 = they demand it from you.
@@ -92,7 +93,7 @@ export function CreditScreen() {
                   sendCreditReminder(c.id);
                 }}
               >
-                📲
+                <WhatsAppIcon size={20} />
               </span>
             )}
           </button>

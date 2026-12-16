@@ -12,6 +12,7 @@ import {
 } from '../customers/creditReminder';
 import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 type Props = { customerId: string; onClose: () => void };
 
@@ -53,7 +54,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
         </div>
         {balance > 0 && client?.phone && (
           <button className="whatsapp-button" onClick={() => sendCreditReminder(customerId)}>
-            📲 Send reminder on WhatsApp
+            <WhatsAppIcon size={22} /> Send reminder on WhatsApp
           </button>
         )}
         {balance < 0 && <p className="sheet-note">This is taken off their next purchase automatically.</p>}
