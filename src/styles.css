@@ -665,3 +665,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .wordmark.small { align-items: flex-start; }
 .wordmark.small .wordmark-name { font-size: 18px; }
 .wordmark.small .wordmark-tagline { font-size: 8px; margin-top: 3px; }
+
+/* MarketPro icon and name at the top of the login card under More */
+.card-brand {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.card-brand img { width: 44px; height: 44px; border-radius: 11px; }
