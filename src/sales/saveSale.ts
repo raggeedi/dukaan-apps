@@ -1,3 +1,4 @@
+import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
@@ -14,6 +15,10 @@ export type SaleInput = {
   // Client paid too much in cash: true = keep the extra in the book
   // (the client demands it later), false = give it back as change.
   keepExtra: boolean;
+  // Restaurant bills: dishes are not taken out of stock.
+  noStock?: boolean;
+  // More rows to save in the same transaction (a restaurant closes its order).
+  alsoSave?: (tx: Transaction, saleId: string) => Promise<void>;
 };
 
 // Saves a finished sale. These rows are written together:
@@ -39,7 +44,7 @@ export async function saveSale(sale: SaleInput) {
   // positive = you demand it from them, negative = they demand it from you.
   const bookChange = isClient ? sale.total - kept : 0;
 
-  await db.writeTransaction(async (tx) => {
+  const saleId = await db.writeTransaction(async (tx) => {
     const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
 
     await tx.execute(
@@ -62,13 +67,16 @@ export async function saveSale(sale: SaleInput) {
          VALUES (uuid(), ?, ?, ?, ?, ?, ?)`,
         [shopId(), saleId, line.product.id, line.qty, line.product.price ?? 0, line.product.cost_price],
       );
+      if (sale.noStock) continue;
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
          VALUES (uuid(), ?, ?, ?, 'sale', ?, datetime('now'))`,
         [shopId(), line.product.id, -line.qty, currentStaffId()],
       );
     }
+    if (sale.alsoSave) await sale.alsoSave(tx, saleId);
+    return saleId;
   });
 
-  return { change, bookChange };
+  return { change, bookChange, saleId };
 }

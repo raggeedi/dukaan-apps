@@ -8,6 +8,7 @@ import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { ITEM_LABEL_SQL, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
+import { RestaurantReport } from '../restaurant/RestaurantReport';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -80,7 +81,7 @@ function SaleItems({ items }: { items: string }) {
 
 // The Report tab. Everything is worked out from the sales saved on this
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
-export function ReportScreen() {
+export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const [periodId, setPeriodId] = useState<string>('today');
   const [showSummary, setShowSummary] = useState(false);
   // The day picked on the calendar (midnight), and whether the calendar is open.
@@ -283,13 +284,22 @@ export function ReportScreen() {
         </div>
         {isOwner && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {tn(
-              profit.unknown_qty,
-              '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
-              '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
-            )}
+            {restaurant
+              ? tn(
+                  profit.unknown_qty,
+                  '{n} dish sold had no cost, so it is not in the profit. Add the cost on the Menu tab.',
+                  '{n} dishes sold had no cost, so they are not in the profit. Add the cost on the Menu tab.',
+                )
+              : tn(
+                  profit.unknown_qty,
+                  '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
+                  '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
+                )}
           </p>
         )}
+
+        {/* Restaurant: profit after food cost and money spent, and tables vs takeaway vs delivery. */}
+        {restaurant && <RestaurantReport start={start} end={end} />}
 
         <div className="card">
           <h3 className="card-title">{t('Money in by method')}</h3>

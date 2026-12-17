@@ -6,6 +6,14 @@ import { REMIND_DAYS, isAdmin, type Access } from './access';
 import { MONTHLY_PRICE, PAY_NUMBER, blank, whatsAppLink } from './renewInfo';
 import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
+import type { BusinessType } from '../restaurant/restaurantActions';
+
+// The kinds of business a new account can pick. Supermarket is coming later.
+const BUSINESS_TYPES = [
+  { id: 'shop', icon: '🛒', name: 'Shop', text: 'Sell from shelves. Stock, credit, barcode.' },
+  { id: 'restaurant', icon: '🍽️', name: 'Restaurant', text: 'Tables, menu, kitchen orders, takeaway and delivery.' },
+  { id: 'supermarket', icon: '🏬', name: 'Supermarket', text: 'Several tills and printers.' },
+] as const;
 
 // The screens a shop sees when it may not use the app (yet):
 // Welcome (not logged in), Waiting for approval, and Month ended.
@@ -16,6 +24,8 @@ export function WelcomeScreen() {
   const [mode, setMode] = useState<'new' | 'login'>(linkError ? 'login' : 'new');
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
+  // Shop or restaurant: decides which screens the app shows.
+  const [businessType, setBusinessType] = useState<BusinessType>('shop');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +38,7 @@ export function WelcomeScreen() {
     setMessage('');
     setGood(false);
     try {
-      const shop = withShop ? { name: shopName.trim(), phone: phone.trim() } : undefined;
+      const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType } : undefined;
       const result = await logIn(email.trim(), password, newAccount, shop);
       if (result === 'check-email') {
         setMessage(`✅ ${t('Account made. Open the email we sent you, tap the link, then log in here.')}`);
@@ -69,10 +79,38 @@ export function WelcomeScreen() {
       <div className="report">
         <LanguagePicker />
         <div className="card settings-card form">
-          <strong className="login-title">{mode === 'new' ? t('Create your shop') : t('Log in')}</strong>
+          <strong className="login-title">
+            {mode === 'new' ? (businessType === 'restaurant' ? t('Create your restaurant') : t('Create your shop')) : t('Log in')}
+          </strong>
           {mode === 'new' && (
             <>
-              <input placeholder={t('Shop name')} value={shopName} onChange={(e) => setShopName(e.target.value)} />
+              <p className="sheet-note">{t('What kind of business is it?')}</p>
+              <div className="business-types">
+                {BUSINESS_TYPES.map((b) => {
+                  const soon = b.id === 'supermarket';
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={soon}
+                      className={`business-type${businessType === b.id ? ' active' : ''}${soon ? ' soon' : ''}`}
+                      onClick={() => !soon && setBusinessType(b.id)}
+                    >
+                      <span className="business-icon">{b.icon}</span>
+                      <span className="business-text">
+                        <strong>{t(b.name)}</strong>
+                        <small>{t(b.text)}</small>
+                      </span>
+                      {soon && <span className="soon-tag">{t('Soon')}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                placeholder={businessType === 'restaurant' ? t('Restaurant name') : t('Shop name')}
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+              />
               <input
                 type="tel"
                 placeholder={t('Your phone (WhatsApp)')}

@@ -197,3 +197,18 @@ On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the p
 - Receipts, the credit history, WhatsApp messages, Today's summary and the Report write "0.5 kg Maize" or "½ kg".
 - Code: `src/lib/units.ts` (kg helpers), `src/components/WeighSheet.tsx` (How much?).
 - **Online shops:** run `supabase/migrations/20261227000000_sell_by_weight.sql` once in the Supabase SQL editor, and paste the new `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Phones should update the app before selling by weight: an old app version shows ½ kg as 0.
+
+## Restaurant mode
+
+One app and one database for shops and restaurants. Each business has a **business type** (`shops.business_type`: `shop` or `restaurant`), picked on the signup screen and changeable in **More → Shop name and money**.
+
+- A restaurant's tabs are **Tables, Kitchen, Menu, Report, More**. The credit book opens from More.
+- **Tables:** every table at a glance: free (dashed), eating (green), food ready (blue), wants the bill (amber). The header switch shows open **Takeaway** and **Delivery** orders. Tables are added, renamed and removed in **More → Tables** (a new restaurant starts with 8).
+- **An order:** tap dishes like on Sell, add a note for the kitchen ("without pepper"), then **Send to kitchen**. Only new dishes are sent, so the table can keep ordering.
+- **Kitchen:** tickets arrive by themselves, oldest first, amber after 10 minutes and red after 20. **Ready** turns the table blue; the waiter taps **Food taken to table**.
+- **Delivery:** customer (regulars fill in by themselves, new ones with a phone are saved as clients), address, boda rider, delivery fee. **Out with rider** opens WhatsApp with "your order is on the way".
+- **Bill:** an easy split ("each person pays"), then the normal checkout (cash, MoMo, Airtel, or a client's credit). Paying saves a normal sale, so the Report, Today's summary and the credit book all include it, and the table becomes free. Dishes are not taken out of stock.
+- **Menu:** each dish has a price and a rough cost per plate (owner only). One switch marks a dish **sold out today**; it shows again the next day.
+- **Report:** a restaurant also sees **Profit after costs** (sales − food cost − money spent), **Where sales came from** (tables, takeaway, delivery) and **Money spent** (gas, market, staff pay…), which anyone can write down.
+- Code: `src/restaurant/`. Dishes are rows in `products`; paid bills are rows in `sales`.
+- **Online shops:** run `supabase/migrations/20261228000000_restaurant_mode.sql` once in the Supabase SQL editor, and paste the new `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Update the app on the phones after that.

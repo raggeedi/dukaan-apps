@@ -121,6 +121,7 @@ export type AdminShop = {
   paid_until: string | null;
   last_paid_at: string | null;
   rejected: boolean;
+  business_type?: string | null; // 'shop' or 'restaurant' (empty before the restaurant migration)
 };
 
 export async function adminShops(): Promise<AdminShop[]> {

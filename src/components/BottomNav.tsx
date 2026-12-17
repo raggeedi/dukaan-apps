@@ -25,12 +25,34 @@ const tabs = [
   { id: 'more', label: 'More' as const, icon: 'M5 12h.01 M12 12h.01 M19 12h.01' },
 ];
 
-type Props = { active: string; onChange: (id: string) => void };
+// Restaurant mode: Tables, Kitchen and Menu take the place of Sell, Credit
+// and Stock (the credit book opens from More).
+const restaurantTabs = [
+  {
+    id: 'tables',
+    label: 'Tables' as const,
+    icon: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  },
+  {
+    id: 'kitchen',
+    label: 'Kitchen' as const,
+    icon: 'M6 13h12v7H6z M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 0 4 4 0 0 1 1 8',
+  },
+  {
+    id: 'menu',
+    label: 'Menu' as const,
+    icon: 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4',
+  },
+  tabs[3], // Report
+  tabs[4], // More
+];
 
-export function BottomNav({ active, onChange }: Props) {
+type Props = { active: string; onChange: (id: string) => void; restaurant?: boolean };
+
+export function BottomNav({ active, onChange, restaurant = false }: Props) {
   return (
     <nav className="bottom-nav">
-      {tabs.map((tab) => (
+      {(restaurant ? restaurantTabs : tabs).map((tab) => (
         <button
           key={tab.id}
           className={tab.id === active ? 'nav-tab active' : 'nav-tab'}
