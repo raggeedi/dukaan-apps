@@ -2,6 +2,7 @@ import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared }
 import { supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
+import { clearAccess, maySync, refreshAccess } from '../access/access';
 
 const connector = new SupabaseConnector();
 
@@ -27,19 +28,40 @@ async function runSync() {
   try {
     if (shopId() === LOCAL_SHOP_ID) await linkShop(data.session.user.id);
     await refreshRole(data.session.user.id);
+    await refreshAccess(); // offline: the saved answer is used
     linkProblem = '';
   } catch (error) {
     linkProblem = (error as Error).message;
     return;
   }
-  await db.connect(connector, SYNC_OPTIONS);
+  // A shop waiting for approval keeps its changes on the phone for now.
+  if (maySync()) await db.connect(connector, SYNC_OPTIONS);
+}
+
+// "Check again" on the waiting and locked screens: ask for the shop's dates,
+// and start syncing if the shop was just approved.
+export async function checkAccessAgain(): Promise<boolean> {
+  const ok = await refreshAccess();
+  if (ok && maySync() && !db.connected) await db.connect(connector, SYNC_OPTIONS);
+  return ok;
 }
 
 export type LoginResult = 'ok' | 'check-email';
 
+// What a new owner typed when signing up: kept on the phone until their shop
+// is made online (after they confirm their email, if Supabase asks for that).
+const NEW_SHOP_KEY = 'dukaan.newShop';
+export type NewShop = { name: string; phone: string };
+
 // Log in (or create an account), then link this phone to the online shop.
-export async function logIn(email: string, password: string, newAccount: boolean): Promise<LoginResult> {
+export async function logIn(
+  email: string,
+  password: string,
+  newAccount: boolean,
+  newShop?: NewShop,
+): Promise<LoginResult> {
   const auth = supabase!.auth;
+  if (newShop) localStorage.setItem(NEW_SHOP_KEY, JSON.stringify(newShop));
   const { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
@@ -49,7 +71,8 @@ export async function logIn(email: string, password: string, newAccount: boolean
 
   await linkShop(data.session.user.id);
   await refreshRole(data.session.user.id);
-  await db.connect(connector, SYNC_OPTIONS);
+  await refreshAccess();
+  if (maySync()) await db.connect(connector, SYNC_OPTIONS);
   return 'ok';
 }
 
@@ -79,16 +102,30 @@ async function linkShop(userId: string) {
   } else {
     // First phone for this account: make the online shop, using this
     // phone's shop name and currency. Everything on this phone goes up.
+    // A new shop waits for Geeldoon to approve it (see shop_access online).
     const local = await db.getOptional<Shop>('SELECT * FROM shops LIMIT 1');
+    const typed = pendingNewShop();
     const id = crypto.randomUUID();
     const { error: shopError } = await supabase!.from('shops').insert({
       id,
-      name: local?.name ?? 'My Duka',
+      name: typed?.name || local?.name || 'My Duka',
+      phone: typed?.phone || null,
       currency: local?.currency ?? 'UGX',
       owner_id: userId,
     });
     if (shopError) throw shopError;
+    // Use the typed name on this phone too (it goes up once approved).
+    if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
+    localStorage.removeItem(NEW_SHOP_KEY);
     setShopId(id);
+  }
+}
+
+function pendingNewShop(): NewShop | null {
+  try {
+    return JSON.parse(localStorage.getItem(NEW_SHOP_KEY) ?? 'null');
+  } catch {
+    return null;
   }
 }
 
@@ -116,11 +153,22 @@ export async function logOut() {
   await supabase?.auth.signOut();
   setShopId(null);
   setOnlineLogin(null, null);
+  clearAccess();
   clearRefusedChanges(); // old "not saved online" messages belong to the old login
   // Don't fill the emptied phone with demo sales again: that made it look
   // as if the shop's data was still here after logging out.
   markDemoCleared();
   location.reload(); // start again as a fresh, offline phone
+}
+
+// Log out while the shop is still waiting for approval. Nothing has gone
+// online yet, so this phone's data is kept (logOut above would delete it).
+export async function logOutWhileWaiting() {
+  await supabase?.auth.signOut();
+  setShopId(null);
+  setOnlineLogin(null, null);
+  clearAccess();
+  location.reload();
 }
 
 // Is someone logged in on this phone? (null when not)
