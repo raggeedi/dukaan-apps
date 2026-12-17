@@ -98,7 +98,13 @@ export function SellScreen() {
   }
 
   // Tapping a tile: a piece product goes straight in, a kg product asks how much.
+  // One tap is enough: tapping a product that is already in the cart does not
+  // add more. How many is changed in the cart, with − and +.
   function tapProduct(p: Product) {
+    if (cart.qtyOf(p.id) > 0) {
+      showMessage(`${p.name} is already in the cart. Use + there for more.`);
+      return;
+    }
     if (isKg(p)) setWeighing({ product: p, editing: false });
     else cart.add(p);
   }
