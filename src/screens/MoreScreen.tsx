@@ -150,9 +150,9 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
       {/* The Geeldoon logo at the very bottom of More. */}
       <footer className="made-by">
         <img src="/geeldoon-logo.png" alt="Geeldoon" />
-        {/* Credit for the company that designed the app. */}
+        {/* Cloud Shield Solutions owns the app. */}
         <span>
-          {t('Designed by')}{' '}
+          © {new Date().getFullYear()}{' '}
           <a href="https://netcloudshield.com" target="_blank" rel="noopener noreferrer">
             Cloud Shield Solutions
           </a>
