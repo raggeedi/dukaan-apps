@@ -178,7 +178,7 @@ On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the p
 ## Shop approval and monthly payment
 
 - A new shop opens the app, makes an account (shop name, WhatsApp phone, email, password) and then **waits for approval**. Nothing goes online until then.
-- The Geeldoon admin approves it on the admin page (**More → Geeldoon shops**, or the app address ending in `#admin`). Approving starts a **free month**.
+- The MarketPro admin approves it on the admin page (**More → MarketPro shops**, or the app address ending in `#admin`). Approving starts a **free month**.
 - In the last 5 days a reminder sits on top of the Sell screen. When the month ends the whole app locks and shows how to pay. The data stays safe.
 - When a shop pays, tap **Paid · +1 month** on the admin page. Workers follow their shop's status.
 - Run `supabase/migrations/20261224000000_shop_approval.sql` once in the Supabase SQL editor, then make yourself the admin (the SQL is at the top of that file). Shops that already exist get one free month from that day.

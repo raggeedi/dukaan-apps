@@ -45,7 +45,7 @@ export function WelcomeScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>Geeldoon 👋</h1>
+        <h1>MarketPro 👋</h1>
         <p>{mode === 'new' ? 'Welcome! Make an account for your shop.' : 'Welcome back! Log in to your shop.'}</p>
       </header>
       <div className="report">
@@ -166,7 +166,7 @@ function Actions({ shopName, text, onChecked }: { shopName: string; text: string
     <>
       {link && (
         <a className="primary-button whatsapp-button" href={link} target="_blank" rel="noreferrer">
-          💬 Message Geeldoon on WhatsApp
+          💬 Message MarketPro on WhatsApp
         </a>
       )}
       <button className="outline-button" disabled={busy} onClick={check}>
@@ -192,8 +192,8 @@ export function WaitingScreen(props: { shopName: string; rejected: boolean; onCh
         <h2 className="gate-title">{props.rejected ? 'Not approved' : 'Waiting for approval'}</h2>
         <p className="gate-text">
           {props.rejected
-            ? 'Geeldoon did not switch on this shop. Send us a message if you think this is a mistake.'
-            : 'Your account is made. Geeldoon will check your shop and switch it on, usually the same day.'}
+            ? 'MarketPro did not switch on this shop. Send us a message if you think this is a mistake.'
+            : 'Your account is made. MarketPro will check your shop and switch it on, usually the same day.'}
         </p>
         {!props.rejected && (
           <div className="card gate-card">

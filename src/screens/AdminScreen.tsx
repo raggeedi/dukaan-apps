@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { adminAction, adminShops, REMIND_DAYS, type AdminShop } from '../access/access';
 import { formatDay } from '../lib/dates';
 
-// The Geeldoon admin page (only for logins in the app_admins table online).
+// The MarketPro admin page (only for logins in the app_admins table online).
 // Approve new shops, and add a month when a shop pays.
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -58,7 +58,7 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
         <button className="admin-back" onClick={onClose}>
           ‹ Back
         </button>
-        <h1>Geeldoon shops</h1>
+        <h1>MarketPro shops</h1>
         <p>Admin · only you can see this</p>
         <div className="today">
           <div>
