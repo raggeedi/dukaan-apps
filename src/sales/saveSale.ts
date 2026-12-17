@@ -15,6 +15,10 @@ export type SaleInput = {
   // Client paid too much in cash: true = keep the extra in the book
   // (the client demands it later), false = give it back as change.
   keepExtra: boolean;
+  // Paid in other money than the shop's: which, how much of it, and the rate.
+  paidCurrency?: string | null;
+  paidAmount?: number | null;
+  paidRate?: number | null;
   // Restaurant bills: dishes are not taken out of stock.
   noStock?: boolean;
   // More rows to save in the same transaction (a restaurant closes its order).
@@ -48,9 +52,13 @@ export async function saveSale(sale: SaleInput) {
     const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
 
     await tx.execute(
-      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId()],
+      `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id,
+         paid_currency, paid_amount, paid_rate, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [
+        saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId(),
+        sale.paidCurrency ?? null, sale.paidAmount ?? null, sale.paidRate ?? null,
+      ],
     );
 
     if (bookChange !== 0) {

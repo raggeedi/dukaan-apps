@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
-import { formatMoney, formatShort } from '../lib/money';
+import { formatMoney, formatShort, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 import { formatTime } from '../lib/dates';
-import { PAYMENT_METHODS } from '../lib/payments';
+import { PayMethodPicker } from '../components/PayMethodPicker';
 import { useSession } from '../session/SessionContext';
 import { t, tn, tWord } from '../i18n/i18n';
 import { addExpense, removeExpense } from './restaurantActions';
@@ -46,11 +46,11 @@ export function RestaurantReport({ start, end }: Props) {
           </div>
           <div className="math-line">
             <span>{t('Food cost (from your menu)')}</span>
-            <strong className="c-neg">− {food.toLocaleString('en-US')}</strong>
+            <strong className="c-neg">− {moneyNumber(food)}</strong>
           </div>
           <div className="math-line">
             <span>{t('Money spent (gas, market, staff)')}</span>
-            <strong className="c-neg">− {spent.toLocaleString('en-US')}</strong>
+            <strong className="c-neg">− {moneyNumber(spent)}</strong>
           </div>
           <div className="math-line total">
             <span>{t('Profit')}</span>
@@ -74,7 +74,7 @@ export function RestaurantReport({ start, end }: Props) {
               </small>
             </span>
             <strong className="c-neg">
-              −{e.amount.toLocaleString('en-US')}
+              −{moneyNumber(e.amount)}
               {isOwner && (
                 <button
                   className="link-button remove-x"
@@ -105,7 +105,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
   const quick = [t('Gas / charcoal'), t('Market (meat, rice, vegetables)'), t('Staff pay'), t('Rent'), t('Water / power')];
 
   async function save() {
-    await addExpense(Math.round(Number(amount)), note, paidBy);
+    await addExpense(toMinor(amount), note, paidBy);
     onClose();
   }
 
@@ -131,17 +131,10 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
         </div>
         <label>
           {t('Amount')}
-          <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} autoFocus />
+          <input inputMode={moneyInputMode()} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} autoFocus />
         </label>
-        <div className="pay-methods">
-          {PAYMENT_METHODS.map((m) => (
-            <button key={m.id} type="button" className={`pay-method ${m.id} ${paidBy === m.id ? 'active' : ''}`} onClick={() => setPaidBy(m.id)}>
-              <span>{m.icon}</span>
-              {tWord(m.label)}
-            </button>
-          ))}
-        </div>
-        <button className="primary-button" disabled={!(Number(amount) > 0)} onClick={save}>
+        <PayMethodPicker value={paidBy} onPick={setPaidBy} />
+        <button className="primary-button" disabled={!(toMinor(amount) > 0)} onClick={save}>
           {t('Save')}
         </button>
       </div>

@@ -1,3 +1,4 @@
+import { countryById } from '../lib/countries';
 import {
   db,
   setOnlineLogin,
@@ -87,7 +88,8 @@ export type LoginResult = 'ok' | 'check-email';
 // What a new owner typed when signing up: kept on the phone until their shop
 // is made online (after they confirm their email, if Supabase asks for that).
 const NEW_SHOP_KEY = 'dukaan.newShop';
-export type NewShop = { name: string; phone: string; businessType?: BusinessType };
+// country: 'UG', 'SO'... picked when making the shop; it sets the money and ways to pay.
+export type NewShop = { name: string; phone: string; businessType?: BusinessType; country?: string };
 
 // Log in (or create an account), then link this phone to the online shop.
 export async function logIn(
@@ -164,11 +166,16 @@ async function linkShop(userId: string) {
     const local = await db.getOptional<Shop>('SELECT * FROM shops LIMIT 1');
     const typed = pendingNewShop();
     const id = crypto.randomUUID();
+    // The country picked on the Welcome screen sets the money and ways to pay.
+    const country = countryById(typed?.country);
+    const money = country
+      ? { country: country.id, currency: country.currency, extra_currencies: JSON.stringify(country.extras), pay_methods: JSON.stringify(country.methods) }
+      : { currency: local?.currency ?? 'UGX' };
     const { error: shopError } = await supabase!.from('shops').insert({
       id,
       name: typed?.name || local?.name || 'My Shop',
       phone: typed?.phone || null,
-      currency: local?.currency ?? 'UGX',
+      ...money,
       business_type: typed?.businessType ?? local?.business_type ?? 'shop',
       owner_id: userId,
     });
@@ -184,6 +191,10 @@ async function linkShop(userId: string) {
     }
     // Use the typed name on this phone too (it goes up once approved).
     if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
+    if (country)
+      await db.execute('UPDATE shops SET country = ?, currency = ?, extra_currencies = ?, pay_methods = ? WHERE id = ?', [
+        country.id, country.currency, JSON.stringify(country.extras), JSON.stringify(country.methods), LOCAL_SHOP_ID,
+      ]);
     // A restaurant also gets its tables straight away.
     if (typed?.businessType) await setBusinessType(typed.businessType, LOCAL_SHOP_ID);
     localStorage.removeItem(NEW_SHOP_KEY);

@@ -1,63 +1,97 @@
 import { useState } from 'react';
-import { CATEGORIES } from '../lib/categories';
-import { createProduct } from '../stock/stockActions';
+import { archiveProduct, createProduct, updateProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './BarcodeScanner';
+import { PicturePicker } from './PicturePicker';
+import { CategoryPicker } from './CategoryPicker';
+import { ProductPic } from './ProductPic';
 import { db } from '../db/database';
-import type { Unit } from '../lib/units';
-import { t, tWord } from '../i18n/i18n';
+import type { Product } from '../db/schema';
+import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
+import { categoryEmoji, categoryLabel } from '../lib/categories';
+import { fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { t, type Text } from '../i18n/i18n';
 
 type Props = {
   onClose: () => void;
   initialBarcode?: string; // filled in when you scanned a code that no product has yet
+  // Editing a product that is already there (with its stock, only to show it).
+  product?: Product & { on_hand?: number };
 };
 
-// The "New product" form on the Stock screen.
-export function ProductForm({ onClose, initialBarcode = '' }: Props) {
-  // Each box on the form has its own piece of state.
-  const [name, setName] = useState('');
-  // Sold by the piece (bread) or by weight in kg (maize, rice).
-  const [unit, setUnit] = useState<Unit>('piece');
-  const kg = unit === 'kg';
-  const [price, setPrice] = useState('');
-  const [costPrice, setCostPrice] = useState('');
+// The words for each unit, on the "Sold by" buttons and the price labels.
+const UNIT_LABEL: Record<Unit, Text> = { piece: 'Piece', kg: 'Kg', metre: 'Metre', yard: 'Yard' };
+const PRICE_LABEL: Record<Unit, Text> = { piece: 'Selling price', kg: 'Price for 1 kg', metre: 'Price for 1 metre', yard: 'Price for 1 yard' };
+const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying price / kg', metre: 'Buying price / metre', yard: 'Buying price / yard' };
+const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet' };
+const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard' };
+
+// The New product form (Stock screen, Sell screen), and the same form filled
+// in to edit a product: picture, name, how it is sold, prices, category,
+// barcode, when to warn. Delete is at the bottom when editing.
+export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
+  const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
-  const [category, setCategory] = useState(CATEGORIES[0]);
-  const [emoji, setEmoji] = useState('');
-  const [barcode, setBarcode] = useState(initialBarcode);
+  // Each box on the form has its own piece of state.
+  const [name, setName] = useState(product?.name ?? '');
+  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : 'piece');
+  const measured = isMeasuredUnit(unit);
+  const [price, setPrice] = useState(fromMinor(product?.price));
+  const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
+  const [category, setCategory] = useState(product?.category || 'Food');
+  const [emoji, setEmoji] = useState(product?.emoji ?? '📦');
+  const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
+  const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
   const [startingStock, setStartingStock] = useState('0');
-  const [lowStockAt, setLowStockAt] = useState('5');
+  const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? 5));
   const [scanning, setScanning] = useState(false);
   const [barcodeNote, setBarcodeNote] = useState('');
+  const [picking, setPicking] = useState<'none' | 'picture' | 'category'>('none');
+  const [sureDelete, setSureDelete] = useState(false);
 
   // Called when the camera reads a barcode. We also check that no
   // other product already has this barcode.
   async function gotBarcode(code: string) {
     setScanning(false);
     setBarcode(code);
-    const same = await db.getOptional<{ name: string }>('SELECT name FROM products WHERE barcode = ?', [code]);
+    const same = await db.getOptional<{ name: string }>(
+      'SELECT name FROM products WHERE barcode = ? AND id != ? AND archived_at IS NULL',
+      [code, product?.id ?? ''],
+    );
     setBarcodeNote(same ? t('Careful: {name} already has this barcode.', { name: same.name }) : '');
   }
 
   // The Save button only works once the two required boxes are filled.
-  const canSave = name.trim() !== '' && Number(price) > 0;
+  const canSave = name.trim() !== '' && toMinor(price) > 0;
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); // Stop the browser reloading the page on submit.
     if (!canSave) return;
-    // Pieces are whole numbers; kg can be a fraction (24.5 kg).
-    const amount = (text: string) => (kg ? Number(text) || 0 : Math.round(Number(text) || 0));
-    await createProduct({
+    // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
+    const amount = (text: string) => (measured ? Number(text) || 0 : Math.round(Number(text) || 0));
+    const details = {
       name: name.trim(),
       unit,
-      price: Math.round(Number(price)),
-      costPrice: costPrice === '' ? null : Math.round(Number(costPrice)),
+      price: toMinor(price),
+      costPrice: costPrice === '' ? null : toMinor(costPrice),
       category,
       emoji: emoji.trim(),
+      photo,
       barcode: barcode.trim(),
-      startingStock: amount(startingStock),
       lowStockAt: amount(lowStockAt),
-    });
+    };
+    if (product) await updateProduct(product.id, details, isOwner);
+    else await createProduct({ ...details, startingStock: amount(startingStock) });
+    onClose();
+  }
+
+  async function remove() {
+    if (!product) return;
+    if (!sureDelete) {
+      setSureDelete(true); // the first tap asks to be sure
+      return;
+    }
+    await archiveProduct(product.id);
     onClose();
   }
 
@@ -65,43 +99,49 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="sheet-header">
-          <h2>{t('New product')}</h2>
+          <h2>{editing ? t('Edit product') : t('New product')}</h2>
           <button type="button" className="link-button" onClick={onClose}>
             {t('Cancel')}
           </button>
         </div>
 
+        <button type="button" className="pic-row" onClick={() => setPicking('picture')}>
+          <span className="pic-wrap">
+            <ProductPic product={{ emoji, photo }} />
+            <em>✏️</em>
+          </span>
+          <span>
+            <b>{t('Picture')}</b>
+            <small>{t('Tap to change the picture')}</small>
+          </span>
+        </button>
+
         <label>
           {t('Name')} *
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={kg ? t('e.g. Rice') : t('e.g. Rice 1kg packet')}
-            autoFocus
-          />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing} />
         </label>
         <label>
           {t('Sold by')}
-          <div className="segmented">
-            <button type="button" className={!kg ? 'active' : ''} onClick={() => setUnit('piece')}>
-              {t('Piece')}
-            </button>
-            <button type="button" className={kg ? 'active' : ''} onClick={() => setUnit('kg')}>
-              {t('Weight (kg)')}
-            </button>
+          <div className="unit-grid">
+            {UNITS.map((u) => (
+              <button type="button" key={u} className={unit === u ? 'active' : ''} onClick={() => setUnit(u)}>
+                {t(UNIT_LABEL[u])}
+              </button>
+            ))}
           </div>
         </label>
         <div className="form-row">
           <label>
-            {kg ? t('Price for 1 kg') : t('Selling price')} *
-            <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+            {t(PRICE_LABEL[unit])} *
+            <input type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
           {isOwner && (
             <label>
-              {kg ? t('Buying price / kg') : t('Buying price')}
+              {t(COST_LABEL[unit])}
               <input
                 type="number"
-                inputMode="numeric"
+                inputMode={moneyInputMode()}
+                step="any"
                 value={costPrice}
                 onChange={(e) => setCostPrice(e.target.value)}
                 placeholder={t('for profit')}
@@ -112,59 +152,76 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
         <div className="form-row">
           <label>
             {t('Category')}
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {tWord(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="form-row">
-          <label>
-            {t('Emoji')}
-            <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="📦" maxLength={4} />
+            <button type="button" className="select-like" onClick={() => setPicking('category')}>
+              {categoryEmoji(category)} {categoryLabel(category)}
+            </button>
           </label>
           <label>
-            {t('Barcode')}
-            <div className="input-with-button">
-              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t('optional')} />
-              <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
-                📷
-              </button>
-            </div>
-          </label>
-        </div>
-        {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
-        <div className="form-row">
-          <label>
-            {kg ? t('Starting stock (kg)') : t('Starting stock')}
+            {measured ? t('Warn at or below ({unit})', { unit: UNIT_SHORT[unit] }) : t('Warn when at or below')}
             <input
               type="number"
-              inputMode={kg ? 'decimal' : 'numeric'}
-              step="any"
-              value={startingStock}
-              onChange={(e) => setStartingStock(e.target.value)}
-            />
-          </label>
-          <label>
-            {kg ? t('Warn at or below (kg)') : t('Warn when at or below')}
-            <input
-              type="number"
-              inputMode={kg ? 'decimal' : 'numeric'}
+              inputMode={measured ? 'decimal' : 'numeric'}
               step="any"
               value={lowStockAt}
               onChange={(e) => setLowStockAt(e.target.value)}
             />
           </label>
         </div>
+        <label>
+          {t('Barcode')}
+          <div className="input-with-button">
+            <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t('optional')} />
+            <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
+              📷
+            </button>
+          </div>
+        </label>
+        {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
+
+        {editing ? (
+          <p className="sheet-note">
+            {t('Stock now: {qty}. To change it, use Restock.', { qty: stockText(product?.on_hand ?? 0, unit) })}
+          </p>
+        ) : (
+          <label>
+            {measured ? t('Starting stock ({unit})', { unit: UNIT_SHORT[unit] }) : t('Starting stock')}
+            <input
+              type="number"
+              inputMode={measured ? 'decimal' : 'numeric'}
+              step="any"
+              value={startingStock}
+              onChange={(e) => setStartingStock(e.target.value)}
+            />
+          </label>
+        )}
 
         <button className="primary-button" type="submit" disabled={!canSave}>
-          {t('Save product')}
+          {editing ? t('Save changes') : t('Save product')}
         </button>
+
+        {editing && isOwner && (
+          <>
+            <button type="button" className={sureDelete ? 'danger-button' : 'danger-link'} onClick={remove}>
+              🗑️ {sureDelete ? t('Yes, delete {name}', { name: product!.name }) : t('Delete product')}
+            </button>
+            <p className="sheet-note center">{t('Old sales and reports keep this product’s name.')}</p>
+          </>
+        )}
       </form>
       {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
+      {picking === 'picture' && (
+        <PicturePicker
+          emoji={emoji}
+          hasPhoto={!!photo}
+          onPickEmoji={(e) => {
+            setEmoji(e);
+            setPhoto(null);
+          }}
+          onPhoto={setPhoto}
+          onClose={() => setPicking('none')}
+        />
+      )}
+      {picking === 'category' && <CategoryPicker value={category} onPick={setCategory} onClose={() => setPicking('none')} />}
     </div>
   );
 }

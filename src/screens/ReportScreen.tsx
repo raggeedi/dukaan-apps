@@ -4,7 +4,7 @@ import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
 import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, toDbTime } from '../lib/dates';
-import { PAYMENT_METHODS } from '../lib/payments';
+import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { itemLabelSql, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
@@ -197,7 +197,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const summary = summaryRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0] ?? { profit: 0, unknown_qty: 0 };
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
-  const methodLabel = (id: string) => PAYMENT_METHODS.find((m) => m.id === id);
+  const methodLabel = (id: string) => methodInfo(id);
 
   // Bars by money, so kg products and pieces can be compared.
   const topMax = Math.max(1, ...top.map((row) => row.amount));
@@ -303,14 +303,14 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
 
         <div className="card">
           <h3 className="card-title">{t('Money in by method')}</h3>
-          {PAYMENT_METHODS.map((m) => {
+          {methodsForReport(money.filter((row) => row.amount).map((row) => row.paid_by)).map((m) => {
             const amount = money.find((row) => row.paid_by === m.id)?.amount ?? 0;
             const share = moneyIn > 0 ? Math.round((amount / moneyIn) * 100) : 0;
             return (
               <div className="method-row" key={m.id}>
                 <span>{tWord(m.label)}</span>
                 <div className="bar">
-                  <div className={`bar-fill ${m.id}`} style={{ width: `${share}%` }} />
+                  <div className="bar-fill" style={{ width: `${share}%`, background: m.color }} />
                 </div>
                 <strong>{formatShort(amount)}</strong>
               </div>

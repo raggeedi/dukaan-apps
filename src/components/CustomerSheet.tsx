@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { formatMoney } from '../lib/money';
-import { PAYMENT_METHODS, type PaymentMethod } from '../lib/payments';
+import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import type { PaymentMethod } from '../lib/payments';
+import { PayMethodPicker } from './PayMethodPicker';
 import {
   entryLabel,
   groupByDay,
@@ -13,7 +14,7 @@ import {
 import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { t, tWord } from '../i18n/i18n';
+import { t } from '../i18n/i18n';
 
 type Props = { customerId: string; onClose: () => void };
 
@@ -29,7 +30,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const { data: entries } = useQuery<HistoryEntry>(HISTORY_SQL, [customerId]);
   const client = people[0];
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
-  const value = Math.round(Number(amount) || 0);
+  const value = toMinor(amount);
 
   async function savePayment() {
     if (value <= 0) return;
@@ -66,27 +67,17 @@ export function CustomerSheet({ customerId, onClose }: Props) {
             <div className="count-row">
               <input
                 type="number"
-                inputMode="numeric"
+                inputMode={moneyInputMode()}
+                step="any"
                 placeholder={t('Amount paid')}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <button className="secondary-button" onClick={() => setAmount(String(balance))}>
+              <button className="secondary-button" onClick={() => setAmount(fromMinor(balance))}>
                 {t('All')}
               </button>
             </div>
-            <div className="pay-methods" style={{ marginTop: 10 }}>
-              {PAYMENT_METHODS.map((m) => (
-                <button
-                  key={m.id}
-                  className={`pay-method ${m.id} ${paidBy === m.id ? 'active' : ''}`}
-                  onClick={() => setPaidBy(m.id)}
-                >
-                  <span>{m.icon}</span>
-                  {tWord(m.label)}
-                </button>
-              ))}
-            </div>
+            <PayMethodPicker value={paidBy} onPick={setPaidBy} style={{ marginTop: 10 }} />
             <button className="primary-button" disabled={value <= 0} onClick={savePayment}>
               {t('Save payment')}
               {value > 0 ? ` · ${formatMoney(value)}` : ''}

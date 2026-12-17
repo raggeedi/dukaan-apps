@@ -666,6 +666,128 @@ button:disabled { opacity: 0.45; cursor: default; }
 .wordmark.small .wordmark-name { font-size: 18px; }
 .wordmark.small .wordmark-tagline { font-size: 8px; margin-top: 3px; }
 
+/* ---------- Money signs: $ and flags ---------- */
+.money { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.usd-sign {
+  display: inline-grid; place-items: center; border-radius: 50%; background: #15803d; color: #fff;
+  font-weight: 800; line-height: 1; flex: none;
+}
+.flag { border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); flex: none; vertical-align: middle; }
+.flag-other { font-size: 20px; line-height: 1; }
+.money-code { font-weight: 800; }
+.checkout-total .money { gap: 10px; }
+.money-summary { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Product pictures ---------- */
+.product-photo { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.product-emoji { overflow: hidden; }
+.product-emoji.tiny { width: 30px; height: 30px; font-size: 18px; border-radius: 9px; display: inline-grid; place-items: center; background: var(--soft); vertical-align: middle; }
+.inline-photo { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; vertical-align: middle; }
+.with-pic { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pic-row {
+  display: flex; align-items: center; gap: 14px; background: var(--card); padding: 10px; border-radius: 16px; text-align: left; width: 100%;
+}
+.pic-row b { display: block; font-size: 15px; }
+.pic-row small { display: block; color: var(--brand); font-weight: 700; font-size: 13px; }
+.pic-wrap { position: relative; flex: none; }
+.pic-wrap .product-emoji { width: 64px; height: 64px; font-size: 34px; border-radius: 20px; display: grid; place-items: center; background: var(--soft); }
+.pic-wrap em {
+  position: absolute; right: -6px; bottom: -6px; font-style: normal; font-size: 13px; background: var(--card);
+  border-radius: 50%; width: 26px; height: 26px; display: grid; place-items: center; box-shadow: var(--shadow);
+}
+.emoji-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.emoji-grid button { height: 50px; border-radius: 14px; background: var(--card); font-size: 26px; border: 2px solid transparent; }
+.emoji-grid button.active { border-color: var(--brand); background: var(--soft); }
+.photo-button {
+  width: 100%; padding: 16px; border-radius: 16px; background: var(--card); border: 2px dashed var(--brand);
+  color: var(--brand); font-weight: 800; font-size: 16px; margin-top: 12px;
+}
+/* A picker opened from inside a form sits above the form. */
+.sheet-backdrop.top { z-index: 20; }
+
+/* ---------- Product form ---------- */
+.unit-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.unit-grid button, .pick3 button {
+  padding: 11px 2px; border-radius: 14px; background: var(--card); border: 2px solid transparent;
+  box-shadow: var(--shadow); font-weight: 800; font-size: 14px; color: var(--ink);
+}
+.unit-grid button.active, .pick3 button.active { border-color: var(--brand); background: var(--soft); color: var(--brand); }
+.select-like {
+  width: 100%; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--ink); font-size: 16px; font-weight: 600; min-height: 48px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.danger-link { background: none; color: var(--neg); font-weight: 800; padding: 10px; font-size: 16px; }
+.cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.cat-grid button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 14px;
+  background: var(--card); border: 2px solid transparent; font-weight: 700; font-size: 12.5px; line-height: 1.2; color: var(--ink);
+}
+.cat-grid span { font-size: 22px; }
+.cat-grid button.active { border-color: var(--brand); background: var(--soft); color: var(--brand); }
+
+/* ---------- Restock: Edit button, sacks ---------- */
+.header-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.edit-pill { background: var(--soft); color: var(--brand); font-weight: 800; padding: 8px 12px; border-radius: 999px; font-size: 14px; }
+.pick3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+.pick3 b { display: block; font-size: 16px; }
+.pick3 small { color: var(--mute); font-weight: 700; font-size: 12px; }
+.calc-line { text-align: center; color: var(--mute); font-weight: 700; margin: 0; }
+.calc-line b { color: var(--ink); font-size: 18px; }
+.hint { font-size: 12px; color: var(--mute); margin: 6px 0 0; }
+
+/* ---------- Checkout: which money ---------- */
+.segmented.cur button { font-size: 13px; padding: 10px 4px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.change-box .small { font-size: 14px; }
+
+/* ---------- More → Money and payments ---------- */
+.lbl { display: block; margin: 6px 0 0; font-size: 14px; }
+.pick-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border-radius: 12px;
+  background: var(--bg); text-align: left; color: var(--ink);
+}
+.pick-row b { flex: 1; }
+.pick-row em { font-style: normal; color: var(--brand); font-weight: 800; }
+.country-list { display: flex; flex-direction: column; gap: 8px; }
+.country-list button {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 14px; background: var(--bg);
+  border: 2px solid transparent; text-align: left; color: var(--ink);
+}
+.country-list button.active { border-color: var(--brand); background: var(--soft); }
+.country-list b { display: block; font-size: 15px; }
+.country-list small { color: var(--mute); font-weight: 700; font-size: 12px; }
+.radio-list { display: flex; flex-direction: column; gap: 6px; }
+.radio-list button {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg);
+  font-weight: 700; text-align: left; border: 2px solid transparent; color: var(--ink);
+}
+.radio-list i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--mute); flex: none; }
+.radio-list button.active { border-color: var(--brand); }
+.radio-list button.active i { border: 6px solid var(--brand); }
+.check-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.settings-card .check-list label {
+  flex-direction: row; align-items: center; gap: 6px; padding: 9px 10px; border-radius: 12px; background: var(--bg);
+  font-size: 13px; border: 2px solid transparent;
+}
+.settings-card .check-list label.on { border-color: var(--brand); background: var(--soft); }
+.settings-card .check-list input { width: auto; padding: 0; }
+.rate-row { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.settings-card .rate-row input { flex: 1; min-width: 0; text-align: right; font-weight: 800; }
+.toggle-row {
+  display: flex; justify-content: space-between; align-items: center; padding: 8px 0; width: 100%;
+  border-bottom: 1px solid var(--line); font-weight: 700; background: none; color: var(--ink); text-align: left;
+}
+.toggle-row.off > span:first-child { color: var(--mute); }
+
+/* Welcome screen: where is the shop */
+.country-select { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; text-align: left; }
+.country-select select {
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 16px; background: var(--card); color: var(--ink);
+}
+
+/* A box with its button beside it (Restock, Record payment): the box takes the
+   room, the button keeps its size. (.sheet .secondary-button above is full width.) */
+.sheet .count-row .secondary-button { width: auto; margin-top: 0; flex: none; }
 /* MarketPro icon and name at the top of the login card under More */
 .card-brand {
   display: flex; align-items: center; gap: 10px;

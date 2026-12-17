@@ -17,11 +17,12 @@ export async function addStockMove(productId: string, change: number, reason: 'r
 
 export type NewProduct = {
   name: string;
-  unit: Unit; // sold by the piece or by weight (kg)
-  price: number; // for a kg product: the price of 1 kg
+  unit: Unit; // by the piece, or measured: kg, metre, yard
+  price: number; // for a measured product: the price of 1 kg / metre / yard
   costPrice: number | null; // buying price, optional
   category: string;
   emoji: string;
+  photo: string | null; // a small photo (data: URL), shown instead of the emoji
   barcode: string;
   lowStockAt: number;
   startingStock: number;
@@ -33,9 +34,9 @@ export async function createProduct(p: NewProduct) {
     // We make the id here (not in SQL) because the stock row needs it too.
     const { id } = await tx.get<{ id: string }>('SELECT uuid() AS id');
     await tx.execute(
-      `INSERT INTO products (id, shop_id, name, unit, barcode, price, cost_price, category, emoji, low_stock_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
-      [id, shopId(), p.name, p.unit, p.barcode || null, p.price, p.costPrice, p.category, p.emoji || '📦', roundQty(p.lowStockAt)],
+      `INSERT INTO products (id, shop_id, name, unit, barcode, price, cost_price, category, emoji, photo, low_stock_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      [id, shopId(), p.name, p.unit, p.barcode || null, p.price, p.costPrice, p.category, p.emoji || '📦', p.photo, roundQty(p.lowStockAt)],
     );
     if (p.startingStock !== 0) {
       await tx.execute(
@@ -50,4 +51,25 @@ export async function createProduct(p: NewProduct) {
 // Saves a product's buying price (used to work out profit).
 export async function setCostPrice(productId: string, cost: number) {
   await db.execute('UPDATE products SET cost_price = ? WHERE id = ?', [cost, productId]);
+}
+
+// Saves every change made on the Edit product form. Stock is not changed here:
+// it only changes through stock moves (Restock), so its history stays right.
+// A cashier never sees buying prices, so for them costPrice is left as it was.
+export async function updateProduct(id: string, p: Omit<NewProduct, 'startingStock'>, withCost: boolean) {
+  await db.execute(
+    `UPDATE products SET name = ?, unit = ?, barcode = ?, price = ?, category = ?, emoji = ?, photo = ?, low_stock_at = ?
+     ${withCost ? ', cost_price = ?' : ''} WHERE id = ?`,
+    [
+      p.name, p.unit, p.barcode || null, p.price, p.category, p.emoji || '📦', p.photo, roundQty(p.lowStockAt),
+      ...(withCost ? [p.costPrice] : []),
+      id,
+    ],
+  );
+}
+
+// "Deletes" a product: it disappears from Sell and Stock, but the row stays,
+// so old sales, receipts and reports still show its name.
+export async function archiveProduct(id: string) {
+  await db.execute(`UPDATE products SET archived_at = datetime('now'), barcode = NULL WHERE id = ?`, [id]);
 }

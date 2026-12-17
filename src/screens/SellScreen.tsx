@@ -7,7 +7,8 @@ import { formatMoney, formatShort } from '../lib/money';
 import { periodStart } from '../lib/dates';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
-import { CATEGORIES } from '../lib/categories';
+import { categoryLabel } from '../lib/categories';
+import { Money } from '../components/MoneySign';
 import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
@@ -17,12 +18,10 @@ import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
-import { isKg } from '../lib/units';
+import { isMeasured } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
 import { todayKey } from '../restaurant/restaurantActions';
-
-const shopCategories = ['All', ...CATEGORIES];
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
@@ -55,6 +54,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
      FROM products p
      WHERE (p.name LIKE ? OR p.barcode = ?)
        AND (? = 'All' OR p.category = ?)
+       AND p.archived_at IS NULL
      ORDER BY p.name`,
     [`%${search}%`, search, category, category],
   );
@@ -72,6 +72,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   const { data: lowRows } = useQuery<{ low: number }>(
     `SELECT COUNT(*) AS low FROM (
        SELECT p.id FROM products p LEFT JOIN stock_moves m ON m.product_id = p.id
+       WHERE p.archived_at IS NULL
        GROUP BY p.id HAVING COALESCE(SUM(m.qty_change), 0) <= COALESCE(p.low_stock_at, 0))`,
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
@@ -82,11 +83,12 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
      WHERE sale_id IS NOT NULL AND amount > 0 AND datetime(created_at) >= ?`,
     [todayStart],
   );
-  // A restaurant's groups are the ones used on its Menu.
+  // The chips on top: only the categories this shop really uses (a restaurant's
+  // are the groups on its Menu), so a shop never sees 14 empty tabs.
   const { data: groupRows } = useQuery<{ category: string }>(
-    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' ORDER BY category",
+    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' AND archived_at IS NULL ORDER BY category",
   );
-  const categories = restaurant ? ['All', ...groupRows.map((g) => g.category)] : shopCategories;
+  const categories = ['All', ...groupRows.map((g) => g.category)];
   const soldOutDay = todayKey();
 
   // Shows a short message at the bottom for a few seconds.
@@ -100,10 +102,10 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
     setScanning(false);
     const product = await db.getOptional<SellProduct>(
       `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
-       FROM products p WHERE p.barcode = ?`,
+       FROM products p WHERE p.barcode = ? AND p.archived_at IS NULL`,
       [code],
     );
-    if (product && isKg(product)) {
+    if (product && isMeasured(product)) {
       setWeighing({ product, editing: false });
     } else if (product) {
       cart.add(product);
@@ -122,7 +124,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
       showMessage(t('{name} is already in the cart. Use + there for more.', { name: p.name }));
       return;
     }
-    if (isKg(p)) setWeighing({ product: p, editing: false });
+    if (isMeasured(p)) setWeighing({ product: p, editing: false });
     else cart.add(p);
   }
 
@@ -148,7 +150,10 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
         : newInBook < 0
           ? t('Sale saved · Client demands {money}', { money: formatMoney(-newInBook) })
           : change
-            ? t('Sale saved · Give change {money}', { money: formatMoney(change) })
+            ? t('Sale saved · Give change {money}', {
+                // Paid in other money: the change is given in that money too.
+                money: choice.paidChange != null && choice.paidCurrency ? formatMoney(choice.paidChange, choice.paidCurrency) : formatMoney(change),
+              })
             : t('Sale of {money} saved', { money: formatMoney(cart.total) }),
     );
     cart.clear();
@@ -201,7 +206,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
       <div className="chips page-chips">
         {categories.map((c) => (
           <button key={c} className={c === category ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
-            {tWord(c)}
+            {c === 'All' ? tWord(c) : categoryLabel(c)}
           </button>
         ))}
       </div>
@@ -236,7 +241,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
       {cart.itemCount > 0 && (
         <button className="cart-bar" onClick={() => setPanel('cart')}>
           <span>
-            {tn(cart.itemCount, '{n} item', '{n} items')} · {formatMoney(cart.total)}
+            {tn(cart.itemCount, '{n} item', '{n} items')} · <Money amount={cart.total} size={16} />
           </span>
           <em>{t('Pay')}</em>
         </button>

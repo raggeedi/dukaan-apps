@@ -5,7 +5,7 @@ import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
-import { PAYMENT_METHODS } from '../lib/payments';
+import { methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
@@ -69,6 +69,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0]?.profit ?? 0;
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
+  const methods = methodsForReport(money.filter((m) => m.amount).map((m) => m.paid_by));
   // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.
   const title = sameDay(day, new Date()) ? `${t('Today')} · ${formatDay(day)}` : formatDay(day);
   const salesWord = (n: number) => tn(n, '{n} sale', '{n} sales');
@@ -78,7 +79,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     const lines = [`*${shopName} · ${title}*`, `${t('Sales')}: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
     if (isOwner) lines.push(`${t('Profit')}: ${formatMoney(profit)}`);
     lines.push('');
-    for (const m of PAYMENT_METHODS) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
+    for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
     lines.push(`${t('Cash in the drawer')}: ${formatMoney(moneyFor('cash'))}`);
     if (isOwner && byStaff.length > 0) {
@@ -125,7 +126,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
         </div>
 
         <h3>{t('Money in')}</h3>
-        {PAYMENT_METHODS.map((m) => (
+        {methods.map((m) => (
           <div className="history-row" key={m.id}>
             <span>
               {m.icon} {tWord(m.label)}

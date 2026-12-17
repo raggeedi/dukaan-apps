@@ -8,6 +8,9 @@ import { currentAccess, refreshAccess } from '../access/access';
 // Such a change is skipped, so it does not block every change after it.
 const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/];
 
+// The shop row's columns a phone may change (see uploadData below).
+const SHOP_SETTINGS = ['name', 'currency', 'business_type', 'country', 'extra_currencies', 'rates', 'pay_methods', 'categories'];
+
 // Changes Supabase refused, kept on the phone so the More tab can show them
 // (otherwise a refused sale would just quietly never reach the online database).
 const REFUSED_KEY = 'dukaan.refused';
@@ -56,12 +59,11 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         let result;
         if (change.table === 'shops') {
           // The shop row already exists online (made when you logged in),
-          // so only its name, currency and business type are copied up.
+          // so only its settings are copied up: name, business type, and the
+          // money ones (More → Money and payments).
           if (change.op === UpdateType.DELETE) continue;
           const patch: Record<string, unknown> = {};
-          if (data.name !== undefined) patch.name = data.name;
-          if (data.currency !== undefined) patch.currency = data.currency;
-          if (data.business_type !== undefined) patch.business_type = data.business_type;
+          for (const key of SHOP_SETTINGS) if (data[key] !== undefined) patch[key] = data[key];
           if (Object.keys(patch).length === 0) continue;
           result = await supabase!.from('shops').update(patch).eq('id', realShop);
         } else if (change.op === UpdateType.PUT) {
