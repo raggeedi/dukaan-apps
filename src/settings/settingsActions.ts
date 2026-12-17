@@ -41,6 +41,13 @@ export async function saveMoneySettings(m: MoneySettings) {
   });
 }
 
+// Saves today's rate(s) typed at checkout: { SOS: 26000 } means $1 = 26,000.
+export async function saveRates(rates: Record<string, number>) {
+  const shop = await db.getOptional<{ rates: string | null }>('SELECT rates FROM shops LIMIT 1');
+  const all = { ...readJson<Record<string, number>>(shop?.rates, {}), ...rates };
+  await db.execute('UPDATE shops SET rates = ?', [JSON.stringify(all)]);
+}
+
 // Adds a category of the shop's own (e.g. "Bakhuur") to the list.
 export async function addShopCategory(name: string) {
   const shop = await db.getOptional<{ categories: string | null }>('SELECT categories FROM shops LIMIT 1');

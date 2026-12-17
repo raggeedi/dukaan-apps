@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
@@ -59,7 +60,7 @@ export function MenuScreen() {
           return (
             <div key={d.id} className={`stock-row menu-row${out ? ' off' : ''}`}>
               <button className="menu-row-main" onClick={() => isOwner && setEditing(d)} disabled={!isOwner}>
-                <span className="product-emoji small">{d.emoji}</span>
+                <span className="product-emoji small">{shownEmoji(d.emoji)}</span>
                 <span className="order-row-text">
                   <strong>{d.name}</strong>
                   {out ? (
@@ -187,7 +188,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         </label>
         <label>{t('Picture')}</label>
         <div className="chiprow">
-          {pictures.map((p) => (
+          {pictures.filter((p) => shownEmoji(p) === p).map((p) => (
             <button key={p} type="button" className={emoji === p ? 'chip active emoji-chip' : 'chip emoji-chip'} onClick={() => setEmoji(p)}>
               {p}
             </button>

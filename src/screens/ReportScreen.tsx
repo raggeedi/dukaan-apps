@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
@@ -345,7 +346,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
           {top.map((seller) => (
             <div className="method-row" key={seller.product_id}>
               <span>
-                {seller.emoji} {seller.name}
+                {shownEmoji(seller.emoji)} {seller.name}
               </span>
               <div className="bar">
                 <div className="bar-fill top" style={{ width: `${(seller.amount / topMax) * 100}%` }} />

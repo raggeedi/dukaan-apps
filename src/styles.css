@@ -772,7 +772,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .settings-card .check-list label.on { border-color: var(--brand); background: var(--soft); }
 .settings-card .check-list input { width: auto; padding: 0; }
 .rate-row { display: flex; align-items: center; gap: 8px; font-weight: 800; }
-.settings-card .rate-row input { flex: 1; min-width: 0; text-align: right; font-weight: 800; }
+.settings-card .rate-row input, .sheet .rate-row input { flex: 1; min-width: 0; text-align: right; font-weight: 800; }
 .toggle-row {
   display: flex; justify-content: space-between; align-items: center; padding: 8px 0; width: 100%;
   border-bottom: 1px solid var(--line); font-weight: 700; background: none; color: var(--ink); text-align: left;
