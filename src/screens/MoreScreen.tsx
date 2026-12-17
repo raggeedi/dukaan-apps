@@ -45,7 +45,7 @@ export function MoreScreen() {
             <span className="shop-row-icon">🛠️</span>
             <span className="shop-row-text">
               <small>Admin</small>
-              <strong>Geeldoon shops</strong>
+              <strong>MarketPro shops</strong>
             </span>
             <span className="shop-row-arrow">›</span>
           </a>

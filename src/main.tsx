@@ -21,6 +21,25 @@ import '@fontsource/plus-jakarta-sans/600.css';
 import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
+import { registerSW } from 'virtual:pwa-register';
+
+// Keep the app up to date. The service worker saves the app on the phone so it
+// opens offline, but a phone keeps the old copy for as long as the app stays
+// open. So look for a new version when the app is opened again (and every 30
+// minutes); a new version installs itself and the page reloads.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    const check = () => {
+      if (navigator.onLine) registration.update().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') check();
+    });
+    setInterval(check, 30 * 60_000);
+  },
+});
 
 // This is the first code that runs when the app opens.
 async function start() {

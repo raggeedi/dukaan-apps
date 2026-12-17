@@ -55,7 +55,9 @@ async function runSync() {
     return;
   }
   // A shop waiting for approval keeps its changes on the phone for now.
-  if (maySync()) await db.connect(connector, SYNC_OPTIONS);
+  // Not awaited: on a slow network connecting can take up to 90 seconds, and
+  // the More tab waits for this start-up step before showing the login card.
+  if (maySync()) db.connect(connector, SYNC_OPTIONS).catch(() => {}); // PowerSync keeps retrying
 }
 
 // "Check again" on the waiting and locked screens: ask for the shop's dates,
@@ -122,7 +124,7 @@ async function linkShop(userId: string) {
   } else {
     // First phone for this account: make the online shop, using this
     // phone's shop name and currency. Everything on this phone goes up.
-    // A new shop waits for Geeldoon to approve it (see shop_access online).
+    // A new shop waits for MarketPro to approve it (see shop_access online).
     const local = await db.getOptional<Shop>('SELECT * FROM shops LIMIT 1');
     const typed = pendingNewShop();
     const id = crypto.randomUUID();

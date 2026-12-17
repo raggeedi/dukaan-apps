@@ -1,4 +1,4 @@
-// How shops pay Geeldoon. Shown on the reminder and the "month ended" screen.
+// How shops pay MarketPro. Shown on the reminder and the "month ended" screen.
 // Fill these in; an empty value shows as a blank line (______) in the app,
 // and the WhatsApp button only appears once WHATSAPP_NUMBER is set.
 

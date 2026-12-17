@@ -1,7 +1,7 @@
 import { isOnlineShop, shopId } from '../db/database';
 import { onlineConfigured, supabase } from '../sync/supabase';
 
-// Is this shop allowed to use the app? Geeldoon approves every new shop,
+// Is this shop allowed to use the app? MarketPro approves every new shop,
 // approval starts a free month, and after that the shop pays monthly.
 // The dates live online (table shop_access); the last answer is saved on the
 // phone so the lock still works offline.

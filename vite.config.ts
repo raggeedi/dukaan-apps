@@ -11,6 +11,9 @@ export default defineConfig({
     // files on the phone, so the app still opens with no internet.
     VitePWA({
       registerType: 'autoUpdate',
+      // The app registers the service worker itself (src/main.tsx), so it can
+      // also look for a new version whenever it is opened again.
+      injectRegister: null,
       workbox: {
         // Also cache the SQLite engine (.wasm), which is larger than the default 2 MB limit.
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
