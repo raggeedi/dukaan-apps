@@ -18,6 +18,7 @@ import {
 } from '../settings/settingsActions';
 import { t } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
+import { Wordmark } from '../components/Wordmark';
 import { addTable, removeTable, renameTable, setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
@@ -151,7 +152,7 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
       <footer className="made-by">
         <span className="made-by-app">
           <img src="/icon-192.png" alt="" />
-          MarketPro
+          <Wordmark small />
         </span>
         <img className="made-by-company" src="/geeldoon-logo.png" alt="Geeldoon" />
         {/* Cloud Shield Solutions (USA) owns the app. */}
