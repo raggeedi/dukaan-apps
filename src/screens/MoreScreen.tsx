@@ -151,6 +151,13 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
       <footer className="made-by">
         <img src="/geeldoon-logo.png" alt="Geeldoon" />
         <span>{t('MarketPro · made by Geeldoon')}</span>
+        {/* Credit for the company that designed the app. */}
+        <span>
+          {t('Designed by')}{' '}
+          <a href="https://netcloudshield.com" target="_blank" rel="noopener noreferrer">
+            Cloud Shield Solutions
+          </a>
+        </span>
       </footer>
 
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}

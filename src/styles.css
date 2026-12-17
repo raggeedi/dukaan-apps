@@ -772,3 +772,4 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 18px 0 28px; color: var(--mute); font-size: 13px;
 }
 .made-by img { width: 120px; }
+.made-by a { color: var(--brand); font-weight: 700; }
