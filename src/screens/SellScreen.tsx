@@ -20,10 +20,14 @@ import { WeighSheet } from '../components/WeighSheet';
 import { isKg } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
+import { todayKey } from '../restaurant/restaurantActions';
 
-const categories = ['All', ...CATEGORIES];
+const shopCategories = ['All', ...CATEGORIES];
 
-export function SellScreen() {
+// The Sell tab. A restaurant uses the same screen: the waiter taps the food the
+// client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
+// money right away, from a walk-in or from a client who can owe.
+export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   // Which panel is open: none, the cart, or the checkout (payment) step.
@@ -72,6 +76,18 @@ export function SellScreen() {
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
   const lowCount = lowRows[0]?.low ?? 0;
+  // A restaurant has no stock: the third box shows what clients owe from today.
+  const { data: creditRows } = useQuery<{ credit: number }>(
+    `SELECT COALESCE(SUM(amount), 0) AS credit FROM credit_entries
+     WHERE sale_id IS NOT NULL AND amount > 0 AND datetime(created_at) >= ?`,
+    [todayStart],
+  );
+  // A restaurant's groups are the ones used on its Menu.
+  const { data: groupRows } = useQuery<{ category: string }>(
+    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' ORDER BY category",
+  );
+  const categories = restaurant ? ['All', ...groupRows.map((g) => g.category)] : shopCategories;
+  const soldOutDay = todayKey();
 
   // Shows a short message at the bottom for a few seconds.
   function showMessage(text: string) {
@@ -121,6 +137,7 @@ export function SellScreen() {
       lines: cart.lines,
       total: cart.total,
       ...choice,
+      noStock: restaurant,
     });
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
@@ -152,22 +169,31 @@ export function SellScreen() {
             <small>{t('Cash in hand')}</small>
             <strong>{formatShort(today.cash)}</strong>
           </div>
-          <div className="warn">
-            <small>{t('Running low')}</small>
-            <strong>{tn(lowCount, '{n} item', '{n} items')}</strong>
-          </div>
+          {restaurant ? (
+            <div className="warn">
+              <small>{t('Credit today')}</small>
+              <strong>{formatShort(creditRows[0]?.credit ?? 0)}</strong>
+            </div>
+          ) : (
+            <div className="warn">
+              <small>{t('Running low')}</small>
+              <strong>{tn(lowCount, '{n} item', '{n} items')}</strong>
+            </div>
+          )}
         </div>
         <div className="search-row">
           <input
             className="search"
             type="search"
-            placeholder={t('Name or barcode')}
+            placeholder={restaurant ? t('Find a dish') : t('Name or barcode')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
-            📷
-          </button>
+          {!restaurant && (
+            <button className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
+              📷
+            </button>
+          )}
         </div>
       </header>
       <RenewReminder access={currentAccess()} />
@@ -181,14 +207,24 @@ export function SellScreen() {
       </div>
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
-      {!isLoading && products.length === 0 && <p className="empty">{t('No products found.')}</p>}
+      {!isLoading && products.length === 0 && (
+        <p className="empty">{restaurant ? t('No dishes yet. Add them on the Menu tab.') : t('No products found.')}</p>
+      )}
 
       <div className="product-grid">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)} />
+          <ProductCard
+            key={p.id}
+            product={p}
+            inCart={cart.qtyOf(p.id)}
+            onTap={() => tapProduct(p)}
+            restaurant={restaurant}
+            soldOut={restaurant && p.sold_out_on === soldOutDay}
+          />
         ))}
-        {/* Owner only: a tile at the end of the grid to add a new product. */}
-        {isOwner && (
+        {/* Owner only: a tile at the end of the grid to add a new product.
+            (A restaurant adds dishes on the Menu tab.) */}
+        {isOwner && !restaurant && (
           <button className="product-card add-tile" onClick={() => setAdding(true)}>
             <span className="product-emoji">＋</span>
             <span className="product-name">{t('New product')}</span>
@@ -243,6 +279,7 @@ export function SellScreen() {
             setWeighing(null);
           }}
           onClose={() => setWeighing(null)}
+          plates={restaurant}
         />
       )}
 

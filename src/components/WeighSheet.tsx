@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Product } from '../db/schema';
 import { currencyCode, formatMoney } from '../lib/money';
-import { kgForMoney, kgNice, kgText, lineTotal, roundQty } from '../lib/units';
+import { kgForMoney, kgNice, kgText, lineTotal, roundQty, unitWord } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 type Props = {
@@ -10,17 +10,20 @@ type Props = {
   initialQty?: number; // the weight already in the cart, when changing it
   onConfirm: (qty: number) => void;
   onClose: () => void;
+  plates?: boolean; // a restaurant: plates of food, no stock
 };
 
 // Quick weights most buyers ask for.
 const QUICK = [0.25, 0.5, 1, 2, 0.75, 1.5, 5, 10];
+// Quick plates in a restaurant: a quarter, half, three quarters, full plate and more.
+const QUICK_PLATES = [0.25, 0.5, 1, 2, 0.75, 1.5, 3, 4];
 
 // Shows a number without extra zeros: 0.5 → "0.5", 0.3333 → "0.333".
 const plain = (n: number) => String(Number(n.toFixed(3)));
 
 // "How much?" for a product sold by weight: pick a quick weight, type the kg,
 // or type the money the buyer gives ("1,000 of rice") and the app works out the kg.
-export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: Props) {
+export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, plates = false }: Props) {
   const price = product.price ?? 0;
   const [kg, setKg] = useState(initialQty ? plain(initialQty) : '');
   const [money, setMoney] = useState(initialQty ? String(lineTotal(initialQty, price)) : '');
@@ -57,12 +60,17 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
           </button>
         </div>
         <p className="sheet-note">
-          {t('{money} per kg · {qty} in stock', { money: formatMoney(price), qty: kgText(Math.max(0, onHand)) })}
+          {plates
+            ? t('{money} for a full plate', { money: formatMoney(price) })
+            : t('{money} per kg · {qty} in stock', {
+                money: formatMoney(price),
+                qty: kgText(Math.max(0, onHand)),
+              })}
         </p>
 
         <h3>{t('How much?')}</h3>
         <div className="kg-chips">
-          {QUICK.map((q) => (
+          {(plates ? QUICK_PLATES : QUICK).map((q) => (
             <button key={q} className={!fromMoney && qty === q ? 'active' : ''} onClick={() => pickKg(String(q))}>
               {kgNice(q)}
               <small>{lineTotal(q, price).toLocaleString('en-US')}</small>
@@ -70,20 +78,25 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
           ))}
         </div>
 
-        <p className="or">{t('or type the weight')}</p>
-        <label className="big-box">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="any"
-            min={0}
-            placeholder="0"
-            value={kg}
-            onChange={(e) => pickKg(e.target.value)}
-            aria-label={t('Weight in kg')}
-          />
-          <em>kg</em>
-        </label>
+        {/* A restaurant picks a plate size; only a shop types a weight. */}
+        {!plates && (
+          <>
+            <p className="or">{t('or type the weight')}</p>
+            <label className="big-box">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min={0}
+                placeholder="0"
+                value={kg}
+                onChange={(e) => pickKg(e.target.value)}
+                aria-label={t('Weight in kg')}
+              />
+              <em>{unitWord()}</em>
+            </label>
+          </>
+        )}
 
         <p className="or">{t('or the money the buyer gives')}</p>
         <label className="big-box">
@@ -99,12 +112,16 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
           />
         </label>
 
-        {qty > onHand && qty > 0 && <p className="form-warning">{t('That is more than the {qty} in stock.', { qty: kgText(Math.max(0, onHand)) })}</p>}
+        {!plates && qty > onHand && qty > 0 && (
+          <p className="form-warning">
+            {t('That is more than the {qty} in stock.', {
+              qty: kgText(Math.max(0, onHand)),
+            })}
+          </p>
+        )}
 
         <button className="primary-button" disabled={qty <= 0} onClick={() => onConfirm(qty)}>
-          {qty > 0
-            ? `${initialQty ? t('Set') : t('Add')} ${kgNice(qty)} · ${formatMoney(total)}`
-            : t('Pick how much')}
+          {qty > 0 ? `${initialQty ? t('Set') : t('Add')} ${kgNice(qty)} · ${formatMoney(total)}` : t('Pick how much')}
         </button>
       </div>
     </div>

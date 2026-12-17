@@ -25,19 +25,10 @@ const tabs = [
   { id: 'more', label: 'More' as const, icon: 'M5 12h.01 M12 12h.01 M19 12h.01' },
 ];
 
-// Restaurant mode: Tables, Kitchen and Menu take the place of Sell, Credit
-// and Stock (the credit book opens from More).
+// Restaurant mode: the same tabs as a shop, with Menu in place of Stock.
 const restaurantTabs = [
-  {
-    id: 'tables',
-    label: 'Tables' as const,
-    icon: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
-  },
-  {
-    id: 'kitchen',
-    label: 'Kitchen' as const,
-    icon: 'M6 13h12v7H6z M6 13a4 4 0 0 1 1-8 5 5 0 0 1 10 0 4 4 0 0 1 1 8',
-  },
+  tabs[0], // Sell
+  tabs[1], // Credit
   {
     id: 'menu',
     label: 'Menu' as const,

@@ -2,7 +2,7 @@ import { db, shopId } from '../db/database';
 import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { formatDay, parseDbTime } from '../lib/dates';
-import { ITEM_LABEL_SQL } from '../lib/units';
+import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
 
 // One line of a client's credit history, with what they bought when it was a sale.
@@ -18,7 +18,7 @@ export type HistoryEntry = {
 // The query for that history, newest first. Used by the client page too.
 export const HISTORY_SQL = `
   SELECT e.id, e.amount, e.paid_by, e.sale_id, e.created_at,
-         (SELECT group_concat(${ITEM_LABEL_SQL}, ', ')
+         (SELECT group_concat(${itemLabelSql()}, ', ')
           FROM sale_items i JOIN products p ON p.id = i.product_id
           WHERE i.sale_id = e.sale_id) AS items
   FROM credit_entries e

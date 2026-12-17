@@ -5,7 +5,6 @@ import { formatTime } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { t, tn, tWord } from '../i18n/i18n';
-import { KIND_ICON } from './orders';
 import { addExpense, removeExpense } from './restaurantActions';
 
 type Props = { start: string; end: string };
@@ -13,8 +12,7 @@ type Props = { start: string; end: string };
 type Expense = { id: string; amount: number; note: string | null; created_at: string; staff_name: string | null };
 
 // Extra cards on the Report for a restaurant: the day's real profit
-// (sales − food cost − what was spent), where sales came from (tables,
-// takeaway, delivery), and the list of money spent.
+// (sales − food cost − what was spent) and the list of money spent.
 export function RestaurantReport({ start, end }: Props) {
   const { isOwner } = useSession();
   const [adding, setAdding] = useState(false);
@@ -32,24 +30,10 @@ export function RestaurantReport({ start, end }: Props) {
      ORDER BY datetime(e.created_at) DESC`,
     [start, end],
   );
-  // Paid orders, by kind: tables, takeaway, delivery.
-  const { data: byKind } = useQuery<{ kind: string; count: number; amount: number }>(
-    `SELECT o.kind, COUNT(*) AS count, SUM(s.total) AS amount
-     FROM sales s JOIN orders o ON o.sale_id = s.id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     GROUP BY o.kind`,
-    [start, end],
-  );
-
   const sales = totals[0]?.sales ?? 0;
   const food = totals[0]?.food ?? 0;
   const spent = expenses.reduce((sum, e) => sum + e.amount, 0);
   const profit = sales - food - spent;
-  const kinds = [
-    { id: 'table', label: t('Tables') },
-    { id: 'takeaway', label: t('Takeaway') },
-    { id: 'delivery', label: t('Delivery') },
-  ];
 
   return (
     <>
@@ -74,24 +58,6 @@ export function RestaurantReport({ start, end }: Props) {
           </div>
         </div>
       )}
-
-      <div className="card">
-        <h3 className="card-title">{t('Where sales came from')}</h3>
-        <div className="kind-boxes">
-          {kinds.map((k) => {
-            const row = byKind.find((r) => r.kind === k.id);
-            return (
-              <div key={k.id}>
-                <small>
-                  {KIND_ICON[k.id]} {k.label}
-                </small>
-                <strong>{formatShort(row?.amount ?? 0)}</strong>
-                <span>{tn(row?.count ?? 0, '{n} bill', '{n} bills')}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
       <div className="card">
         <h3 className="card-title">

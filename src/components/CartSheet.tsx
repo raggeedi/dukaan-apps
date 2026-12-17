@@ -1,6 +1,6 @@
 import type { CartLine } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
-import { isKg, kgNice, lineTotal } from '../lib/units';
+import { isKg, isPlateMode, kgNice, lineTotal, unitWord } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 type Props = {
@@ -39,18 +39,20 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
               </button>
               <span className="cart-line-name">
                 {line.product.emoji} {line.product.name}
-                {kg && <small>{formatMoney(line.product.price ?? 0)} / kg</small>}
+                {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
+                {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord()}</small>}
               </span>
               <div className="qty-controls">
-                <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('Quarter kg less') : t('Remove one')}>−</button>
+                <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('A quarter less') : t('Remove one')}>−</button>
                 {kg ? (
                   <button className="qty-tap" onClick={() => onTapWeight(line)} aria-label={t('Type the weight')}>
-                    {kgNice(line.qty)}
+                    {/* A restaurant's line just says ½ or ¾ (of a plate): it fits beside the name. */}
+                    {isPlateMode() ? kgNice(line.qty).replace(` ${unitWord(line.qty)}`, '') : kgNice(line.qty)}
                   </button>
                 ) : (
                   <span>{line.qty}</span>
                 )}
-                <button onClick={() => onAdd(line)} aria-label={kg ? t('Quarter kg more') : t('Add one')}>+</button>
+                <button onClick={() => onAdd(line)} aria-label={kg ? t('A quarter more') : t('Add one')}>+</button>
               </div>
               <span className="cart-line-total">
                 {formatMoney(lineTotal(line.qty, line.product.price ?? 0))}
