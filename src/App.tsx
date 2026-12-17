@@ -15,13 +15,12 @@ import { passwordRecovery } from './sync/supabase';
 import { currentAccess, isAdmin, refreshAccess } from './access/access';
 import { whenStarted } from './sync/account';
 import { t, useLang } from './i18n/i18n';
-import { TablesScreen } from './restaurant/TablesScreen';
-import { KitchenScreen } from './restaurant/KitchenScreen';
 import { MenuScreen } from './restaurant/MenuScreen';
+import { setPlateMode } from './lib/units';
 
 // Tabs that only a shop has, and tabs that only a restaurant has.
-const SHOP_ONLY = ['sell', 'stock'];
-const RESTAURANT_ONLY = ['tables', 'kitchen', 'menu'];
+const SHOP_ONLY = ['stock'];
+const RESTAURANT_ONLY = ['menu'];
 
 // How often the app looks again at whether the shop may be used:
 // the clock every minute (offline too), and the online dates every 30 minutes.
@@ -98,19 +97,19 @@ export function App() {
   const restaurant = shops[0]?.business_type === 'restaurant';
   // After switching type, a tab the other type doesn't have opens its first tab.
   const shown =
-    restaurant && SHOP_ONLY.includes(tab) ? 'tables' : !restaurant && RESTAURANT_ONLY.includes(tab) ? 'sell' : tab;
+    (restaurant && SHOP_ONLY.includes(tab)) || (!restaurant && RESTAURANT_ONLY.includes(tab)) ? 'sell' : tab;
+  // In a restaurant, food sold in parts reads "½ plate" instead of "½ kg".
+  setPlateMode(restaurant);
 
   return (
     <div className="app">
-      {shown === 'tables' && <TablesScreen />}
-      {shown === 'kitchen' && <KitchenScreen />}
       {shown === 'menu' && <MenuScreen />}
-      {shown === 'sell' && <SellScreen />}
+      {shown === 'sell' && <SellScreen restaurant={restaurant} />}
       {shown === 'stock' && <StockScreen />}
       {shown === 'credit' && <CreditScreen />}
       {shown === 'report' && <ReportScreen restaurant={restaurant} />}
-      {shown === 'more' && <MoreScreen restaurant={restaurant} onOpenCredit={() => setTab('credit')} />}
-      <BottomNav active={restaurant && shown === 'credit' ? 'more' : shown} onChange={setTab} restaurant={restaurant} />
+      {shown === 'more' && <MoreScreen restaurant={restaurant} />}
+      <BottomNav active={shown} onChange={setTab} restaurant={restaurant} />
     </div>
   );
 }

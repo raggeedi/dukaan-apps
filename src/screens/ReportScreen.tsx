@@ -6,7 +6,7 @@ import { formatMoney, formatShort } from '../lib/money';
 import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, toDbTime } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
-import { ITEM_LABEL_SQL, qtyNice } from '../lib/units';
+import { itemLabelSql, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 
@@ -182,7 +182,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const { data: recent } = useQuery<RecentRow>(
     `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
             c.name AS customer_name, st.name AS staff_name,
-            (SELECT group_concat(${ITEM_LABEL_SQL}, ', ')
+            (SELECT group_concat(${itemLabelSql()}, ', ')
              FROM sale_items i JOIN products p ON p.id = i.product_id
              WHERE i.sale_id = s.id) AS items
      FROM sales s
@@ -320,7 +320,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
 
         {isOwner && (
           <div className="card">
-            <h3 className="card-title">{t('Sales by staff')}</h3>
+            <h3 className="card-title">{restaurant ? t('Money each waiter took') : t('Sales by staff')}</h3>
             {byStaff.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
             {byStaff.map((s) => (
               <div className="method-row" key={s.staff_id ?? 'unknown'}>

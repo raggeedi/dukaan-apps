@@ -202,14 +202,14 @@ On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the p
 
 One app and one database for shops and restaurants. Each business has a **business type** (`shops.business_type`: `shop` or `restaurant`), picked on the signup screen and changeable in **More → Shop name and money**.
 
-- A restaurant's tabs are **Tables, Kitchen, Menu, Report, More**. The credit book opens from More.
-- **Tables:** every table at a glance: free (dashed), eating (green), food ready (blue), wants the bill (amber). The header switch shows open **Takeaway** and **Delivery** orders. Tables are added, renamed and removed in **More → Tables** (a new restaurant starts with 8).
-- **An order:** tap dishes like on Sell, add a note for the kitchen ("without pepper"), then **Send to kitchen**. Only new dishes are sent, so the table can keep ordering.
-- **Kitchen:** tickets arrive by themselves, oldest first, amber after 10 minutes and red after 20. **Ready** turns the table blue; the waiter taps **Food taken to table**.
-- **Delivery:** customer (regulars fill in by themselves, new ones with a phone are saved as clients), address, boda rider, delivery fee. **Out with rider** opens WhatsApp with "your order is on the way".
-- **Bill:** an easy split ("each person pays"), then the normal checkout (cash, MoMo, Airtel, or a client's credit). Paying saves a normal sale, so the Report, Today's summary and the credit book all include it, and the table becomes free. Dishes are not taken out of stock.
-- **Menu:** each dish has a price and a rough cost per plate (owner only). One switch marks a dish **sold out today**; it shows again the next day.
-- **Report:** a restaurant also sees **Profit after costs** (sales − food cost − money spent), **Where sales came from** (tables, takeaway, delivery) and **Money spent** (gas, market, staff pay…), which anyone can write down.
-- **Demo data:** More → **Restaurant demo** → **Fill with demo data** adds a menu, busy tables, kitchen tickets, a takeaway, deliveries, two weeks of bills, money spent and regular customers, to show owners. It works on a real online restaurant too: the phone remembers every row it added, and **Remove demo data** deletes exactly those rows (dishes or clients that real orders use since then are kept). Code: `src/restaurant/demoRestaurant.ts`.
+It works the way a Somali restaurant works: the client orders, the waiter takes the order and collects the money right away. There are no tables and no kitchen screen.
+
+- A restaurant's tabs are **Sell, Credit, Menu, Report, More** (Menu takes the place of Stock).
+- **Sell** is the shop's Sell screen. The waiter taps the food the client wants. Rice, pasta and meat are sold **by the plate**: tapping one asks how much (¼, ½, ¾, 1, 1½, 2… plates) and the price works itself out. Chapati, tea and sambuus are counted one by one with + and −. The client can mix anything on one bill (½ rice, ½ pasta, ¼ goat meat, 2 chapati).
+- **Payment** is the shop's checkout: a walk-in pays cash, MoMo or Airtel and gets change; a client can pay now, pay part, or leave it in the credit book. The sale is saved under the waiter's name. Food is not taken out of stock.
+- **Menu:** each dish has a price (of a full plate, or of one piece), a rough cost (owner only), and is sold **by plate** or **one by one**. One switch marks a dish **sold out today**; it is greyed out on Sell and comes back the next day.
+- **Report:** a restaurant also sees **Profit after costs** (sales − food cost − money spent), **Money each waiter took**, and **Money spent** (gas, market, staff pay…), which anyone can write down.
+- **By the plate** is saved as unit `kg`, so no database change was needed; in a restaurant every screen says "plate" / "saxan" instead of "kg" (`setPlateMode` in `src/lib/units.ts`).
+- **Demo data:** More → **Restaurant demo** → **Fill with demo data** adds a menu sold by the plate, two waiters (nobody can log in as them), regular clients, two weeks of bills (some on credit) and money spent. It works on a real online restaurant too: the phone remembers every row it added, and **Remove demo data** deletes exactly those rows. Code: `src/restaurant/demoRestaurant.ts`.
 - Code: `src/restaurant/`. Dishes are rows in `products`; paid bills are rows in `sales`.
-- **Online shops:** run `supabase/migrations/20261228000000_restaurant_mode.sql` once in the Supabase SQL editor, and paste the new `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Update the app on the phones after that.
+- **Online shops:** run `supabase/migrations/20261228000000_restaurant_mode.sql` once in the Supabase SQL editor, and paste `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Already done if Restaurant mode was set up before; the tables and orders tables it made are no longer used.

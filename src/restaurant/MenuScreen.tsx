@@ -4,6 +4,7 @@ import type { Product } from '../db/schema';
 import { useSession } from '../session/SessionContext';
 import { t, tWord } from '../i18n/i18n';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
+import { isKg } from '../lib/units';
 
 // Dish groups offered on the form. Groups already used show too.
 export const RESTAURANT_CATEGORIES = ['Rice & meat', 'Breakfast', 'Snacks', 'Drinks', 'Other'];
@@ -65,6 +66,7 @@ export function MenuScreen() {
                   ) : (
                     <small>
                       {t('Price')} {price.toLocaleString('en-US')}
+                      {isKg(d) && ` / ${t('plate')}`}
                       {isOwner && d.cost_price != null && (
                         <>
                           {' · '}
@@ -108,6 +110,8 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   const [cost, setCost] = useState(dish?.cost_price != null ? String(dish.cost_price) : '');
   const [category, setCategory] = useState(dish?.category ?? RESTAURANT_CATEGORIES[0]);
   const [emoji, setEmoji] = useState(dish?.emoji ?? '🍽️');
+  // Sold by the plate (¼, ½, ¾, 1…) like rice and meat, or one by one like chapati and tea.
+  const [plate, setPlate] = useState(dish ? isKg(dish) : true);
   const canSave = name.trim() !== '' && Number(price) > 0;
   const profit = Number(price) - Number(cost);
 
@@ -121,12 +125,13 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
       costPrice: cost === '' ? null : Math.round(Number(cost)),
       category,
       emoji: emoji.trim(),
+      plate,
     });
     onClose();
   }
 
   const groups = [...new Set([...RESTAURANT_CATEGORIES, ...(dish?.category ? [dish.category] : [])])];
-  const pictures = ['🍛', '🍖', '🍝', '🥩', '🐟', '🍗', '🫓', '🥟', '🍳', '🥗', '☕', '🥤', '🍌', '🍽️'];
+  const pictures = ['🍚', '🍛', '🍖', '🍝', '🥩', '🐟', '🍗', '🥔', '🫓', '🥞', '🥟', '🍳', '🥗', '☕', '🥤', '🥛', '🍌', '🍽️'];
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -141,18 +146,32 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
           {t('Name')} *
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Rice and goat meat')} autoFocus={!dish} />
         </label>
+        <label>{t('How is it sold?')}</label>
+        <div className="segmented">
+          <button type="button" className={plate ? 'active' : ''} onClick={() => setPlate(true)}>
+            {t('By plate')}
+          </button>
+          <button type="button" className={!plate ? 'active' : ''} onClick={() => setPlate(false)}>
+            {t('One by one')}
+          </button>
+        </div>
+        <small className="sheet-note">
+          {plate ? t('Rice, pasta, meat: the client can take ¼, ½, ¾ or a full plate.') : t('Chapati, tea, sambuus: 1, 2, 3 and more.')}
+        </small>
         <label>
-          {t('Price')} *
+          {plate ? t('Price of a full plate') : t('Price')} *
           <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
         </label>
         <label>
-          {t('Cost of one plate (rough)')}
+          {plate ? t('Cost of a full plate (rough)') : t('Cost of one (rough)')}
           <input inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} />
           <small className="sheet-note">{t('Meat, rice, oil, gas for one plate. Used to work out profit.')}</small>
         </label>
         {cost !== '' && Number(price) > 0 && (
           <p className={profit >= 0 ? 'good-text' : 'error-text'}>
-            {t('Profit per plate: {money}', { money: profit.toLocaleString('en-US') })}
+            {plate
+              ? t('Profit per full plate: {money}', { money: profit.toLocaleString('en-US') })
+              : t('Profit on each: {money}', { money: profit.toLocaleString('en-US') })}
           </p>
         )}
         <label>
