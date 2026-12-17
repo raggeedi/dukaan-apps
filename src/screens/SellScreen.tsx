@@ -180,10 +180,7 @@ export function SellScreen() {
 
       <div className="product-grid">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)}
-            // × takes one piece off, or the whole weight of a kg product.
-            onRemove={() => (isKg(p) ? cart.setQty(p, 0) : cart.removeOne(p.id))}
-          />
+          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)} />
         ))}
         {/* Owner only: a tile at the end of the grid to add a new product. */}
         {isOwner && (
@@ -210,6 +207,7 @@ export function SellScreen() {
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
+          onRemoveLine={(line) => cart.setQty(line.product, 0)}
           onTapWeight={(line) => setWeighing({ product: line.product, editing: true })}
           onFinish={() => setPanel('checkout')}
           onClose={() => setPanel('none')}

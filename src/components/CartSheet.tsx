@@ -8,13 +8,14 @@ type Props = {
   onAdd: (line: CartLine) => void;
   onRemoveOne: (line: CartLine) => void;
   onTapWeight: (line: CartLine) => void; // a kg line: type the weight
+  onRemoveLine: (line: CartLine) => void; // × takes the whole line out
   onFinish: () => void;
   onClose: () => void;
 };
 
 // The panel that slides up from the bottom and lists what is in the cart.
 // For kg products − and + change by ¼ kg, and tapping the weight lets you type it.
-export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onFinish, onClose }: Props) {
+export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRemoveLine, onFinish, onClose }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       {/* stopPropagation: a tap inside the sheet should not close it */}
@@ -28,6 +29,13 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onFin
           const kg = isKg(line.product);
           return (
             <div className="cart-line" key={line.product.id}>
+              <button
+                className="remove-line"
+                onClick={() => onRemoveLine(line)}
+                aria-label={`Remove ${line.product.name} from the cart`}
+              >
+                ×
+              </button>
               <span className="cart-line-name">
                 {line.product.emoji} {line.product.name}
                 {kg && <small>{formatMoney(line.product.price ?? 0)} / kg</small>}
