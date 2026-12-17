@@ -1,4 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
+import { FoodPhotoGrid } from './FoodPhotos';
 import { useRef } from 'react';
 import { t, type Text } from '../i18n/i18n';
 
@@ -61,6 +62,13 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
         <button type="button" className="photo-button" onClick={() => fileBox.current?.click()}>
           📷 {hasPhoto ? t('Take a new photo') : t('Take a photo')}
         </button>
+        <h3>{t('Food photos')}</h3>
+        <FoodPhotoGrid
+          onPick={(d) => {
+            onPhoto(d);
+            onClose();
+          }}
+        />
         <p className="or">{t('or pick one')}</p>
         {GROUPS.map((g) => (
           <div key={g.title}>

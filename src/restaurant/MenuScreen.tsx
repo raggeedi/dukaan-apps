@@ -1,4 +1,6 @@
 import { shownEmoji } from '../lib/emoji';
+import { FoodPhotoGrid } from '../components/FoodPhotos';
+import { ProductPic } from '../components/ProductPic';
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
@@ -60,7 +62,7 @@ export function MenuScreen() {
           return (
             <div key={d.id} className={`stock-row menu-row${out ? ' off' : ''}`}>
               <button className="menu-row-main" onClick={() => isOwner && setEditing(d)} disabled={!isOwner}>
-                <span className="product-emoji small">{shownEmoji(d.emoji)}</span>
+                <ProductPic product={d} className="product-emoji small" />
                 <span className="order-row-text">
                   <strong>{d.name}</strong>
                   {out ? (
@@ -112,6 +114,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   const [cost, setCost] = useState(dish?.cost_price != null ? fromMinor(dish.cost_price) : '');
   const [category, setCategory] = useState(dish?.category ?? RESTAURANT_CATEGORIES[0]);
   const [emoji, setEmoji] = useState(dish?.emoji ?? '🍽️');
+  const [photo, setPhoto] = useState<string | null>(dish?.photo ?? null);
   // Sold by the plate (¼, ½, ¾, 1…) like rice and meat, or one by one like chapati and tea.
   const [plate, setPlate] = useState(dish ? isMeasured(dish) : true);
   const canSave = name.trim() !== '' && toMinor(price) > 0;
@@ -127,6 +130,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
       costPrice: cost === '' ? null : toMinor(cost),
       category,
       emoji: emoji.trim(),
+      photo,
       plate,
     });
     onClose();
@@ -187,9 +191,20 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
           </select>
         </label>
         <label>{t('Picture')}</label>
+        <div className="pic-preview">
+          <ProductPic product={{ emoji, photo }} />
+          {photo && (
+            <button type="button" className="link-button" onClick={() => setPhoto(null)}>
+              {t('Use emoji instead')}
+            </button>
+          )}
+        </div>
+        <small className="sheet-note">{t('Food photos')}</small>
+        <FoodPhotoGrid onPick={setPhoto} />
+        <small className="sheet-note">{t('or pick one')}</small>
         <div className="chiprow">
           {pictures.filter((p) => shownEmoji(p) === p).map((p) => (
-            <button key={p} type="button" className={emoji === p ? 'chip active emoji-chip' : 'chip emoji-chip'} onClick={() => setEmoji(p)}>
+            <button key={p} type="button" className={!photo && emoji === p ? 'chip active emoji-chip' : 'chip emoji-chip'} onClick={() => { setEmoji(p); setPhoto(null); }}>
               {p}
             </button>
           ))}

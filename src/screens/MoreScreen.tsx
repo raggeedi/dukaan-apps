@@ -21,6 +21,7 @@ import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
+import { PhotoCredits } from '../components/FoodPhotos';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
@@ -30,6 +31,7 @@ type Props = { restaurant?: boolean };
 export function MoreScreen({ restaurant = false }: Props) {
   const { staff: me, isOwner, workerPhone } = useSession();
   const [switching, setSwitching] = useState(false);
+  const [credits, setCredits] = useState(false);
   // Which "Your shop" row is open (shop, staff, tables or demo), or none.
   const [open, setOpen] = useState<Row | null>(null);
   // Shop name and staff are "inside": only shown once this phone is logged in
@@ -153,9 +155,13 @@ export function MoreScreen({ restaurant = false }: Props) {
         </span>
         <img className="made-by-company" src="/geeldoon-logo.png" alt="Geeldoon" />
         <Copyright />
+        <button type="button" className="link-button credits-link" onClick={() => setCredits(true)}>
+          📷 {t('Photo credits')}
+        </button>
       </footer>
 
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}
+      {credits && <PhotoCredits onClose={() => setCredits(false)} />}
     </div>
   );
 }

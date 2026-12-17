@@ -16,7 +16,7 @@ export default defineConfig({
       injectRegister: null,
       workbox: {
         // Also cache the SQLite engine (.wasm), which is larger than the default 2 MB limit.
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,wasm}'],
         // Skip the encrypted-database (mc-) variants we don't use.
         globIgnores: ['**/mc-*'],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,

@@ -44,25 +44,27 @@ export type Dish = {
   costPrice: number | null;
   category: string;
   emoji: string;
+  photo?: string | null; // a small JPEG (data URL), shown in place of the emoji
   plate: boolean; // sold by ¼, ½, ¾ plate (saved as unit 'kg', see src/lib/units.ts)
 };
 
 export async function saveDish(d: Dish) {
   if (d.id) {
-    await db.execute('UPDATE products SET name = ?, unit = ?, price = ?, cost_price = ?, category = ?, emoji = ? WHERE id = ?', [
+    await db.execute('UPDATE products SET name = ?, unit = ?, price = ?, cost_price = ?, category = ?, emoji = ?, photo = ? WHERE id = ?', [
       d.name,
       d.plate ? 'kg' : 'piece',
       d.price,
       d.costPrice,
       d.category,
       d.emoji || '🍽️',
+      d.photo ?? null,
       d.id,
     ]);
   } else {
     await db.execute(
-      `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, low_stock_at, created_at)
-       VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`,
-      [shopId(), d.name, d.plate ? 'kg' : 'piece', d.price, d.costPrice, d.category, d.emoji || '🍽️'],
+      `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, photo, low_stock_at, created_at)
+       VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`,
+      [shopId(), d.name, d.plate ? 'kg' : 'piece', d.price, d.costPrice, d.category, d.emoji || '🍽️', d.photo ?? null],
     );
   }
 }
