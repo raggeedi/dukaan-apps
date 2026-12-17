@@ -6,6 +6,9 @@ import { formatTime, sameDay } from '../lib/dates';
 import { onlineRole } from '../db/database';
 import { clearRefusedChanges, refusedChanges } from '../sync/connector';
 
+// How long the connection may be down before the card calls it a problem.
+const LONG_DOWN_MS = 2 * 60_000;
+
 // The "Online" card on the More tab: log in to back up the shop online
 // and share it between phones. Without logging in, the app works offline only.
 export function OnlineSync() {
@@ -17,6 +20,18 @@ export function OnlineSync() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [problemText, setProblemText] = useState('');
+  // When the sync connection last dropped (null while connected). Phones drop
+  // it often for a moment; it only counts as a problem after a while.
+  const [downSince, setDownSince] = useState<number | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (status.connected) setDownSince(null);
+    else setDownSince((since) => since ?? Date.now());
+  }, [status.connected]);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((t) => t + 1), 10_000); // look again every 10 seconds
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     Promise.all([currentEmail(), whenStarted()]).then(([e]) => {
@@ -56,15 +71,21 @@ export function OnlineSync() {
   // Logged in: who you are, whether the phone is up to date, and Log out.
   if (email) {
     // The small badge at the top right, and its colour.
+    // Down for a short time with internet on: just reconnecting, not a problem.
+    const longDown = downSince !== null && Date.now() - downSince > LONG_DOWN_MS;
+    const noInternet = !navigator.onLine;
     const [badge, badgeClass] = !status.connected
-      ? ['Offline', 'off']
+      ? noInternet || longDown
+        ? ['Offline', 'off']
+        : ['Connecting…', 'busy']
       : status.dataFlowStatus.uploading
         ? ['Sending…', 'busy']
         : status.dataFlowStatus.downloading
           ? ['Getting…', 'busy']
           : ['✓ Up to date', 'ok'];
     // If PowerSync could not connect or send, show why, to help fix setup.
-    const problem = problemText || (status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError)?.message;
+    const syncError = (status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError)?.message;
+    const problem = problemText || (longDown && !noInternet ? syncError : undefined);
     const synced = status.lastSyncedAt;
     const syncedText = !synced
       ? 'Not yet'
@@ -91,8 +112,8 @@ export function OnlineSync() {
             <strong>{onlineRole() === 'cashier' ? 'Cashier' : 'Owner'}</strong>
           </div>
         </div>
-        {!status.connected && (
-          <p className="sheet-note">No internet. Changes are saved on the phone and go up when there is internet.</p>
+        {!status.connected && (noInternet || longDown) && (
+          <p className="sheet-note">No connection. Changes are saved on the phone and go up when there is internet.</p>
         )}
         {problem && <p className="sheet-note c-neg">Problem: {problem}</p>}
         <RefusedList />

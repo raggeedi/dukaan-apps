@@ -17,15 +17,18 @@ export function WelcomeScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [good, setGood] = useState(false); // the message is good news, not an error
 
   async function submit(newAccount: boolean, withShop: boolean) {
     setBusy(true);
     setMessage('');
+    setGood(false);
     try {
       const shop = withShop ? { name: shopName.trim(), phone: phone.trim() } : undefined;
       const result = await logIn(email.trim(), password, newAccount, shop);
       if (result === 'check-email') {
-        setMessage('Account made. Open the email we sent you, tap the link, then log in here.');
+        setMessage('✅ Account made. Open the email we sent you, tap the link, then log in here.');
+        setGood(true);
         setMode('login');
       } else {
         location.reload(); // start again, linked to the online shop
@@ -74,7 +77,7 @@ export function WelcomeScreen() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          {message && <p className="error-text">{message}</p>}
+          {message && <p className={good ? 'good-text' : 'error-text'}>{message}</p>}
           {mode === 'new' ? (
             <>
               <button className="primary-button" disabled={!newReady || busy} onClick={() => submit(true, true)}>
