@@ -84,7 +84,7 @@ export async function sendCreditReminder(customerId: string) {
   );
   const entries = await db.getAll<HistoryEntry>(HISTORY_SQL, [customerId]);
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
-  const text = reminderText(shop?.name ?? 'My Duka', client.name, balance, entries);
+  const text = reminderText(shop?.name ?? 'My Shop', client.name, balance, entries);
   const url = `https://wa.me/${whatsAppNumber(client.phone, shop?.currency ?? 'UGX')}?text=${encodeURIComponent(text)}`;
   if (tab) tab.location.href = url;
   else window.location.href = url;

@@ -1,8 +1,18 @@
-import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared, isOnlineShop } from '../db/database';
+import {
+  db,
+  setOnlineLogin,
+  setShopId,
+  shopId,
+  LOCAL_SHOP_ID,
+  markDemoCleared,
+  demoWasCleared,
+  ensureShopAndOwner,
+  isOnlineShop,
+} from '../db/database';
 import { supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
-import { clearAccess, maySync, refreshAccess } from '../access/access';
+import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 
 const connector = new SupabaseConnector();
 
@@ -121,6 +131,7 @@ async function linkShop(userId: string) {
     // owner's shop for a worker). This phone's own data is replaced by it.
     await db.disconnectAndClear();
     setShopId(joinShopId);
+    markDemoCleared(); // the online shop is real: hide "Clear demo data"
   } else {
     // First phone for this account: make the online shop, using this
     // phone's shop name and currency. Everything on this phone goes up.
@@ -130,16 +141,28 @@ async function linkShop(userId: string) {
     const id = crypto.randomUUID();
     const { error: shopError } = await supabase!.from('shops').insert({
       id,
-      name: typed?.name || local?.name || 'My Duka',
+      name: typed?.name || local?.name || 'My Shop',
       phone: typed?.phone || null,
       currency: local?.currency ?? 'UGX',
       owner_id: userId,
     });
     if (shopError) throw shopError;
+    // Before logging in, the app only shows the Welcome screen, so all that
+    // is on this phone is the demo (fake products, clients and sales). Start
+    // the new shop empty, so the demo never goes up into a real shop.
+    // (A phone whose owner cleared the demo and typed real data keeps it.)
+    if (!demoWasCleared()) {
+      await db.disconnectAndClear();
+      markDemoCleared();
+      await ensureShopAndOwner();
+    }
     // Use the typed name on this phone too (it goes up once approved).
     if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
     localStorage.removeItem(NEW_SHOP_KEY);
     setShopId(id);
+    // A new shop waits for approval. Saved now, so the phone keeps its changes
+    // even if asking online for the shop's dates fails in a moment.
+    markWaiting();
   }
 }
 
@@ -170,7 +193,17 @@ async function refreshRole(userId: string) {
 const SYNC_OPTIONS = { connectTimeoutMs: 90_000 };
 
 // Log out: stop syncing and empty this phone. The data stays safe online.
+// Changes that have not gone online yet would be lost, so ask first.
 export async function logOut() {
+  const { count } = await db.getUploadQueueStats();
+  if (
+    count > 0 &&
+    !window.confirm(
+      `${count} change${count === 1 ? ' has' : 's have'} not gone online yet. Logging out now deletes ${count === 1 ? 'it' : 'them'} from this phone.\n\nConnect to the internet and wait for "Up to date" first.\n\nLog out anyway?`,
+    )
+  ) {
+    return;
+  }
   await db.disconnectAndClear();
   await supabase?.auth.signOut();
   setShopId(null);

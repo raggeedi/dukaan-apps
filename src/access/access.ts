@@ -67,6 +67,12 @@ export async function refreshAccess(): Promise<boolean> {
   return true;
 }
 
+// A shop just made on this phone: save "waiting for approval" straight away.
+export function markWaiting() {
+  const value: Saved = { shopId: shopId(), approvedAt: null, paidUntil: null, lastPaidAt: null, rejected: false, clockOffsetMs: 0 };
+  localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
+}
+
 export type Access =
   // No account needed (online backup isn't set up in this version of the app).
   | { kind: 'open' }

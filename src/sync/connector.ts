@@ -1,6 +1,7 @@
 import { UpdateType, type AbstractPowerSyncDatabase, type PowerSyncBackendConnector } from '@powersync/web';
 import { supabase, POWERSYNC_URL } from './supabase';
 import { LOCAL_SHOP_ID, shopId } from '../db/database';
+import { currentAccess, refreshAccess } from '../access/access';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -65,7 +66,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         } else if (change.op === UpdateType.PUT) {
           result = await supabase!.from(change.table).insert({ ...data, id: change.id });
           // Already online (we sent it before, then lost the connection): fine.
-          if (result.error?.code === '23505') continue;
+          // Only for the row's own id: another "already used" (like a worker's
+          // email that is already in Staff) is a real refusal, shown on More.
+          if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) continue;
         } else if (change.op === UpdateType.PATCH) {
           result = await supabase!.from(change.table).update(data).eq('id', change.id);
         } else {
@@ -76,6 +79,13 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       await transaction.complete(); // tell PowerSync these changes are safe online
     } catch (error) {
       const code = (error as { code?: string }).code ?? '';
+      // Refused because the shop is waiting for approval or its month ended
+      // (not because of the change itself): keep it on the phone. It goes up
+      // once the shop is switched on again, instead of being lost.
+      if (code === '42501') {
+        await refreshAccess();
+        if (currentAccess().kind !== 'active') throw error;
+      }
       if (NEVER_WORKS.some((pattern) => pattern.test(code))) {
         console.error('Supabase refused this change, so it was skipped:', error);
         rememberRefused(table, error as { code?: string; message?: string; details?: string });

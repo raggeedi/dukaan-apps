@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
 import { CURRENCIES } from '../lib/money';
-import { isOnlineShop, shopId } from '../db/database';
+import { demoWasCleared, isOnlineShop, shopId } from '../db/database';
 import { onlineConfigured } from '../sync/supabase';
 import { useSession } from '../session/SessionContext';
 import { SwitchUserSheet } from '../components/SwitchUserSheet';
@@ -79,14 +79,20 @@ export function MoreScreen() {
                   onClick={() => toggle('staff')}
                 />
                 {open === 'staff' && <StaffSettings />}
-                <ShopRow
-                  icon="🧪"
-                  label="Demo data"
-                  value="Clear demo sales"
-                  open={open === 'demo'}
-                  onClick={() => toggle('demo')}
-                />
-                {open === 'demo' && <DemoData />}
+                {/* Only while this phone still has the demo. In a real shop this
+                    button would delete every real sale, online too. */}
+                {!demoWasCleared() && (
+                  <>
+                    <ShopRow
+                      icon="🧪"
+                      label="Demo data"
+                      value="Clear demo sales"
+                      open={open === 'demo'}
+                      onClick={() => toggle('demo')}
+                    />
+                    {open === 'demo' && <DemoData />}
+                  </>
+                )}
               </>
             ) : (
               <p className="locked-note">🔒 Shop name and staff are inside, after you log in.</p>
@@ -124,7 +130,7 @@ function ShopRow(props: { icon: string; label: string; value: ReactNode; open: b
   );
 }
 
-// "My Duka · UGX"
+// "My Shop · UGX"
 function ShopSummary() {
   const { data } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   return <>{data[0] ? `${data[0].name} · ${data[0].currency}` : '…'}</>;
@@ -160,7 +166,7 @@ function ShopSettings() {
   }, [shop?.id]);
 
   async function save() {
-    await saveShop(name.trim() || 'My Duka', currency);
+    await saveShop(name.trim() || 'My Shop', currency);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
