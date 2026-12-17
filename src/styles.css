@@ -788,3 +788,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* A box with its button beside it (Restock, Record payment): the box takes the
    room, the button keeps its size. (.sheet .secondary-button above is full width.) */
 .sheet .count-row .secondary-button { width: auto; margin-top: 0; flex: none; }
+/* MarketPro icon and name at the top of the login card under More */
+.card-brand {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.card-brand img { width: 44px; height: 44px; border-radius: 11px; }

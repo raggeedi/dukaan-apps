@@ -6,6 +6,7 @@ import { clock, formatTime, sameDay } from '../lib/dates';
 import { onlineRole } from '../db/database';
 import { clearRefusedChanges, refusedChanges } from '../sync/connector';
 import { errorText, t, tn } from '../i18n/i18n';
+import { Wordmark } from './Wordmark';
 
 // How long the connection may be down before the card calls it a problem.
 const LONG_DOWN_MS = 2 * 60_000;
@@ -130,6 +131,11 @@ export function OnlineSync() {
   const ready = typedEmail.includes('@') && password.length >= 6;
   return (
     <div className="card settings-card form">
+      {/* The app's icon and name at the top of this login card too. */}
+      <div className="card-brand">
+        <img src="/icon-192.png" alt="" />
+        <Wordmark small />
+      </div>
       <strong className="login-title">{t('Log in to your shop')}</strong>
       <p className="sheet-note">
         {t(
