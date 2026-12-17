@@ -147,10 +147,9 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
         )}
       </div>
 
-      {/* Small "who made this app" line at the very bottom of More. */}
+      {/* The Geeldoon logo at the very bottom of More. */}
       <footer className="made-by">
         <img src="/geeldoon-logo.png" alt="Geeldoon" />
-        <span>{t('MarketPro · made by Geeldoon')}</span>
         {/* Credit for the company that designed the app. */}
         <span>
           {t('Designed by')}{' '}
