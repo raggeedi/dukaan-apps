@@ -135,10 +135,10 @@ export function TablesScreen() {
 
       <div className="order-buttons">
         <button className="secondary-button" onClick={startTakeaway}>
-          🥡 {t('New takeaway')}
+          🥡 + {t('Takeaway')}
         </button>
         <button className="secondary-button" onClick={() => setNewKind('delivery')}>
-          🛵 {t('New delivery order')}
+          🛵 + {t('Delivery')}
         </button>
       </div>
 

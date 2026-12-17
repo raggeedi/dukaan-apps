@@ -19,11 +19,12 @@ import {
 import { t } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
+import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { addTable, removeTable, renameTable, setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
-type Row = 'shop' | 'staff' | 'demo' | 'tables';
+type Row = 'shop' | 'staff' | 'demo' | 'tables' | 'restaurantDemo';
 type Props = { restaurant?: boolean; onOpenCredit?: () => void };
 
 export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
@@ -114,6 +115,14 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
                       onClick={() => toggle('tables')}
                     />
                     {open === 'tables' && <TablesSettings />}
+                    <ShopRow
+                      icon="🍽️"
+                      label={t('Restaurant demo')}
+                      value={hasRestaurantDemo() ? t('Demo data is in · remove it') : t('Fill the restaurant with demo data')}
+                      open={open === 'restaurantDemo'}
+                      onClick={() => toggle('restaurantDemo')}
+                    />
+                    {open === 'restaurantDemo' && <RestaurantDemo />}
                   </>
                 )}
                 {/* Only while this phone still has the demo. In a real shop this
@@ -440,6 +449,49 @@ function StaffSettings() {
         </p>
       </div>
     </>
+  );
+}
+
+// ---- Restaurant demo data: fill, and take out again ----
+function RestaurantDemo() {
+  const [filled, setFilled] = useState(hasRestaurantDemo);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState('');
+
+  async function fill() {
+    setBusy(true);
+    await fillRestaurantDemo();
+    setFilled(true);
+    setBusy(false);
+    setDone(t('Demo data added. Look at Tables, Kitchen, Menu and Report.'));
+  }
+  async function remove() {
+    if (!window.confirm(t('Remove all the demo orders, bills, dishes, clients and expenses? Your own data stays.'))) return;
+    setBusy(true);
+    await removeRestaurantDemo();
+    setFilled(false);
+    setBusy(false);
+    setDone(t('Demo data removed.'));
+  }
+
+  return (
+    <div className="card settings-card">
+      <p className="sheet-note">
+        {filled
+          ? t('The demo data is in. Remove it before you use the app for real. Only the demo rows are deleted, never your own.')
+          : t('Adds a full menu, busy tables, orders in the kitchen, takeaways, deliveries and two weeks of bills, to show owners how it works. You can remove it again here.')}
+      </p>
+      {done && <p className="good-text">✓ {done}</p>}
+      {filled ? (
+        <button className="danger-button" disabled={busy} onClick={remove}>
+          {busy ? t('Saving…') : t('Remove demo data')}
+        </button>
+      ) : (
+        <button className="primary-button" disabled={busy} onClick={fill}>
+          {busy ? t('Saving…') : `🧪 ${t('Fill with demo data')}`}
+        </button>
+      )}
+    </div>
   );
 }
 

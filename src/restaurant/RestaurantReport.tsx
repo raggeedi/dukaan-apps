@@ -101,7 +101,7 @@ export function RestaurantReport({ start, end }: Props) {
         {expenses.map((e) => (
           <div className="history-row" key={e.id}>
             <span>
-              <strong>{e.note || t('Spent')}</strong>
+              <strong>{e.note ? tWord(e.note) : t('Spent')}</strong>
               <small>
                 {formatTime(e.created_at)}
                 {e.staff_name ? ` · ${t('Written by {name}', { name: e.staff_name })}` : ''}
