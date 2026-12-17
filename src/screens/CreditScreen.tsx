@@ -6,6 +6,7 @@ import { CustomerSheet } from '../components/CustomerSheet';
 import { NewClientSheet } from '../components/NewClientSheet';
 import { sendCreditReminder } from '../customers/creditReminder';
 import { WhatsAppIcon } from '../components/WhatsAppIcon';
+import { t } from '../i18n/i18n';
 
 // A client plus their balance in the book:
 // above 0 = you demand it from them, below 0 = they demand it from you.
@@ -37,22 +38,22 @@ export function CreditScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>Credit book</h1>
-        <p>Who you demand money from, and who demands from you</p>
+        <h1>{t('Credit book')}</h1>
+        <p>{t('Who you demand money from, and who demands from you')}</p>
         <div className="today two">
           <div>
-            <small>You demand</small>
+            <small>{t('You demand')}</small>
             <strong>{formatMoney(youDemand)}</strong>
           </div>
           <div>
-            <small>Clients demand</small>
+            <small>{t('Clients demand')}</small>
             <strong>{formatMoney(theyDemand)}</strong>
           </div>
         </div>
         <input
           className="search"
           type="search"
-          placeholder="Search name or phone"
+          placeholder={t('Search name or phone')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -60,16 +61,16 @@ export function CreditScreen() {
 
       <div className="chips page-chips">
         <button className={onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(true)}>
-          Open ({open.length})
+          {t('Open ({n})', { n: open.length })}
         </button>
         <button className={!onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(false)}>
-          All clients
+          {t('All clients')}
         </button>
       </div>
 
-      {isLoading && <p className="empty">Loading…</p>}
+      {isLoading && <p className="empty">{t('Loading…')}</p>}
       {!isLoading && shown.length === 0 && (
-        <p className="empty">{onlyOpen ? 'The book is clear. 🎉' : 'No clients yet.'}</p>
+        <p className="empty">{onlyOpen ? t('The book is clear. 🎉') : t('No clients yet.')}</p>
       )}
 
       <div className="stock-list">
@@ -78,7 +79,7 @@ export function CreditScreen() {
             <span className="avatar">{(c.name ?? '?').charAt(0).toUpperCase()}</span>
             <span className="stock-row-text">
               <strong>{c.name}</strong>
-              <span>{c.phone ?? 'No phone'}</span>
+              <span>{c.phone ?? t('No phone')}</span>
             </span>
             <BalanceTag balance={c.balance} />
             {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
@@ -87,7 +88,7 @@ export function CreditScreen() {
               <span
                 role="button"
                 className="whatsapp-mini"
-                aria-label={`Send ${c.name} a reminder on WhatsApp`}
+                aria-label={t('Send {name} a reminder on WhatsApp', { name: c.name ?? '' })}
                 onClick={(e) => {
                   e.stopPropagation();
                   sendCreditReminder(c.id);
@@ -101,7 +102,7 @@ export function CreditScreen() {
       </div>
 
       <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
-        <strong>+ New client</strong>
+        <strong>+ {t('New client')}</strong>
       </button>
 
       {selected && <CustomerSheet customerId={selected.id} onClose={() => setSelected(null)} />}
@@ -116,15 +117,15 @@ function BalanceTag({ balance }: { balance: number }) {
     return (
       <span className="balance you-demand">
         {formatMoney(balance)}
-        <small>you demand</small>
+        <small>{t('you demand')}</small>
       </span>
     );
   if (balance < 0)
     return (
       <span className="balance client-demands">
         {formatMoney(-balance)}
-        <small>client demands</small>
+        <small>{t('client demands')}</small>
       </span>
     );
-  return <span className="balance">Clear</span>;
+  return <span className="balance">{t('Clear')}</span>;
 }

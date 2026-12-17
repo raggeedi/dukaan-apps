@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Product } from '../db/schema';
 import { currencyCode, formatMoney } from '../lib/money';
 import { kgForMoney, kgNice, kgText, lineTotal, roundQty } from '../lib/units';
+import { t } from '../i18n/i18n';
 
 type Props = {
   product: Product;
@@ -52,14 +53,14 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
             {product.emoji} {product.name}
           </h2>
           <button className="link-button" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
         <p className="sheet-note">
-          {formatMoney(price)} per kg · {kgText(Math.max(0, onHand))} in stock
+          {t('{money} per kg · {qty} in stock', { money: formatMoney(price), qty: kgText(Math.max(0, onHand)) })}
         </p>
 
-        <h3>How much?</h3>
+        <h3>{t('How much?')}</h3>
         <div className="kg-chips">
           {QUICK.map((q) => (
             <button key={q} className={!fromMoney && qty === q ? 'active' : ''} onClick={() => pickKg(String(q))}>
@@ -69,7 +70,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
           ))}
         </div>
 
-        <p className="or">or type the weight</p>
+        <p className="or">{t('or type the weight')}</p>
         <label className="big-box">
           <input
             type="number"
@@ -79,12 +80,12 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
             placeholder="0"
             value={kg}
             onChange={(e) => pickKg(e.target.value)}
-            aria-label="Weight in kg"
+            aria-label={t('Weight in kg')}
           />
           <em>kg</em>
         </label>
 
-        <p className="or">or the money the buyer gives</p>
+        <p className="or">{t('or the money the buyer gives')}</p>
         <label className="big-box">
           <em>{currencyCode()}</em>
           <input
@@ -94,16 +95,16 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose }: 
             placeholder="0"
             value={money}
             onChange={(e) => typeMoney(e.target.value)}
-            aria-label="Money"
+            aria-label={t('Money')}
           />
         </label>
 
-        {qty > onHand && qty > 0 && <p className="form-warning">That is more than the {kgText(Math.max(0, onHand))} in stock.</p>}
+        {qty > onHand && qty > 0 && <p className="form-warning">{t('That is more than the {qty} in stock.', { qty: kgText(Math.max(0, onHand)) })}</p>}
 
         <button className="primary-button" disabled={qty <= 0} onClick={() => onConfirm(qty)}>
           {qty > 0
-            ? `${initialQty ? 'Set' : 'Add'} ${kgNice(qty)} · ${formatMoney(total)}`
-            : 'Pick how much'}
+            ? `${initialQty ? t('Set') : t('Add')} ${kgNice(qty)} · ${formatMoney(total)}`
+            : t('Pick how much')}
         </button>
       </div>
     </div>

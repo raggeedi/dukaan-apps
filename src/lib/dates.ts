@@ -1,3 +1,32 @@
+import { getLang } from '../i18n/i18n';
+
+// Somali names for months and weekdays. Phones' own date words don't
+// reliably include Somali, so the app has its own.
+const SO_MONTHS = [
+  'Janaayo', 'Febraayo', 'Maarso', 'Abriil', 'Maajo', 'Juun',
+  'Luuliyo', 'Ogosto', 'Sebtembar', 'Oktoobar', 'Nofembar', 'Diseembar',
+];
+const SO_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Luu', 'Ogo', 'Seb', 'Okt', 'Nof', 'Dis'];
+const SO_DAYS_SHORT = ['Axd', 'Isn', 'Tal', 'Arb', 'Kha', 'Jim', 'Sab']; // Sunday first, like getDay()
+const so = () => getLang() === 'so';
+
+// "Dec" / "Dis"
+export const monthShort = (d: Date) =>
+  so() ? SO_MONTHS_SHORT[d.getMonth()] : d.toLocaleDateString('en-GB', { month: 'short' });
+
+// "December 2026" / "Diseembar 2026"
+export const monthYear = (d: Date) =>
+  so() ? `${SO_MONTHS[d.getMonth()]} ${d.getFullYear()}` : d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+// "15:24"
+export const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+// "Mon 15 Dec 2026" / "Isn 15 Dis 2026"
+export const formatDayYear = (d: Date) =>
+  so()
+    ? `${formatDay(d)} ${d.getFullYear()}`
+    : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
 // SQLite's datetime('now') saves UTC time as "2026-12-15 12:24:05".
 // This shows it in the phone's own time zone, e.g. "15 Dec, 15:24".
 export function formatTime(sqliteTime: string | null): string {
@@ -5,6 +34,7 @@ export function formatTime(sqliteTime: string | null): string {
   // Times saved on the phone look like "2026-12-15 10:42:00" (UTC).
   // Times from the online database look like "2026-12-15 10:42:00.123Z".
   const date = new Date(sqliteTime.replace(' ', 'T').replace(/Z$/, '') + 'Z');
+  if (so()) return `${date.getDate()} ${monthShort(date)}, ${clock(date)}`;
   return date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
@@ -46,7 +76,8 @@ export function sameDay(a: Date, b: Date): boolean {
   return a.toDateString() === b.toDateString();
 }
 
-// "Mon 15 Dec"
+// "Mon 15 Dec" / "Isn 15 Dis"
 export function formatDay(day: Date): string {
+  if (so()) return `${SO_DAYS_SHORT[day.getDay()]} ${day.getDate()} ${monthShort(day)}`;
   return day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }

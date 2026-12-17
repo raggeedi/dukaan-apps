@@ -1,6 +1,7 @@
 import type { Product } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { isKg, qtyNice, roundQty, stockText } from '../lib/units';
+import { t } from '../i18n/i18n';
 
 // A product plus how many the shop has right now.
 export type SellProduct = Product & { on_hand: number };
@@ -29,7 +30,7 @@ export function ProductCard({ product, inCart, onTap }: Props) {
         {kg && ' / kg'}
       </span>
       <span className={low ? 'product-left low' : 'product-left'}>
-        {left <= 0 ? 'None left' : low ? `Only ${leftText} left` : `${leftText} in stock`}
+        {left <= 0 ? t('None left') : low ? t('Only {qty} left', { qty: leftText }) : t('{qty} in stock', { qty: leftText })}
       </span>
     </button>
   );

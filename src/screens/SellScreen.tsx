@@ -19,6 +19,7 @@ import { RenewReminder } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
 import { isKg } from '../lib/units';
 import { currentAccess } from '../access/access';
+import { t, tn, tWord } from '../i18n/i18n';
 
 const categories = ['All', ...CATEGORIES];
 
@@ -90,10 +91,10 @@ export function SellScreen() {
       setWeighing({ product, editing: false });
     } else if (product) {
       cart.add(product);
-      showMessage(`Added ${product.name}`);
+      showMessage(t('Added {name}', { name: product.name }));
     } else {
       setSearch(code); // the grid will show "No products found"
-      showMessage(`No product has barcode ${code}. Tap + New product to add it.`);
+      showMessage(t('No product has barcode {code}. Tap + New product to add it.', { code }));
     }
   }
 
@@ -102,7 +103,7 @@ export function SellScreen() {
   // add more. How many is changed in the cart, with − and +.
   function tapProduct(p: Product) {
     if (cart.qtyOf(p.id) > 0) {
-      showMessage(`${p.name} is already in the cart. Use + there for more.`);
+      showMessage(t('{name} is already in the cart. Use + there for more.', { name: p.name }));
       return;
     }
     if (isKg(p)) setWeighing({ product: p, editing: false });
@@ -126,12 +127,12 @@ export function SellScreen() {
     const newInBook = bookChange - choice.clientCredit;
     showMessage(
       newInBook > 0
-        ? `Sale saved · You demand ${formatMoney(newInBook)}`
+        ? t('Sale saved · You demand {money}', { money: formatMoney(newInBook) })
         : newInBook < 0
-          ? `Sale saved · Client demands ${formatMoney(-newInBook)}`
+          ? t('Sale saved · Client demands {money}', { money: formatMoney(-newInBook) })
           : change
-            ? `Sale saved · Give change ${formatMoney(change)}`
-            : `Sale of ${formatMoney(cart.total)} saved`,
+            ? t('Sale saved · Give change {money}', { money: formatMoney(change) })
+            : t('Sale of {money} saved', { money: formatMoney(cart.total) }),
     );
     cart.clear();
     setPanel('none');
@@ -140,33 +141,31 @@ export function SellScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>{shops[0]?.name ?? 'My Shop'}</h1>
-        <p>Selling as {staff?.name ?? 'Owner'}</p>
+        <h1>{shops[0]?.name ?? t('My Shop')}</h1>
+        <p>{t('Selling as {name}', { name: staff?.name ?? t('Owner') })}</p>
         <div className="today">
           <div>
-            <small>Sales today</small>
+            <small>{t('Sales today')}</small>
             <strong>{formatShort(today.sales)}</strong>
           </div>
           <div>
-            <small>Cash in hand</small>
+            <small>{t('Cash in hand')}</small>
             <strong>{formatShort(today.cash)}</strong>
           </div>
           <div className="warn">
-            <small>Running low</small>
-            <strong>
-              {lowCount} item{lowCount === 1 ? '' : 's'}
-            </strong>
+            <small>{t('Running low')}</small>
+            <strong>{tn(lowCount, '{n} item', '{n} items')}</strong>
           </div>
         </div>
         <div className="search-row">
           <input
             className="search"
             type="search"
-            placeholder="Name or barcode"
+            placeholder={t('Name or barcode')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button className="scan-button" onClick={() => setScanning(true)} aria-label="Scan barcode">
+          <button className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
             📷
           </button>
         </div>
@@ -176,13 +175,13 @@ export function SellScreen() {
       <div className="chips page-chips">
         {categories.map((c) => (
           <button key={c} className={c === category ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
-            {c}
+            {tWord(c)}
           </button>
         ))}
       </div>
 
-      {isLoading && <p className="empty">Loading…</p>}
-      {!isLoading && products.length === 0 && <p className="empty">No products found.</p>}
+      {isLoading && <p className="empty">{t('Loading…')}</p>}
+      {!isLoading && products.length === 0 && <p className="empty">{t('No products found.')}</p>}
 
       <div className="product-grid">
         {products.map((p) => (
@@ -192,7 +191,7 @@ export function SellScreen() {
         {isOwner && (
           <button className="product-card add-tile" onClick={() => setAdding(true)}>
             <span className="product-emoji">＋</span>
-            <span className="product-name">New product</span>
+            <span className="product-name">{t('New product')}</span>
           </button>
         )}
       </div>
@@ -201,9 +200,9 @@ export function SellScreen() {
       {cart.itemCount > 0 && (
         <button className="cart-bar" onClick={() => setPanel('cart')}>
           <span>
-            {cart.itemCount} item{cart.itemCount === 1 ? '' : 's'} · {formatMoney(cart.total)}
+            {tn(cart.itemCount, '{n} item', '{n} items')} · {formatMoney(cart.total)}
           </span>
-          <em>Pay</em>
+          <em>{t('Pay')}</em>
         </button>
       )}
 

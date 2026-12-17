@@ -3,18 +3,19 @@ import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
-import { dayStart, formatDay, formatTime, periodStart, sameDay, toDbTime } from '../lib/dates';
+import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, toDbTime } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { ITEM_LABEL_SQL, qtyNice } from '../lib/units';
+import { t, tn, tWord } from '../i18n/i18n';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
   { id: 'today', label: 'Today', daysBack: 0, before: 'yesterday' },
   { id: 'week', label: '7 days', daysBack: 6, before: 'the 7 days before' },
   { id: 'month', label: '30 days', daysBack: 29, before: 'the 30 days before' },
-  { id: 'day', label: '📅 Day', daysBack: 0, before: 'the day before' }, // a day picked on the calendar
-];
+  { id: 'day', label: 'Day', daysBack: 0, before: 'the day before' }, // a day picked on the calendar
+] as const;
 // "No end": for Today, 7 days and 30 days the report runs up to now.
 const NO_END = '9999-12-31';
 
@@ -62,7 +63,7 @@ function SaleItems({ items }: { items: string }) {
           <span key={n}>{part}</span>
         ))}
         <button className="more-items" onClick={() => setOpen(false)}>
-          Show less
+          {t('Show less')}
         </button>
       </span>
     );
@@ -71,7 +72,7 @@ function SaleItems({ items }: { items: string }) {
     <span className="sale-items">
       {parts.slice(0, SHOWN_ITEMS).join(', ')}{' '}
       <button className="more-items" onClick={() => setOpen(true)}>
-        +{parts.length - SHOWN_ITEMS} more
+        {t('+{n} more', { n: parts.length - SHOWN_ITEMS })}
       </button>
     </span>
   );
@@ -80,7 +81,7 @@ function SaleItems({ items }: { items: string }) {
 // The Report tab. Everything is worked out from the sales saved on this
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
 export function ReportScreen() {
-  const [periodId, setPeriodId] = useState('today');
+  const [periodId, setPeriodId] = useState<string>('today');
   const [showSummary, setShowSummary] = useState(false);
   // The day picked on the calendar (midnight), and whether the calendar is open.
   const [pickedDay, setPickedDay] = useState(() => dayStart(new Date()));
@@ -198,7 +199,7 @@ export function ReportScreen() {
   const methodLabel = (id: string) => PAYMENT_METHODS.find((m) => m.id === id);
 
   // Bars by money, so kg products and pieces can be compared.
-  const topMax = Math.max(1, ...top.map((t) => t.amount));
+  const topMax = Math.max(1, ...top.map((row) => row.amount));
   const staffMax = Math.max(1, ...byStaff.map((s) => s.amount));
   // Up or down compared with the period before.
   const prevSales = prevRows[0]?.sales ?? 0;
@@ -208,10 +209,10 @@ export function ReportScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>Report</h1>
+        <h1>{t('Report')}</h1>
         <p>
-          {summary.count} sale{summary.count === 1 ? '' : 's'} ·{' '}
-          {isDay ? (isToday ? 'today' : formatDay(pickedDay)) : period.label.toLowerCase()}
+          {tn(summary.count, '{n} sale', '{n} sales')} ·{' '}
+          {isDay ? (isToday ? t('today') : formatDay(pickedDay)) : t(period.label).toLowerCase()}
         </p>
         <div className="hero-seg four">
           {PERIODS.map((p) => (
@@ -221,25 +222,19 @@ export function ReportScreen() {
               // 📅 Day opens the calendar; the others switch straight away.
               onClick={() => (p.id === 'day' ? setShowCalendar(true) : setPeriodId(p.id))}
             >
-              {p.label}
+              {p.id === 'day' ? `📅 ${t(p.label)}` : t(p.label)}
             </button>
           ))}
         </div>
         {isDay && (
           <div className="day-bar">
-            <button onClick={() => pickDay(dayStart(pickedDay, -1))} aria-label="Day before">
+            <button onClick={() => pickDay(dayStart(pickedDay, -1))} aria-label={t('Day before')}>
               ‹
             </button>
             <button className="day-name" onClick={() => setShowCalendar(true)}>
-              📅{' '}
-              {pickedDay.toLocaleDateString('en-GB', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
+              📅 {formatDayYear(pickedDay)}
             </button>
-            <button onClick={() => pickDay(dayStart(pickedDay, 1))} disabled={isToday} aria-label="Day after">
+            <button onClick={() => pickDay(dayStart(pickedDay, 1))} disabled={isToday} aria-label={t('Day after')}>
               ›
             </button>
           </div>
@@ -250,57 +245,60 @@ export function ReportScreen() {
         <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
           📄{' '}
           {isDay && !isToday
-            ? `Summary for ${pickedDay.getDate()} ${pickedDay.toLocaleDateString('en-GB', { month: 'short' })}`
-            : "Today's summary"}
+            ? t('Summary for {day}', { day: `${pickedDay.getDate()} ${monthShort(pickedDay)}` })
+            : t("Today's summary")}
         </button>
 
         {/* Colours have one job each: near-black totals, green profit,
             amber for credit (money not in yet), red when going down. */}
         <div className="kpis">
           <div className="kpi">
-            <small>Sales</small>
+            <small>{t('Sales')}</small>
             <strong>{formatShort(summary.sales)}</strong>
             {change !== null && (
               <em className={change >= 0 ? 'c-pos' : 'c-neg'}>
                 {change === 0
-                  ? `Same as ${period.before}`
-                  : `${change > 0 ? '▲' : '▼'} ${formatShort(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than ${period.before}`}
+                  ? t('Same as {before}', { before: t(period.before) })
+                  : `${change > 0 ? '▲' : '▼'} ${t(change > 0 ? '{money} more than {before}' : '{money} less than {before}', { money: formatShort(Math.abs(change)), before: t(period.before) })}`}
               </em>
             )}
           </div>
           {isOwner && (
             <div className="kpi profit">
-              <small>Profit</small>
+              <small>{t('Profit')}</small>
               <strong className={profit.profit < 0 ? 'c-neg' : ''}>{formatShort(profit.profit)}</strong>
-              <em className="c-pos">Money you made</em>
+              <em className="c-pos">{t('Money you made')}</em>
             </div>
           )}
           <div className="kpi">
-            <small>Money in</small>
+            <small>{t('Money in')}</small>
             <strong>{formatShort(moneyIn)}</strong>
-            <em>Cash and phone money</em>
+            <em>{t('Cash and phone money')}</em>
           </div>
           <div className="kpi credit">
-            <small>Sold on credit</small>
+            <small>{t('Sold on credit')}</small>
             <strong>{formatShort(summary.credit_given)}</strong>
-            <em className="c-amb">Not paid yet</em>
+            <em className="c-amb">{t('Not paid yet')}</em>
           </div>
         </div>
         {isOwner && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {profit.unknown_qty} item{profit.unknown_qty === 1 ? '' : 's'} sold had no buying price, so they are not in
-            the profit. Add one on the Stock tab.
+            {tn(
+              profit.unknown_qty,
+              '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
+              '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
+            )}
           </p>
         )}
 
         <div className="card">
-          <h3 className="card-title">Money in by method</h3>
+          <h3 className="card-title">{t('Money in by method')}</h3>
           {PAYMENT_METHODS.map((m) => {
             const amount = money.find((row) => row.paid_by === m.id)?.amount ?? 0;
             const share = moneyIn > 0 ? Math.round((amount / moneyIn) * 100) : 0;
             return (
               <div className="method-row" key={m.id}>
-                <span>{m.label}</span>
+                <span>{tWord(m.label)}</span>
                 <div className="bar">
                   <div className={`bar-fill ${m.id}`} style={{ width: `${share}%` }} />
                 </div>
@@ -312,14 +310,14 @@ export function ReportScreen() {
 
         {isOwner && (
           <div className="card">
-            <h3 className="card-title">Sales by staff</h3>
-            {byStaff.length === 0 && <p className="sheet-note">No sales yet.</p>}
+            <h3 className="card-title">{t('Sales by staff')}</h3>
+            {byStaff.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
             {byStaff.map((s) => (
               <div className="method-row" key={s.staff_id ?? 'unknown'}>
                 <span>
-                  {s.name ?? 'Unknown'}
+                  {s.name ?? t('Unknown')}
                   <small className="row-sub">
-                    {s.count} {s.count === 1 ? 'sale' : 'sales'}
+                    {tn(s.count, '{n} sale', '{n} sales')}
                   </small>
                 </span>
                 <div className="bar">
@@ -332,33 +330,33 @@ export function ReportScreen() {
         )}
 
         <div className="card">
-          <h3 className="card-title">Top sellers</h3>
-          {top.length === 0 && <p className="sheet-note">No sales yet.</p>}
-          {top.map((t) => (
-            <div className="method-row" key={t.product_id}>
+          <h3 className="card-title">{t('Top sellers')}</h3>
+          {top.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
+          {top.map((seller) => (
+            <div className="method-row" key={seller.product_id}>
               <span>
-                {t.emoji} {t.name}
+                {seller.emoji} {seller.name}
               </span>
               <div className="bar">
-                <div className="bar-fill top" style={{ width: `${(t.amount / topMax) * 100}%` }} />
+                <div className="bar-fill top" style={{ width: `${(seller.amount / topMax) * 100}%` }} />
               </div>
-              <strong>{qtyNice(t.qty, t.unit)} sold</strong>
+              <strong>{t('{qty} sold', { qty: qtyNice(seller.qty, seller.unit) })}</strong>
             </div>
           ))}
         </div>
 
         <div className="card">
-          <h3 className="card-title">{isDay ? 'Sales that day' : 'Recent sales'}</h3>
-          {recent.length === 0 && <p className="sheet-note">No sales yet.</p>}
+          <h3 className="card-title">{isDay ? t('Sales that day') : t('Recent sales')}</h3>
+          {recent.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
           {recent.map((r) => (
             <div className="history-row" key={r.id}>
               <span>
-                <strong>{r.customer_name ?? 'Walk-in'}</strong>
+                <strong>{r.customer_name ?? t('Walk-in')}</strong>
                 <small>
-                  {formatTime(r.created_at)} · {methodLabel(r.paid_by)?.label}
-                  {r.book_change > 0 ? ' · on credit' : ''}
+                  {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
+                  {r.book_change > 0 ? ` · ${t('on credit')}` : ''}
                   {r.items && <SaleItems items={r.items} />}
-                  {r.staff_name && <span className="by-staff">by {r.staff_name}</span>}
+                  {r.staff_name && <span className="by-staff">{t('by {name}', { name: r.staff_name })}</span>}
                 </small>
               </span>
               <strong className={r.book_change > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>

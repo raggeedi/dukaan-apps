@@ -16,6 +16,8 @@ import {
   setStaffEmail,
   setStaffPin,
 } from '../settings/settingsActions';
+import { t } from '../i18n/i18n';
+import { LanguagePicker } from '../i18n/LanguagePicker';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
@@ -33,9 +35,12 @@ export function MoreScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>More</h1>
+        <h1>{t('More')}</h1>
         <p>
-          Using the app as {me?.name ?? (workerPhone ? 'Worker' : 'Owner')} ({isOwner ? 'owner' : 'cashier'})
+          {t('Using the app as {name} ({role})', {
+            name: me?.name ?? (workerPhone ? t('Worker') : t('Owner')),
+            role: isOwner ? t('owner') : t('cashier'),
+          })}
         </p>
       </header>
 
@@ -44,28 +49,32 @@ export function MoreScreen() {
           <a className="shop-row admin-row" href="#admin">
             <span className="shop-row-icon">🛠️</span>
             <span className="shop-row-text">
-              <small>Admin</small>
-              <strong>MarketPro shops</strong>
+              <small>{t('Admin')}</small>
+              <strong>{t('MarketPro shops')}</strong>
             </span>
             <span className="shop-row-arrow">›</span>
           </a>
         )}
         {!workerPhone && (
           <button className="primary-button" onClick={() => setSwitching(true)}>
-            🔄 Switch user
+            🔄 {t('Switch user')}
           </button>
         )}
 
+        {/* Every phone picks its own language; cashiers too. */}
+        <h3>🌐 {t('Language')}</h3>
+        <LanguagePicker />
+
         {isOwner ? (
           <>
-            <h3>☁️ Online backup</h3>
+            <h3>☁️ {t('Online backup')}</h3>
             <OnlineSync />
             {loggedIn ? (
               <>
-                <h3>Your shop</h3>
+                <h3>{t('Your shop')}</h3>
                 <ShopRow
                   icon="🏪"
-                  label="Shop name and money"
+                  label={t('Shop name and money')}
                   value={<ShopSummary />}
                   open={open === 'shop'}
                   onClick={() => toggle('shop')}
@@ -73,7 +82,7 @@ export function MoreScreen() {
                 {open === 'shop' && <ShopSettings />}
                 <ShopRow
                   icon="👥"
-                  label="Staff"
+                  label={t('Staff')}
                   value={<StaffSummary />}
                   open={open === 'staff'}
                   onClick={() => toggle('staff')}
@@ -85,8 +94,8 @@ export function MoreScreen() {
                   <>
                     <ShopRow
                       icon="🧪"
-                      label="Demo data"
-                      value="Clear demo sales"
+                      label={t('Demo data')}
+                      value={t('Clear demo sales')}
                       open={open === 'demo'}
                       onClick={() => toggle('demo')}
                     />
@@ -95,15 +104,15 @@ export function MoreScreen() {
                 )}
               </>
             ) : (
-              <p className="locked-note">🔒 Shop name and staff are inside, after you log in.</p>
+              <p className="locked-note">🔒 {t('Shop name and staff are inside, after you log in.')}</p>
             )}
           </>
         ) : (
           <>
-            <p className="sheet-note">Shop settings, staff and profit are only for the owner.</p>
+            <p className="sheet-note">{t('Shop settings, staff and profit are only for the owner.')}</p>
             {workerPhone && (
               <>
-                <h3>☁️ Online backup</h3>
+                <h3>☁️ {t('Online backup')}</h3>
                 <OnlineSync />
               </>
             )}
@@ -166,7 +175,7 @@ function ShopSettings() {
   }, [shop?.id]);
 
   async function save() {
-    await saveShop(name.trim() || 'My Shop', currency);
+    await saveShop(name.trim() || t('My Shop'), currency);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -175,11 +184,11 @@ function ShopSettings() {
     <>
       <div className="card form settings-card">
         <label>
-          Shop name
+          {t('Shop name')}
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
-          Currency
+          {t('Currency')}
           <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -187,7 +196,7 @@ function ShopSettings() {
           </select>
         </label>
         <button className="secondary-button" onClick={save}>
-          {saved ? 'Saved ✓' : 'Save'}
+          {saved ? t('Saved ✓') : t('Save')}
         </button>
       </div>
     </>
@@ -239,10 +248,10 @@ function StaffSettings() {
               <strong>
                 {s.name} {s.pin_hash ? '🔒' : ''}
               </strong>
-              <small>{s.role === 'owner' ? 'Owner: sees everything' : 'Cashier: sells, no profit or settings'}</small>
+              <small>{s.role === 'owner' ? t('Owner: sees everything') : t('Cashier: sells, no profit or settings')}</small>
               {s.email && (
                 <small>
-                  📱 {s.email} · {s.user_id ? 'logged in on own phone' : 'not logged in yet'}
+                  📱 {s.email} · {s.user_id ? t('logged in on own phone') : t('not logged in yet')}
                 </small>
               )}
             </span>
@@ -255,15 +264,15 @@ function StaffSettings() {
                     setNewEmail(s.email ?? '');
                   }}
                 >
-                  Email
+                  {t('Email')}
                 </button>
               )}
               <button className="link-button" onClick={() => setPinFor(s)}>
-                {s.pin_hash ? 'PIN' : 'Set PIN'}
+                {s.pin_hash ? 'PIN' : t('Set PIN')}
               </button>
               {s.role !== 'owner' && (
                 <button className="link-button danger" onClick={() => removeStaff(s.id)}>
-                  Remove
+                  {t('Remove')}
                 </button>
               )}
             </span>
@@ -275,13 +284,13 @@ function StaffSettings() {
             <input
               type="password"
               inputMode="numeric"
-              placeholder={`New PIN for ${pinFor.name}`}
+              placeholder={t('New PIN for {name}', { name: pinFor.name ?? '' })}
               value={newPin}
               onChange={(e) => setNewPin(digits(e.target.value))}
               autoFocus
             />
             <button className="secondary-button" disabled={newPin.length < 4} onClick={savePin}>
-              Save
+              {t('Save')}
             </button>
           </div>
         )}
@@ -290,20 +299,20 @@ function StaffSettings() {
           <div className="count-row inline-form">
             <input
               type="email"
-              placeholder={`Email for ${emailFor.name}`}
+              placeholder={t('Email for {name}', { name: emailFor.name ?? '' })}
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               autoFocus
             />
             <button className="secondary-button" disabled={!looksLikeEmail(newEmail)} onClick={saveEmail}>
-              Save
+              {t('Save')}
             </button>
           </div>
         )}
 
-        <p className="sheet-note">Add a cashier (PIN of 4 to 6 numbers):</p>
+        <p className="sheet-note">{t('Add a cashier (PIN of 4 to 6 numbers):')}</p>
         <div className="count-row inline-form">
-          <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
           <input
             type="password"
             inputMode="numeric"
@@ -317,21 +326,21 @@ function StaffSettings() {
             disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email)}
             onClick={add}
           >
-            Add
+            {t('Add')}
           </button>
         </div>
         <div className="count-row inline-form">
           <input
             type="email"
-            placeholder="Their email (optional)"
+            placeholder={t('Their email (optional)')}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
         <p className="sheet-note">
-          With an email, the worker can use their own phone: they open the app, go to More → Online backup and make an
-          account with that same email. They join this shop as a cashier. This needs Online backup turned on here.
-          Removing them here takes their access away.
+          {t(
+            'With an email, the worker can use their own phone: they open the app, go to More → Online backup and make an account with that same email. They join this shop as a cashier. This needs Online backup turned on here. Removing them here takes their access away.',
+          )}
         </p>
       </div>
     </>
@@ -354,32 +363,32 @@ function DemoData() {
     <>
       <div className="card settings-card">
         {done ? (
-          <p className="sheet-note">Demo data cleared. The app is ready for your real shop.</p>
+          <p className="sheet-note">{t('Demo data cleared. The app is ready for your real shop.')}</p>
         ) : !confirming ? (
           <>
             <p className="sheet-note">
-              Remove the fake sales, clients, credit book and stock history before you use the app for real.
+              {t('Remove the fake sales, clients, credit book and stock history before you use the app for real.')}
             </p>
             <button className="danger-button" onClick={() => setConfirming(true)}>
-              Clear demo data
+              {t('Clear demo data')}
             </button>
           </>
         ) : (
           <>
             <p className="sheet-note">
-              <strong>This can't be undone.</strong> All sales, clients, the credit book and stock history on this phone
-              will be deleted. Shop name and staff stay.
+              <strong>{t("This can't be undone.")}</strong>{' '}
+              {t('All sales, clients, the credit book and stock history on this phone will be deleted. Shop name and staff stay.')}
             </p>
             <label className="check-row">
               <input type="checkbox" checked={alsoProducts} onChange={(e) => setAlsoProducts(e.target.checked)} />
-              Also delete the demo products
+              {t('Also delete the demo products')}
             </label>
             <div className="count-row">
               <button className="link-button" onClick={() => setConfirming(false)}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button className="danger-button" onClick={clear}>
-                Yes, delete it
+                {t('Yes, delete it')}
               </button>
             </div>
           </>

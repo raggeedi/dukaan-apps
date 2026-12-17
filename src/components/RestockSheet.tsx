@@ -3,6 +3,7 @@ import type { ProductWithStock } from '../screens/StockScreen';
 import { addStockMove, setCostPrice } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { isKg, kgText, roundQty } from '../lib/units';
+import { t } from '../i18n/i18n';
 
 type Props = { product: ProductWithStock; onClose: () => void };
 
@@ -48,16 +49,16 @@ export function RestockSheet({ product, onClose }: Props) {
             {product.emoji} {product.name}
           </h2>
           <button className="link-button" onClick={onClose}>
-            Close
+            {t('Close')}
           </button>
         </div>
         <p className="sheet-note">
-          In stock now: <strong>{show(product.on_hand)}</strong>
+          {t('In stock now:')} <strong>{show(product.on_hand)}</strong>
         </p>
 
-        <h3>{kg ? 'New delivery (kg)' : 'New delivery'}</h3>
+        <h3>{kg ? t('New delivery (kg)') : t('New delivery')}</h3>
         <div className="stepper">
-          <button onClick={() => setArrived(String(Math.max(kg ? 0 : 1, arrivedQty - 1)))} aria-label="One less">
+          <button onClick={() => setArrived(String(Math.max(kg ? 0 : 1, arrivedQty - 1)))} aria-label={t('One less')}>
             −
           </button>
           <input
@@ -69,41 +70,41 @@ export function RestockSheet({ product, onClose }: Props) {
             onChange={(e) => setArrived(e.target.value)}
           />
           {kg && <span className="unit-tag">kg</span>}
-          <button onClick={() => setArrived(String(arrivedQty + 1))} aria-label="One more">
+          <button onClick={() => setArrived(String(arrivedQty + 1))} aria-label={t('One more')}>
             +
           </button>
         </div>
         <button className="primary-button" disabled={arrivedQty <= 0} onClick={addDelivery}>
-          Add {show(arrivedQty)} to stock
+          {t('Add {qty} to stock', { qty: show(arrivedQty) })}
         </button>
 
-        <h3>{kg ? 'Weighed what is left?' : 'Counted the shelf?'}</h3>
+        <h3>{kg ? t('Weighed what is left?') : t('Counted the shelf?')}</h3>
         <div className="count-row">
           <input
             type="number"
             inputMode={kg ? 'decimal' : 'numeric'}
             step="any"
-            placeholder={kg ? 'Weight in kg' : 'Real count'}
+            placeholder={kg ? t('Weight in kg') : t('Real count')}
             value={counted}
             onChange={(e) => setCounted(e.target.value)}
           />
           <button className="secondary-button" disabled={counted === ''} onClick={fixCount}>
-            {kg ? 'Set weight' : 'Set count'}
+            {kg ? t('Set weight') : t('Set count')}
           </button>
         </div>
 
-        {isOwner && <h3>Buying price (for profit)</h3>}
+        {isOwner && <h3>{t('Buying price (for profit)')}</h3>}
         {isOwner && (
           <div className="count-row">
             <input
               type="number"
               inputMode="numeric"
-              placeholder={kg ? 'What you pay for 1 kg' : 'What you pay for one'}
+              placeholder={kg ? t('What you pay for 1 kg') : t('What you pay for one')}
               value={cost}
               onChange={(e) => setCost(e.target.value)}
             />
             <button className="secondary-button" disabled={cost === ''} onClick={saveCost}>
-              Save
+              {t('Save')}
             </button>
           </div>
         )}

@@ -5,6 +5,7 @@ import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './BarcodeScanner';
 import { db } from '../db/database';
 import type { Unit } from '../lib/units';
+import { t, tWord } from '../i18n/i18n';
 
 type Props = {
   onClose: () => void;
@@ -35,7 +36,7 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
     setScanning(false);
     setBarcode(code);
     const same = await db.getOptional<{ name: string }>('SELECT name FROM products WHERE barcode = ?', [code]);
-    setBarcodeNote(same ? `Careful: ${same.name} already has this barcode.` : '');
+    setBarcodeNote(same ? t('Careful: {name} already has this barcode.', { name: same.name }) : '');
   }
 
   // The Save button only works once the two required boxes are filled.
@@ -64,70 +65,72 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="sheet-header">
-          <h2>New product</h2>
+          <h2>{t('New product')}</h2>
           <button type="button" className="link-button" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
 
         <label>
-          Name *
+          {t('Name')} *
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={kg ? 'e.g. Rice' : 'e.g. Rice 1kg packet'}
+            placeholder={kg ? t('e.g. Rice') : t('e.g. Rice 1kg packet')}
             autoFocus
           />
         </label>
         <label>
-          Sold by
+          {t('Sold by')}
           <div className="segmented">
             <button type="button" className={!kg ? 'active' : ''} onClick={() => setUnit('piece')}>
-              Piece
+              {t('Piece')}
             </button>
             <button type="button" className={kg ? 'active' : ''} onClick={() => setUnit('kg')}>
-              Weight (kg)
+              {t('Weight (kg)')}
             </button>
           </div>
         </label>
         <div className="form-row">
           <label>
-            {kg ? 'Price for 1 kg *' : 'Selling price *'}
+            {kg ? t('Price for 1 kg') : t('Selling price')} *
             <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
           {isOwner && (
             <label>
-              {kg ? 'Buying price / kg' : 'Buying price'}
+              {kg ? t('Buying price / kg') : t('Buying price')}
               <input
                 type="number"
                 inputMode="numeric"
                 value={costPrice}
                 onChange={(e) => setCostPrice(e.target.value)}
-                placeholder="for profit"
+                placeholder={t('for profit')}
               />
             </label>
           )}
         </div>
         <div className="form-row">
           <label>
-            Category
+            {t('Category')}
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
               {CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
+                <option key={c} value={c}>
+                  {tWord(c)}
+                </option>
               ))}
             </select>
           </label>
         </div>
         <div className="form-row">
           <label>
-            Emoji
+            {t('Emoji')}
             <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="📦" maxLength={4} />
           </label>
           <label>
-            Barcode
+            {t('Barcode')}
             <div className="input-with-button">
-              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="optional" />
-              <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label="Scan barcode">
+              <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t('optional')} />
+              <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
                 📷
               </button>
             </div>
@@ -136,7 +139,7 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
         {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
         <div className="form-row">
           <label>
-            {kg ? 'Starting stock (kg)' : 'Starting stock'}
+            {kg ? t('Starting stock (kg)') : t('Starting stock')}
             <input
               type="number"
               inputMode={kg ? 'decimal' : 'numeric'}
@@ -146,7 +149,7 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
             />
           </label>
           <label>
-            {kg ? 'Warn at or below (kg)' : 'Warn when at or below'}
+            {kg ? t('Warn at or below (kg)') : t('Warn when at or below')}
             <input
               type="number"
               inputMode={kg ? 'decimal' : 'numeric'}
@@ -158,7 +161,7 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
         </div>
 
         <button className="primary-button" type="submit" disabled={!canSave}>
-          Save product
+          {t('Save product')}
         </button>
       </form>
       {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}

@@ -3,6 +3,7 @@ import { useQuery } from '@powersync/react';
 import type { Staff } from '../db/schema';
 import { pinMatches } from '../lib/pin';
 import { useSession } from '../session/SessionContext';
+import { t } from '../i18n/i18n';
 
 // Pick who is using the app, then type their PIN (if they have one).
 export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
@@ -38,9 +39,9 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>{chosen ? `PIN for ${chosen.name}` : 'Who is using the app?'}</h2>
+          <h2>{chosen ? t('PIN for {name}', { name: chosen.name ?? '' }) : t('Who is using the app?')}</h2>
           <button className="link-button" onClick={chosen ? () => setChosen(null) : onClose}>
-            {chosen ? 'Back' : 'Close'}
+            {chosen ? t('Back') : t('Close')}
           </button>
         </div>
 
@@ -54,7 +55,7 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
               <strong>
                 {person.name} {person.pin_hash ? '🔒' : ''}
               </strong>
-              <span>{person.role === 'owner' ? 'Owner' : 'Cashier'}</span>
+              <span>{person.role === 'owner' ? t('Owner') : t('Cashier')}</span>
             </button>
           ))}
 
@@ -76,9 +77,9 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
               onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
               placeholder="••••"
             />
-            {wrong && <p className="error-text">Wrong PIN. Try again.</p>}
+            {wrong && <p className="error-text">{t('Wrong PIN. Try again.')}</p>}
             <button className="primary-button" type="submit" disabled={pin.length < 4}>
-              Unlock
+              {t('Unlock')}
             </button>
           </form>
         )}
