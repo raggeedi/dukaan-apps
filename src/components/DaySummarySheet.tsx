@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
@@ -169,7 +170,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
         {items.map((i) => (
           <div className="history-row" key={i.product_id}>
             <span>
-              {i.emoji} {i.name}
+              {shownEmoji(i.emoji)} {i.name}
             </span>
             <strong>{qtyNice(i.qty, i.unit)}</strong>
           </div>

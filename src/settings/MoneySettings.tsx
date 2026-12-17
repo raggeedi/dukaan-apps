@@ -71,7 +71,10 @@ export function MoneySettings() {
     if (!shop) return;
     setCountry(countryOfShop(shop));
     setCurrency(shop.currency ?? 'UGX');
-    setExtras(readJson<string[]>(shop.extra_currencies, []));
+    // Somalia and Somaliland always take both $ and the local shilling.
+    const c = countryById(countryOfShop(shop));
+    const pair = c && c.extras.length > 0 ? [c.currency, ...c.extras] : [];
+    setExtras([...new Set([...readJson<string[]>(shop.extra_currencies, []), ...pair])]);
     const r = readJson<Record<string, number>>(shop.rates, {});
     setRates(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)])));
     setMethods(payMethods().map((m) => m.id));
@@ -139,6 +142,9 @@ export function MoneySettings() {
               key={c}
               className={currency === c ? 'active' : ''}
               onClick={() => {
+                // Somalia: going from $ to Sh.So keeps $ as the other money (and back).
+                const pair = countryById(country)?.extras.length ? [countryById(country)!.currency, ...countryById(country)!.extras] : [];
+                if (pair.includes(c) && pair.includes(currency)) setExtras((list) => [...new Set([...list, currency])]);
                 setCurrency(c);
                 setChoosingMoney(false);
               }}

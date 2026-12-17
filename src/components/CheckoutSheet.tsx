@@ -4,7 +4,9 @@ import type { Customer } from '../db/schema';
 import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor } from '../lib/money';
 import type { PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
-import { extraCurrencies, ratesPerDollar } from '../lib/shopMoney';
+import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
+import { saveRates } from '../settings/settingsActions';
+import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
 import { addCustomer } from '../customers/customerActions';
 import { t } from '../i18n/i18n';
@@ -59,8 +61,17 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // Which money the buyer pays in: the shop's own, or one of the others it takes.
   const main = currencyCode();
   const [payCur, setPayCur] = useState(main);
-  const others = extraCurrencies();
-  const rates = ratesPerDollar();
+  const others = otherCurrencies();
+  const { isOwner } = useSession();
+  // Today's rate, "$1 = 26,000 Sh.So". The owner can type it here; it is used
+  // for this sale and saved for the next ones.
+  const [typedRates, setTypedRates] = useState<Record<string, string>>({});
+  const rates: Record<string, number> = { ...ratesPerDollar() };
+  for (const [code, text] of Object.entries(typedRates)) {
+    const n = Number(text.replace(/,/g, ''));
+    if (n > 0) rates[code] = n;
+    else delete rates[code];
+  }
   // The cash typed on the keypad, as shown ("12.50" or "85000"), in payCur.
   const [cashGiven, setCashGiven] = useState('');
   // When a client pays extra: keep it in the book (true) or give change (false).
@@ -86,7 +97,10 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
   // What they must pay now, in the money they pay with (8,500 Sh.SL for $1).
   const foreign = payCur !== main;
-  const due = foreign ? convert(toPay, main, payCur, rates) : toPay;
+  // The shilling of the two (the dollar needs no rate).
+  const rateCodes = foreign ? [main, payCur].filter((c) => c !== 'USD') : [];
+  const rateReady = rateCodes.every((c) => rates[c] > 0);
+  const due = foreign ? (rateReady ? convert(toPay, main, payCur, rates) : 0) : toPay;
   // Difference = cash handed over minus what they must pay now (in payCur).
   const given = toMinor(cashGiven, payCur);
   const difference = given - due;
@@ -125,7 +139,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
   // A client may pay less (you demand the rest). A walk-in must pay in full.
-  const paymentReady = paidBy !== 'cash' || (cashGiven !== '' && (difference >= 0 || isClient));
+  const paymentReady = rateReady && (paidBy !== 'cash' || (cashGiven !== '' && (difference >= 0 || isClient)));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.
@@ -145,6 +159,12 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   }
 
   function confirm() {
+    // Save a rate the owner typed or changed, for the next sales too.
+    const changed = Object.fromEntries(rateCodes.filter((c) => rates[c] !== ratesPerDollar()[c]).map((c) => [c, rates[c]]));
+    if (isOwner && Object.keys(changed).length > 0) {
+      setRatesPerDollar(changed);
+      void saveRates(changed);
+    }
     onConfirm({
       customerId: buyer === 'client' ? customerId : null,
       paidBy,
@@ -252,17 +272,38 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             </div>
             {foreign && (
               <>
-                <div className="change-box">
-                  <span className="small">{formatMoney(toPay)} =</span>
-                  <strong>
-                    <Money amount={due} code={payCur} size={24} />
-                  </strong>
-                </div>
-                <p className="hint">
-                  {t("Today's rate: $1 = {rate}. Change it in More.", {
-                    rate: payCur === 'USD' ? `${(rates[main] ?? 0).toLocaleString('en-US')} ${currencySign(main)}` : `${(rates[payCur] ?? 0).toLocaleString('en-US')} ${currencySign(payCur)}`,
-                  })}
-                </p>
+                {isOwner ? (
+                  rateCodes.map((code) => (
+                    <div className="rate-row" key={code}>
+                      <span>{t("Today's rate")}: $1 =</span>
+                      <input
+                        inputMode="decimal"
+                        value={typedRates[code] ?? (ratesPerDollar()[code] ? String(ratesPerDollar()[code]) : '')}
+                        placeholder={t('today’s rate')}
+                        onChange={(e) => setTypedRates({ ...typedRates, [code]: e.target.value.replace(/[^\d.,]/g, '') })}
+                      />
+                      <MoneySign code={code} size={18} />
+                    </div>
+                  ))
+                ) : (
+                  <p className="hint">
+                    {rateReady
+                      ? t("Today's rate: $1 = {rate}. Change it in More.", {
+                          rate: rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', '),
+                        })
+                      : t('Ask the owner to type today’s rate first.')}
+                  </p>
+                )}
+                {rateReady ? (
+                  <div className="change-box">
+                    <span className="small">{formatMoney(toPay)} =</span>
+                    <strong>
+                      <Money amount={due} code={payCur} size={24} />
+                    </strong>
+                  </div>
+                ) : (
+                  isOwner && <p className="form-warning">{t('Type today’s rate to work out the amount.')}</p>
+                )}
               </>
             )}
           </>
@@ -273,7 +314,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         <PayMethodPicker value={paidBy} onPick={setPaidBy} />
 
         {/* ---- 4. Cash given and change (cash only) ---- */}
-        {paidBy === 'cash' && (
+        {paidBy === 'cash' && rateReady && (
           <>
             <h3>{t('Cash given')}</h3>
             <div className="cash-display" aria-live="polite">

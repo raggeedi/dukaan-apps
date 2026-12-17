@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useRef } from 'react';
 import { t, type Text } from '../i18n/i18n';
 
@@ -65,7 +66,7 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
           <div key={g.title}>
             <h3>{t(g.title)}</h3>
             <div className="emoji-grid">
-              {split(g.emojis).map((e) => (
+              {split(g.emojis).filter((e) => shownEmoji(e) === e).map((e) => (
                 <button
                   type="button"
                   key={e}
