@@ -11,7 +11,20 @@
     <meta name="application-name" content="MarketPro" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Startup screen: shown while the app loads. React replaces it as soon as the app is ready. -->
+    <div id="root">
+      <div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#fff;font-family:sans-serif">
+        <img src="/icon-192.png" alt="" style="width:120px;height:120px;border-radius:28px" />
+        <div style="text-align:center;line-height:1">
+          <div style="font-weight:800;font-size:34px"><span style="color:#0b2a78">Market</span><span style="color:#16a34a">Pro</span></div>
+          <div style="font-size:12px;font-weight:700;letter-spacing:.18em;color:#64748b;margin-top:8px">GROW YOUR BUSINESS</div>
+        </div>
+        <div style="position:absolute;bottom:32px;display:flex;flex-direction:column;align-items:center;gap:8px">
+          <img src="/geeldoon-logo.png" alt="Geeldoon" style="width:110px" />
+          <div style="font-size:12px;color:#64748b">© <script>document.write(new Date().getFullYear())</script> Cloud Shield Solutions, USA</div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

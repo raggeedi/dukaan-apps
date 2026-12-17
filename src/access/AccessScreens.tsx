@@ -6,6 +6,7 @@ import { REMIND_DAYS, isAdmin, type Access } from './access';
 import { MONTHLY_PRICE, PAY_NUMBER, blank, whatsAppLink } from './renewInfo';
 import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
+import { Copyright, Wordmark } from '../components/Wordmark';
 import type { BusinessType } from '../restaurant/restaurantActions';
 
 // The kinds of business a new account can pick. Supermarket is coming later.
@@ -72,8 +73,10 @@ export function WelcomeScreen() {
 
   return (
     <div className="screen">
-      <header className="sell-header">
-        <h1>MarketPro 👋</h1>
+      <header className="sell-header brand-header">
+        {/* The app's own icon and name at the top of the login screen. */}
+        <img className="brand-icon" src="/icon-192.png" alt="" />
+        <Wordmark onDark tagline={false} />
         <p>{mode === 'new' ? t('Welcome! Make an account for your shop.') : t('Welcome back! Log in to your shop.')}</p>
       </header>
       <div className="report">
@@ -196,6 +199,9 @@ export function WelcomeScreen() {
             </>
           )}
         </div>
+        <p className="login-copyright">
+          <Copyright />
+        </p>
       </div>
     </div>
   );
