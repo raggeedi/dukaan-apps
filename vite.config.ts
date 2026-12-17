@@ -25,7 +25,13 @@ export default defineConfig({
         theme_color: '#047857',
         background_color: '#f4f6fb',
         display: 'standalone',
-        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }],
+        // The app icon on the phone's home screen (made from Hamza's picture).
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          // "maskable" = Android may crop it to a circle, so this one has a white border.
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
     }),
   ],
