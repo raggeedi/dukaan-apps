@@ -200,6 +200,7 @@ export function WelcomeScreen() {
           )}
         </div>
         <p className="login-copyright">
+          <img className="login-company" src="/geeldoon-logo.png" alt="Geeldoon" />
           <Copyright />
         </p>
       </div>
