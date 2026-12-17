@@ -9,7 +9,7 @@ import {
   ensureShopAndOwner,
   isOnlineShop,
 } from '../db/database';
-import { supabase } from './supabase';
+import { passwordRecovery, supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
@@ -53,6 +53,8 @@ export function whenStarted() {
 }
 async function runSync() {
   if (!supabase) return;
+  // From a "new password" email: wait until the new password is set.
+  if (passwordRecovery) return;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
   try {
@@ -101,11 +103,32 @@ export async function logIn(
   // New accounts must click the link in their email first.
   if (!data.session) return 'check-email';
 
-  await linkShop(data.session.user.id);
-  await refreshRole(data.session.user.id);
+  await finishLogin(data.session.user.id);
+  return 'ok';
+}
+
+// After logging in: link this phone to the shop and start syncing.
+async function finishLogin(userId: string) {
+  await linkShop(userId);
+  await refreshRole(userId);
   await refreshAccess();
   if (maySync()) await db.connect(connector, SYNC_OPTIONS);
-  return 'ok';
+}
+
+// "Forgot password?": Supabase emails a link that opens the app on the
+// "Set a new password" screen.
+export async function sendPasswordEmail(email: string) {
+  const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
+  if (error) throw error;
+}
+
+// The "Set a new password" screen: save it, then carry on logged in.
+export async function setNewPassword(password: string) {
+  const { data } = await supabase!.auth.getSession();
+  if (!data.session) throw new Error('This link has expired. Go back and tap "Forgot password?" again.');
+  const { error } = await supabase!.auth.updateUser({ password });
+  if (error) throw error;
+  if (!isOnlineShop()) await finishLogin(data.session.user.id);
 }
 
 // Link this phone to the logged-in person's online shop.

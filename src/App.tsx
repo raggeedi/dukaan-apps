@@ -10,7 +10,8 @@ import { CreditScreen } from './screens/CreditScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { MoreScreen } from './screens/MoreScreen';
 import { AdminScreen } from './screens/AdminScreen';
-import { LockedScreen, WaitingScreen, WelcomeScreen } from './access/AccessScreens';
+import { LockedScreen, NewPasswordScreen, WaitingScreen, WelcomeScreen } from './access/AccessScreens';
+import { passwordRecovery } from './sync/supabase';
 import { currentAccess, isAdmin, refreshAccess } from './access/access';
 import { whenStarted } from './sync/account';
 
@@ -57,6 +58,15 @@ export function App() {
     return (
       <div className="app">
         <AdminScreen onClose={() => (location.hash = '')} />
+      </div>
+    );
+  }
+
+  // Opened from the "set a new password" email.
+  if (passwordRecovery) {
+    return (
+      <div className="app">
+        <NewPasswordScreen />
       </div>
     );
   }

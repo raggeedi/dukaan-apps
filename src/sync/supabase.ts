@@ -24,3 +24,10 @@ export const missingSettings = [
 // The Supabase client: used for logging in and for sending changes up.
 // When the app is not configured yet, it is null and the app stays offline-only.
 export const supabase = onlineConfigured ? createClient(SUPABASE_URL!, SUPABASE_KEY!) : null;
+
+// Opened from a "set a new password" email link? The link adds
+// #...type=recovery to the address (read now, before Supabase removes it).
+// An old or used link adds #error_description=... instead.
+const firstHash = new URLSearchParams(location.hash.slice(1));
+export const passwordRecovery = firstHash.get('type') === 'recovery';
+export const linkError = firstHash.get('error_description')?.replace(/\+/g, ' ') ?? '';

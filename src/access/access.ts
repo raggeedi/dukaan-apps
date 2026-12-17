@@ -134,3 +134,10 @@ export async function adminAction(action: 'approve' | 'reject' | 'add_month' | '
   const { error } = await supabase!.rpc(name, { p_shop_id: id });
   if (error) throw error;
 }
+
+// Give any login (shop owner or worker) a new password, for when the
+// "Forgot password?" email doesn't arrive. Also confirms their email.
+export async function adminSetPassword(email: string, password: string) {
+  const { error } = await supabase!.rpc('admin_set_password', { p_email: email.trim(), p_password: password });
+  if (error) throw error;
+}
