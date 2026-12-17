@@ -16,6 +16,9 @@ export type CheckoutChoice = {
 
 type Props = {
   total: number;
+  // A known client (a restaurant order for a regular): picked already.
+  initialCustomerId?: string | null;
+  backLabel?: string; // words on the back link (default: Back to cart)
   onConfirm: (choice: CheckoutChoice) => void;
   onBack: () => void;
 };
@@ -23,9 +26,9 @@ type Props = {
 // The second step of selling, after the cart:
 // 1) who is buying (walk-in or a saved client), 2) how they pay,
 // 3) cash given: change, or for a client the difference goes in the book.
-export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
-  const [buyer, setBuyer] = useState<'walkin' | 'client'>('walkin');
-  const [customerId, setCustomerId] = useState<string | null>(null);
+export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onConfirm, onBack }: Props) {
+  const [buyer, setBuyer] = useState<'walkin' | 'client'>(initialCustomerId ? 'client' : 'walkin');
+  const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
   const [search, setSearch] = useState('');
   const [addingClient, setAddingClient] = useState(false);
   const [newName, setNewName] = useState('');
@@ -102,7 +105,7 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
         <div className="sheet-header">
           <h2>{t('Checkout')}</h2>
           <button className="link-button" onClick={onBack}>
-            {t('Back to cart')}
+            {backLabel ?? t('Back to cart')}
           </button>
         </div>
         <div className="checkout-total">{formatMoney(total)}</div>

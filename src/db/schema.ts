@@ -23,6 +23,9 @@ const products = new Table({
   emoji: column.text,
   // Show a "low stock" warning when stock falls to this number (kg for kg products).
   low_stock_at: column.real,
+  // Restaurant menu: the day ('YYYY-MM-DD', phone time) a dish was switched
+  // off because it ran out. It shows again by itself the next day.
+  sold_out_on: column.text,
   created_at: column.text,
 });
 
@@ -122,6 +125,9 @@ const credit_entries = new Table(
 const shops = new Table({
   name: column.text,
   currency: column.text,
+  // 'shop' (Sell, Stock, Credit) or 'restaurant' (Tables, Kitchen, Menu).
+  // Empty for old rows, which are shops.
+  business_type: column.text,
   created_at: column.text,
 });
 
@@ -140,6 +146,69 @@ const staff = new Table({
   created_at: column.text,
 });
 
+// ---------- Restaurant mode ----------
+// The restaurant's tables ("1", "2", "Family"), in the order they show.
+const restaurant_tables = new Table({
+  shop_id: column.text,
+  name: column.text,
+  sort: column.integer,
+  created_at: column.text,
+});
+
+// An open order: at a table, a takeaway or a delivery. Paying the bill saves
+// a normal sale (sale_id) and closes the order.
+const orders = new Table(
+  {
+    shop_id: column.text,
+    number: column.integer, // "#14", counted per day
+    kind: column.text, // 'table', 'takeaway' or 'delivery'
+    table_id: column.text,
+    customer_id: column.text,
+    customer_name: column.text,
+    phone: column.text,
+    address: column.text, // delivery only
+    rider: column.text, // delivery only: the boda rider
+    delivery_fee: column.integer,
+    status: column.text, // 'open', 'paid' or 'cancelled'
+    bill_asked_at: column.text,
+    out_at: column.text, // the delivery left with the rider
+    sale_id: column.text,
+    staff_id: column.text,
+    created_at: column.text,
+    closed_at: column.text,
+  },
+  { indexes: { status: ['status'] } },
+);
+
+// The dishes of an order. sent_at empty = not sent to the kitchen yet.
+// The kitchen sets ready_at; the waiter sets served_at.
+const order_items = new Table(
+  {
+    shop_id: column.text,
+    order_id: column.text,
+    product_id: column.text,
+    qty: column.integer,
+    unit_price: column.integer,
+    note: column.text,
+    sent_at: column.text,
+    ready_at: column.text,
+    served_at: column.text,
+    staff_id: column.text,
+    created_at: column.text,
+  },
+  { indexes: { order: ['order_id'] } },
+);
+
+// Money spent during the day (gas, market, staff), for the daily profit.
+const expenses = new Table({
+  shop_id: column.text,
+  amount: column.integer,
+  note: column.text,
+  paid_by: column.text,
+  staff_id: column.text,
+  created_at: column.text,
+});
+
 export const AppSchema = new Schema({
   products,
   stock_moves,
@@ -149,6 +218,10 @@ export const AppSchema = new Schema({
   credit_entries,
   shops,
   staff,
+  restaurant_tables,
+  orders,
+  order_items,
+  expenses,
 });
 
 // A TypeScript type for one product row, made from the table above.
@@ -159,3 +232,6 @@ export type Customer = (typeof AppSchema)['types']['customers'];
 export type CreditEntry = (typeof AppSchema)['types']['credit_entries'];
 export type Shop = (typeof AppSchema)['types']['shops'];
 export type Staff = (typeof AppSchema)['types']['staff'];
+export type RestaurantTable = (typeof AppSchema)['types']['restaurant_tables'];
+export type Order = (typeof AppSchema)['types']['orders'];
+export type OrderItem = (typeof AppSchema)['types']['order_items'];

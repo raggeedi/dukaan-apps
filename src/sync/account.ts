@@ -14,6 +14,7 @@ import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
+import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 const connector = new SupabaseConnector();
 
@@ -86,7 +87,7 @@ export type LoginResult = 'ok' | 'check-email';
 // What a new owner typed when signing up: kept on the phone until their shop
 // is made online (after they confirm their email, if Supabase asks for that).
 const NEW_SHOP_KEY = 'dukaan.newShop';
-export type NewShop = { name: string; phone: string };
+export type NewShop = { name: string; phone: string; businessType?: BusinessType };
 
 // Log in (or create an account), then link this phone to the online shop.
 export async function logIn(
@@ -168,6 +169,7 @@ async function linkShop(userId: string) {
       name: typed?.name || local?.name || 'My Shop',
       phone: typed?.phone || null,
       currency: local?.currency ?? 'UGX',
+      business_type: typed?.businessType ?? local?.business_type ?? 'shop',
       owner_id: userId,
     });
     if (shopError) throw shopError;
@@ -182,6 +184,8 @@ async function linkShop(userId: string) {
     }
     // Use the typed name on this phone too (it goes up once approved).
     if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
+    // A restaurant also gets its tables straight away.
+    if (typed?.businessType) await setBusinessType(typed.businessType, LOCAL_SHOP_ID);
     localStorage.removeItem(NEW_SHOP_KEY);
     setShopId(id);
     // A new shop waits for approval. Saved now, so the phone keeps its changes

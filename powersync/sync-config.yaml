@@ -4,6 +4,7 @@
 # auth.user_id() is the id of the person logged in with Supabase.
 # Two streams, one per role (a person has one role in a shop):
 #  - owner_shop: the owner gets every row and every column of their shop.
+#    (Restaurant mode adds restaurant_tables, orders, order_items, expenses.)
 #  - cashier_shop: a worker gets the same rows, but never buying prices
 #    (products.cost_price, sale_items.unit_cost) or staff PINs (pin_hash).
 config:
@@ -13,7 +14,7 @@ streams:
   owner_shop:
     auto_subscribe: true
     queries:
-      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT id, name, currency, business_type, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
@@ -21,15 +22,23 @@ streams:
       - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM restaurant_tables WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM orders WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM order_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT * FROM expenses WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
 
   cashier_shop:
     auto_subscribe: true
     queries:
-      - SELECT id, name, currency, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, name, currency, business_type, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT id, shop_id, name, role, email, user_id, created_at FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
-      - SELECT id, shop_id, name, unit, barcode, price, category, emoji, low_stock_at, created_at FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, name, unit, barcode, price, category, emoji, low_stock_at, sold_out_on, created_at FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM sales WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT id, shop_id, sale_id, product_id, qty, unit_price FROM sale_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM credit_entries WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM restaurant_tables WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM orders WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM order_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT * FROM expenses WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')

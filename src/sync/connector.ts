@@ -56,11 +56,12 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         let result;
         if (change.table === 'shops') {
           // The shop row already exists online (made when you logged in),
-          // so only its name and currency are copied up.
+          // so only its name, currency and business type are copied up.
           if (change.op === UpdateType.DELETE) continue;
           const patch: Record<string, unknown> = {};
           if (data.name !== undefined) patch.name = data.name;
           if (data.currency !== undefined) patch.currency = data.currency;
+          if (data.business_type !== undefined) patch.business_type = data.business_type;
           if (Object.keys(patch).length === 0) continue;
           result = await supabase!.from('shops').update(patch).eq('id', realShop);
         } else if (change.op === UpdateType.PUT) {

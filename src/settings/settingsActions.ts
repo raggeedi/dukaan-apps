@@ -39,6 +39,10 @@ export async function removeStaff(staffId: string) {
 // Then it remembers on this phone not to add the demo data again.
 export async function clearDemoData(alsoProducts: boolean) {
   await db.writeTransaction(async (tx) => {
+    // Restaurant orders point at sales and clients, so they go first.
+    await tx.execute('DELETE FROM order_items');
+    await tx.execute('DELETE FROM orders');
+    await tx.execute('DELETE FROM expenses');
     await tx.execute('DELETE FROM sale_items');
     await tx.execute('DELETE FROM sales');
     await tx.execute('DELETE FROM credit_entries');

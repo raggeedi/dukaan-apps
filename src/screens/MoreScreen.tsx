@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@powersync/react';
-import type { Shop, Staff } from '../db/schema';
+import type { RestaurantTable, Shop, Staff } from '../db/schema';
 import { CURRENCIES } from '../lib/money';
 import { demoWasCleared, isOnlineShop, shopId } from '../db/database';
 import { onlineConfigured } from '../sync/supabase';
@@ -18,19 +18,23 @@ import {
 } from '../settings/settingsActions';
 import { t } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
+import { addTable, removeTable, renameTable, setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
-export function MoreScreen() {
+type Row = 'shop' | 'staff' | 'demo' | 'tables';
+type Props = { restaurant?: boolean; onOpenCredit?: () => void };
+
+export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
   const { staff: me, isOwner, workerPhone } = useSession();
   const [switching, setSwitching] = useState(false);
-  // Which "Your shop" row is open (shop, staff or demo), or none.
-  const [open, setOpen] = useState<'shop' | 'staff' | 'demo' | null>(null);
+  // Which "Your shop" row is open (shop, staff, tables or demo), or none.
+  const [open, setOpen] = useState<Row | null>(null);
   // Shop name and staff are "inside": only shown once this phone is logged in
   // (linked to the online shop). If online backup isn't set up in this
   // version of the app, they are always shown, so the app still works.
   const loggedIn = isOnlineShop() || !onlineConfigured;
-  const toggle = (row: 'shop' | 'staff' | 'demo') => setOpen(open === row ? null : row);
+  const toggle = (row: Row) => setOpen(open === row ? null : row);
 
   return (
     <div className="screen">
@@ -58,6 +62,17 @@ export function MoreScreen() {
         {!workerPhone && (
           <button className="primary-button" onClick={() => setSwitching(true)}>
             🔄 {t('Switch user')}
+          </button>
+        )}
+        {/* A restaurant has no Credit tab: the credit book opens from here. */}
+        {restaurant && (
+          <button className="shop-row" onClick={onOpenCredit}>
+            <span className="shop-row-icon">📒</span>
+            <span className="shop-row-text">
+              <small>{t('Credit')}</small>
+              <strong>{t('Credit book: who owes you')}</strong>
+            </span>
+            <span className="shop-row-arrow">›</span>
           </button>
         )}
 
@@ -88,6 +103,18 @@ export function MoreScreen() {
                   onClick={() => toggle('staff')}
                 />
                 {open === 'staff' && <StaffSettings />}
+                {restaurant && (
+                  <>
+                    <ShopRow
+                      icon="🍽️"
+                      label={t('Tables')}
+                      value={<TablesSummary />}
+                      open={open === 'tables'}
+                      onClick={() => toggle('tables')}
+                    />
+                    {open === 'tables' && <TablesSettings />}
+                  </>
+                )}
                 {/* Only while this phone still has the demo. In a real shop this
                     button would delete every real sale, online too. */}
                 {!demoWasCleared() && (
@@ -142,7 +169,8 @@ function ShopRow(props: { icon: string; label: string; value: ReactNode; open: b
 // "My Shop · UGX"
 function ShopSummary() {
   const { data } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
-  return <>{data[0] ? `${data[0].name} · ${data[0].currency}` : '…'}</>;
+  const type = data[0]?.business_type === 'restaurant' ? t('Restaurant') : t('Shop');
+  return <>{data[0] ? `${data[0].name} · ${data[0].currency} · ${type}` : '…'}</>;
 }
 
 // "Owner, Amina"
@@ -164,6 +192,7 @@ function ShopSettings() {
   const shop = shops[0];
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState('UGX');
+  const [type, setType] = useState<BusinessType>('shop');
   const [saved, setSaved] = useState(false);
 
   // Fill the boxes once the shop row has loaded.
@@ -171,11 +200,13 @@ function ShopSettings() {
     if (shop) {
       setName(shop.name ?? '');
       setCurrency(shop.currency ?? 'UGX');
+      setType(shop.business_type === 'restaurant' ? 'restaurant' : 'shop');
     }
   }, [shop?.id]);
 
   async function save() {
     await saveShop(name.trim() || t('My Shop'), currency);
+    if (type !== (shop?.business_type === 'restaurant' ? 'restaurant' : 'shop')) await setBusinessType(type);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -195,11 +226,65 @@ function ShopSettings() {
             ))}
           </select>
         </label>
+        <label>
+          {t('Business type')}
+          <select value={type} onChange={(e) => setType(e.target.value as BusinessType)}>
+            <option value="shop">🛒 {t('Shop')}</option>
+            <option value="restaurant">🍽️ {t('Restaurant')}</option>
+          </select>
+        </label>
+        <p className="sheet-note">{t('A restaurant gets Tables, Kitchen and Menu instead of Sell and Stock. Sales and credit stay.')}</p>
         <button className="secondary-button" onClick={save}>
           {saved ? t('Saved ✓') : t('Save')}
         </button>
       </div>
     </>
+  );
+}
+
+// "8 tables"
+function TablesSummary() {
+  const { data } = useQuery<{ n: number }>('SELECT count(*) AS n FROM restaurant_tables');
+  return <>{t('{n} tables', { n: data[0]?.n ?? 0 })}</>;
+}
+
+// ---- Restaurant tables: add, rename, remove ----
+function TablesSettings() {
+  const { data: tables } = useQuery<RestaurantTable>('SELECT * FROM restaurant_tables ORDER BY sort, name');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+
+  async function add() {
+    await addTable(name.trim() || String(tables.length + 1));
+    setName('');
+  }
+  async function remove(tb: RestaurantTable) {
+    if (!(await removeTable(tb.id))) setNote(t('Table {name} has an open order. Pay or close it first.', { name: tb.name ?? '' }));
+  }
+
+  return (
+    <div className="card settings-card">
+      {tables.map((tb) => (
+        <div className="table-setting-row" key={tb.id}>
+          <input
+            className="table-name-input"
+            defaultValue={tb.name ?? ''}
+            aria-label={t('Table name')}
+            onBlur={(e) => e.target.value.trim() && e.target.value !== tb.name && renameTable(tb.id, e.target.value.trim())}
+          />
+          <button className="link-button danger" onClick={() => remove(tb)}>
+            {t('Remove')}
+          </button>
+        </div>
+      ))}
+      {note && <p className="error-text">{note}</p>}
+      <div className="count-row">
+        <input placeholder={t('New table name (e.g. 9 or Family)')} value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="secondary-button" onClick={add}>
+          ＋ {t('Add table')}
+        </button>
+      </div>
+    </div>
   );
 }
 

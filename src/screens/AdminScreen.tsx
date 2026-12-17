@@ -143,7 +143,8 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
 }
 
 function contact(s: AdminShop) {
-  return [s.owner_email, s.phone].filter(Boolean).join(' · ');
+  const type = s.business_type === 'restaurant' ? `🍽️ ${t('Restaurant')}` : `🛒 ${t('Shop')}`;
+  return [type, s.owner_email, s.phone].filter(Boolean).join(' · ');
 }
 
 function ShopCard(props: { shop: AdminShop; line: string; pill: React.ReactNode; children: React.ReactNode }) {
