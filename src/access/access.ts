@@ -67,6 +67,12 @@ export async function refreshAccess(): Promise<boolean> {
   return true;
 }
 
+// A shop just made on this phone: save "waiting for approval" straight away.
+export function markWaiting() {
+  const value: Saved = { shopId: shopId(), approvedAt: null, paidUntil: null, lastPaidAt: null, rejected: false, clockOffsetMs: 0 };
+  localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
+}
+
 export type Access =
   // No account needed (online backup isn't set up in this version of the app).
   | { kind: 'open' }
@@ -126,5 +132,12 @@ export async function adminShops(): Promise<AdminShop[]> {
 export async function adminAction(action: 'approve' | 'reject' | 'add_month' | 'lock', id: string) {
   const name = { approve: 'admin_approve_shop', reject: 'admin_reject_shop', add_month: 'admin_add_month', lock: 'admin_lock_shop' }[action];
   const { error } = await supabase!.rpc(name, { p_shop_id: id });
+  if (error) throw error;
+}
+
+// Give any login (shop owner or worker) a new password, for when the
+// "Forgot password?" email doesn't arrive. Also confirms their email.
+export async function adminSetPassword(email: string, password: string) {
+  const { error } = await supabase!.rpc('admin_set_password', { p_email: email.trim(), p_password: password });
   if (error) throw error;
 }

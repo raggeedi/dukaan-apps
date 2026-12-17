@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { checkAccessAgain, currentEmail, logIn, logOutWhileWaiting } from '../sync/account';
+import { checkAccessAgain, currentEmail, logIn, logOutWhileWaiting, sendPasswordEmail, setNewPassword } from '../sync/account';
+import { linkError } from '../sync/supabase';
 import { formatDay } from '../lib/dates';
 import { REMIND_DAYS, isAdmin, type Access } from './access';
 import { MONTHLY_PRICE, PAY_NUMBER, blank, whatsAppLink } from './renewInfo';
@@ -10,13 +11,14 @@ import { MONTHLY_PRICE, PAY_NUMBER, blank, whatsAppLink } from './renewInfo';
 
 // ---------- 1. First time opening the app ----------
 export function WelcomeScreen() {
-  const [mode, setMode] = useState<'new' | 'login'>('new');
+  const [mode, setMode] = useState<'new' | 'login'>(linkError ? 'login' : 'new');
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  // An old "new password" link opens the app with an error: say so.
+  const [message, setMessage] = useState(linkError ? `${linkError}. Tap "Forgot password?" again.` : '');
   const [good, setGood] = useState(false); // the message is good news, not an error
 
   async function submit(newAccount: boolean, withShop: boolean) {
@@ -35,6 +37,20 @@ export function WelcomeScreen() {
       }
     } catch (error) {
       setMessage((error as Error).message);
+    }
+    setBusy(false);
+  }
+
+  async function forgot() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await sendPasswordEmail(email.trim());
+      setMessage('📧 We sent you an email. Open it and tap the link to set a new password. Check Spam too.');
+      setGood(true);
+    } catch (error) {
+      setMessage((error as Error).message);
+      setGood(false);
     }
     setBusy(false);
   }
@@ -96,6 +112,15 @@ export function WelcomeScreen() {
                 Log in
               </button>
               <p className="sheet-note center">
+                <button
+                  className="link-button inline"
+                  disabled={busy}
+                  onClick={() => (email.includes('@') ? forgot() : setMessage('Type your email first, then tap "Forgot password?".'))}
+                >
+                  Forgot password?
+                </button>
+              </p>
+              <p className="sheet-note center">
                 New shop?{' '}
                 <button className="link-button inline" onClick={() => setMode('new')}>
                   Create account
@@ -129,6 +154,51 @@ export function WelcomeScreen() {
               .
             </>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Opened from the "set a new password" email ----------
+export function NewPasswordScreen() {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function save() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await setNewPassword(password);
+      location.replace('/'); // start again, logged in
+    } catch (error) {
+      setMessage((error as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="screen">
+      <header className="sell-header">
+        <h1>MarketPro 🔑</h1>
+        <p>Choose a new password for your login.</p>
+      </header>
+      <div className="report">
+        <div className="card settings-card form">
+          <strong className="login-title">Set a new password</strong>
+          <input
+            type="password"
+            placeholder="New password (6 or more letters)"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {message && <p className="error-text">{message}</p>}
+          <button className="primary-button" disabled={password.length < 6 || busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save and log in'}
+          </button>
+          <button className="link-button" onClick={() => location.replace('/')}>
+            Cancel
+          </button>
         </div>
       </div>
     </div>

@@ -63,7 +63,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     [start, end],
   );
 
-  const shopName = shops[0]?.name ?? 'My Duka';
+  const shopName = shops[0]?.name ?? 'My Shop';
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0]?.profit ?? 0;
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;

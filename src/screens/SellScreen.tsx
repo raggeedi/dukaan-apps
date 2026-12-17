@@ -113,7 +113,7 @@ export function SellScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>{shops[0]?.name ?? 'My Duka'}</h1>
+        <h1>{shops[0]?.name ?? 'My Shop'}</h1>
         <p>Selling as {staff?.name ?? 'Owner'}</p>
         <div className="today">
           <div>

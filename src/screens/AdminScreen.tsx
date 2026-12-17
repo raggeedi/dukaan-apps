@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { adminAction, adminShops, REMIND_DAYS, type AdminShop } from '../access/access';
+import { adminAction, adminSetPassword, adminShops, REMIND_DAYS, type AdminShop } from '../access/access';
 import { formatDay } from '../lib/dates';
 
 // The MarketPro admin page (only for logins in the app_admins table online).
@@ -81,6 +81,8 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
         {!shops && !error && <p className="empty">Loading…</p>}
         {shops && shops.length === 0 && <p className="empty">No shops yet.</p>}
 
+        <NewPasswordCard />
+
         {waiting.length > 0 && <h3>⏳ Waiting for approval</h3>}
         {waiting.map((s) => (
           <ShopCard key={s.shop_id} shop={s} line={contact(s)} pill={<span className="pill grey">{formatDay(new Date(s.created_at))}</span>}>
@@ -156,6 +158,58 @@ function ShopCard(props: { shop: AdminShop; line: string; pill: React.ReactNode;
         {props.pill}
       </div>
       <div className="admin-shop-buttons">{props.children}</div>
+    </div>
+  );
+}
+
+// "New password for a login": when someone forgot their password and the
+// email doesn't come. You choose the password and tell them on WhatsApp.
+function NewPasswordCard() {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [good, setGood] = useState(false);
+  async function save() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await adminSetPassword(email, password);
+      setMessage(`✅ Done. ${email.trim()} can now log in with the new password.`);
+      setGood(true);
+      setPassword('');
+    } catch (e) {
+      setMessage((e as Error).message);
+      setGood(false);
+    }
+    setBusy(false);
+  }
+  if (!open) {
+    return (
+      <button className="outline-button" onClick={() => setOpen(true)}>
+        🔑 New password for a login
+      </button>
+    );
+  }
+  return (
+    <div className="card settings-card form">
+      <strong className="login-title">🔑 New password for a login</strong>
+      <p className="sheet-note">For a shop owner or worker who forgot their password. Then send it to them on WhatsApp.</p>
+      <input type="email" placeholder="Their email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input
+        placeholder="New password (6 or more letters)"
+        autoComplete="off"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      {message && <p className={good ? 'good-text' : 'error-text'}>{message}</p>}
+      <button className="primary-button" disabled={!email.includes('@') || password.length < 6 || busy} onClick={save}>
+        {busy ? 'Saving…' : 'Set password'}
+      </button>
+      <button className="link-button" onClick={() => setOpen(false)}>
+        Close
+      </button>
     </div>
   );
 }

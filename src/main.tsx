@@ -12,6 +12,7 @@ import {
   isOnlineShop,
 } from './db/database';
 import { startSync } from './sync/account';
+import { onlineConfigured } from './sync/supabase';
 import { seedDemoSales } from './db/demoSales';
 import { SessionProvider } from './session/SessionContext';
 import { App } from './App';
@@ -56,7 +57,9 @@ async function start() {
   // 3. Fill an empty app with demo data, unless the owner cleared it
   //    (More → Clear demo data) or this phone is linked to an online shop.
   //    Each step only adds what is missing.
-  if (!demoWasCleared() && !isOnlineShop()) {
+  //    When online login is set up, the app shows the Welcome screen until
+  //    someone logs in, so the demo would never be seen: skip it.
+  if (!demoWasCleared() && !isOnlineShop() && !onlineConfigured) {
     await seedDemoProducts(); // products
     await seedDemoStock(); // their starting stock
     await seedDemoCustomers(); // two sample clients

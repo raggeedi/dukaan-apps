@@ -146,7 +146,7 @@ export async function ensureShopAndOwner() {
     const shop = await tx.getOptional('SELECT id FROM shops WHERE id = ?', [LOCAL_SHOP_ID]);
     if (!shop) {
       await tx.execute(
-        `INSERT INTO shops (id, name, currency, created_at) VALUES (?, 'My Duka', 'UGX', datetime('now'))`,
+        `INSERT INTO shops (id, name, currency, created_at) VALUES (?, 'My Shop', 'UGX', datetime('now'))`,
         [LOCAL_SHOP_ID],
       );
     }
