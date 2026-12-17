@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { shopId } from './db/database';
 import type { Shop } from './db/schema';
@@ -9,6 +9,15 @@ import { StockScreen } from './screens/StockScreen';
 import { CreditScreen } from './screens/CreditScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { MoreScreen } from './screens/MoreScreen';
+import { AdminScreen } from './screens/AdminScreen';
+import { LockedScreen, WaitingScreen, WelcomeScreen } from './access/AccessScreens';
+import { currentAccess, isAdmin, refreshAccess } from './access/access';
+import { whenStarted } from './sync/account';
+
+// How often the app looks again at whether the shop may be used:
+// the clock every minute (offline too), and the online dates every 30 minutes.
+const CLOCK_MS = 60_000;
+const ONLINE_MS = 30 * 60_000;
 
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
@@ -23,6 +32,47 @@ export function App() {
     [shopId()],
   );
   setCurrency(shops[0]?.currency ?? 'UGX');
+
+  // May this shop use the app right now? (approved, and paid up)
+  const [access, setAccess] = useState(currentAccess);
+  const recheck = () => setAccess(currentAccess());
+  useEffect(() => {
+    whenStarted().then(recheck); // the start-up step asks online once
+    const clock = setInterval(recheck, CLOCK_MS);
+    const online = setInterval(() => refreshAccess().then(recheck), ONLINE_MS);
+    return () => {
+      clearInterval(clock);
+      clearInterval(online);
+    };
+  }, []);
+
+  // The admin page opens at the address ending in #admin.
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const onHash = () => setHash(location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  if (hash === '#admin' && isAdmin()) {
+    return (
+      <div className="app">
+        <AdminScreen onClose={() => (location.hash = '')} />
+      </div>
+    );
+  }
+
+  const shopName = shops[0]?.name ?? 'Your shop';
+  if (access.kind !== 'open' && access.kind !== 'active') {
+    return (
+      <div className="app">
+        {access.kind === 'logged-out' && <WelcomeScreen />}
+        {(access.kind === 'waiting' || access.kind === 'rejected') && (
+          <WaitingScreen shopName={shopName} rejected={access.kind === 'rejected'} onChecked={recheck} />
+        )}
+        {access.kind === 'ended' && <LockedScreen shopName={shopName} paidUntil={access.paidUntil} onChecked={recheck} />}
+      </div>
+    );
+  }
 
   return (
     <div className="app">

@@ -7,6 +7,7 @@ import { onlineConfigured } from '../sync/supabase';
 import { useSession } from '../session/SessionContext';
 import { SwitchUserSheet } from '../components/SwitchUserSheet';
 import { OnlineSync } from '../components/OnlineSync';
+import { isAdmin } from '../access/access';
 import {
   addStaff,
   clearDemoData,
@@ -39,6 +40,16 @@ export function MoreScreen() {
       </header>
 
       <div className="report">
+        {isAdmin() && (
+          <a className="shop-row admin-row" href="#admin">
+            <span className="shop-row-icon">🛠️</span>
+            <span className="shop-row-text">
+              <small>Admin</small>
+              <strong>Geeldoon shops</strong>
+            </span>
+            <span className="shop-row-arrow">›</span>
+          </a>
+        )}
         {!workerPhone && (
           <button className="primary-button" onClick={() => setSwitching(true)}>
             🔄 Switch user

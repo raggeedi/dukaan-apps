@@ -1,0 +1,130 @@
+import { isOnlineShop, shopId } from '../db/database';
+import { onlineConfigured, supabase } from '../sync/supabase';
+
+// Is this shop allowed to use the app? Geeldoon approves every new shop,
+// approval starts a free month, and after that the shop pays monthly.
+// The dates live online (table shop_access); the last answer is saved on the
+// phone so the lock still works offline.
+
+const ACCESS_KEY = 'dukaan.access';
+const ADMIN_KEY = 'dukaan.isAdmin';
+
+// Days before the end when the reminder appears on the Sell screen.
+export const REMIND_DAYS = 5;
+
+type Saved = {
+  shopId: string;
+  approvedAt: string | null;
+  paidUntil: string | null;
+  lastPaidAt: string | null;
+  rejected: boolean;
+  // Server clock minus phone clock, so a phone with a wrong date still
+  // locks at the right time.
+  clockOffsetMs: number;
+};
+
+function saved(): Saved | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(ACCESS_KEY) ?? 'null') as Saved | null;
+    return value && value.shopId === shopId() ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAccess() {
+  localStorage.removeItem(ACCESS_KEY);
+  localStorage.removeItem(ADMIN_KEY);
+}
+
+// True when this login may open the admin page.
+export const isAdmin = () => localStorage.getItem(ADMIN_KEY) === '1';
+
+// Ask the online database for this shop's dates, and save them.
+// Returns false when it couldn't ask (e.g. no internet): the saved answer stays.
+export async function refreshAccess(): Promise<boolean> {
+  if (!supabase || !isOnlineShop()) return false;
+  const { data, error } = await supabase.rpc('my_shop_access', { p_shop_id: shopId() });
+  if (error || !data) return false;
+  const row = data as {
+    approved_at: string | null;
+    paid_until: string | null;
+    last_paid_at: string | null;
+    rejected: boolean;
+    is_admin: boolean;
+    now: string;
+  };
+  const value: Saved = {
+    shopId: shopId(),
+    approvedAt: row.approved_at,
+    paidUntil: row.paid_until,
+    lastPaidAt: row.last_paid_at,
+    rejected: row.rejected,
+    clockOffsetMs: new Date(row.now).getTime() - Date.now(),
+  };
+  localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
+  localStorage.setItem(ADMIN_KEY, row.is_admin ? '1' : '0');
+  return true;
+}
+
+export type Access =
+  // No account needed (online backup isn't set up in this version of the app).
+  | { kind: 'open' }
+  // Not logged in yet: show the Welcome screen.
+  | { kind: 'logged-out' }
+  | { kind: 'waiting' }
+  | { kind: 'rejected' }
+  // Using the app. daysLeft is shown in the reminder near the end.
+  | { kind: 'active'; paidUntil: Date | null; daysLeft: number | null; freeMonth: boolean }
+  | { kind: 'ended'; paidUntil: Date };
+
+const DAY = 24 * 60 * 60 * 1000;
+
+// Where this phone stands right now.
+export function currentAccess(): Access {
+  if (!onlineConfigured) return { kind: 'open' };
+  if (!isOnlineShop()) return { kind: 'logged-out' };
+  const s = saved();
+  // A phone linked before approval existed, that hasn't been online since:
+  // let it keep working until it can ask.
+  if (!s) return { kind: 'active', paidUntil: null, daysLeft: null, freeMonth: false };
+  if (s.rejected) return { kind: 'rejected' };
+  if (!s.approvedAt || !s.paidUntil) return { kind: 'waiting' };
+  const paidUntil = new Date(s.paidUntil);
+  const msLeft = paidUntil.getTime() - (Date.now() + s.clockOffsetMs);
+  if (msLeft <= 0) return { kind: 'ended', paidUntil };
+  return { kind: 'active', paidUntil, daysLeft: Math.ceil(msLeft / DAY), freeMonth: !s.lastPaidAt };
+}
+
+// May this phone send its changes online? (Waiting shops keep them on the
+// phone until approval, so nothing is refused and lost.)
+export function maySync(): boolean {
+  const a = currentAccess();
+  return a.kind === 'active' || a.kind === 'ended';
+}
+
+// ---------- Admin page ----------
+
+export type AdminShop = {
+  shop_id: string;
+  name: string;
+  phone: string | null;
+  owner_email: string | null;
+  created_at: string;
+  approved_at: string | null;
+  paid_until: string | null;
+  last_paid_at: string | null;
+  rejected: boolean;
+};
+
+export async function adminShops(): Promise<AdminShop[]> {
+  const { data, error } = await supabase!.rpc('admin_shops');
+  if (error) throw error;
+  return data as AdminShop[];
+}
+
+export async function adminAction(action: 'approve' | 'reject' | 'add_month' | 'lock', id: string) {
+  const name = { approve: 'admin_approve_shop', reject: 'admin_reject_shop', add_month: 'admin_add_month', lock: 'admin_lock_shop' }[action];
+  const { error } = await supabase!.rpc(name, { p_shop_id: id });
+  if (error) throw error;
+}

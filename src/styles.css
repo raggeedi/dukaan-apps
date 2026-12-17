@@ -466,3 +466,60 @@ button:disabled { opacity: 0.45; cursor: default; }
 .whatsapp-button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #25d366; color: #fff; border-radius: 999px; padding: 14px; font-weight: 800; font-size: 16px; margin: 10px 0 4px; box-shadow: 0 4px 12px rgba(37, 211, 102, 0.35); }
 .whatsapp-mini { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #25d366; color: #fff; display: flex; align-items: center; justify-content: center; margin-left: 8px; box-shadow: 0 3px 8px rgba(37, 211, 102, 0.35); }
 .history-day { margin: 12px 0 2px; font-size: 12px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ---------- Shop approval and monthly lock (src/access/) ---------- */
+.admin-row { text-decoration: none; }
+.worker-link { font-weight: 800; }
+.gate { align-items: stretch; }
+.gate-icon {
+  font-size: 52px; width: 96px; height: 96px; border-radius: 30px; background: var(--soft);
+  display: grid; place-items: center; margin: 14px auto 0;
+}
+.gate-icon.red { background: #fee2e2; }
+.gate-title { text-align: center; font-size: 22px; margin: 0; }
+.gate-text { text-align: center; color: var(--mute); font-size: 15px; line-height: 1.45; margin: 0 auto; max-width: 300px; }
+.gate-card { display: flex; gap: 10px; align-items: center; padding: 14px; font-size: 14px; }
+.gate-card span { font-size: 26px; }
+.whatsapp-button { display: block; text-align: center; text-decoration: none; background: #25d366; color: #fff; }
+.outline-button {
+  width: 100%; padding: 14px; border-radius: 16px; background: var(--card); color: var(--brand);
+  border: 2px solid var(--soft); font-size: 17px; font-weight: 800;
+}
+.center-link { display: block; text-align: center; text-decoration: none; padding-top: 10px; }
+.error-text.center { text-align: center; }
+.safe-note { background: var(--soft); color: var(--pos); border-radius: 14px; padding: 11px 13px; font-size: 14px; font-weight: 700; }
+.renew-card { padding: 6px 16px 10px; }
+.renew-steps { counter-reset: step; list-style: none; margin: 10px 0 0; padding: 0; }
+.renew-steps li { counter-increment: step; display: flex; gap: 10px; font-size: 14px; line-height: 1.4; margin-bottom: 10px; }
+.renew-steps li::before {
+  content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 12px;
+  background: var(--brand); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center;
+}
+.renew-reminder-wrap { padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px; }
+.renew-reminder {
+  display: flex; gap: 10px; align-items: center; width: 100%; text-align: left;
+  background: #fef3c7; border: 1.5px solid #fde68a; border-radius: 18px; padding: 11px 13px;
+  font-size: 13.5px; color: #78350f;
+}
+.renew-reminder-icon { font-size: 24px; }
+.renew-reminder-text { flex: 1; min-width: 0; }
+.renew-reminder-text strong { display: block; font-size: 15px; color: #713f12; }
+.renew-reminder-arrow { font-weight: 800; color: var(--amber); font-size: 20px; }
+
+/* Admin page */
+.admin-back { background: var(--glass); color: var(--hero-ink); font-weight: 700; border-radius: 12px; padding: 6px 12px; margin-bottom: 10px; }
+.admin-shop { padding: 12px 14px; }
+.admin-shop-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.admin-shop-top strong { display: block; font-size: 16px; }
+.admin-shop-top small { display: block; color: var(--mute); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.admin-shop-buttons { display: flex; gap: 8px; margin-top: 10px; }
+.admin-shop-buttons:empty { display: none; }
+.admin-btn { flex: 1; padding: 10px; border-radius: 13px; font-weight: 800; font-size: 14px; }
+.admin-btn.go { background: var(--brand); color: #fff; }
+.admin-btn.go.light { background: var(--soft); color: var(--brand); }
+.admin-btn.no { flex: 0 0 74px; background: var(--card); border: 1.5px solid #fecaca; color: var(--neg); }
+.admin-btn.plain { background: var(--card); border: 1.5px solid var(--line); color: var(--mute); }
+.pill { flex: none; display: inline-block; background: var(--soft); color: var(--pos); font-weight: 800; font-size: 13px; padding: 5px 12px; border-radius: 999px; }
+.pill.amber { background: #fef3c7; color: var(--amber); }
+.pill.red { background: #fee2e2; color: var(--neg); }
+.pill.grey { background: #eef2f0; color: var(--mute); }

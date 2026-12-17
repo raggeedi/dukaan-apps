@@ -15,6 +15,8 @@ import type { Shop } from '../db/schema';
 import { BarcodeScanner } from '../components/BarcodeScanner';
 import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
+import { RenewReminder } from '../access/AccessScreens';
+import { currentAccess } from '../access/access';
 
 const categories = ['All', ...CATEGORIES];
 
@@ -142,6 +144,7 @@ export function SellScreen() {
           </button>
         </div>
       </header>
+      <RenewReminder access={currentAccess()} />
 
       <div className="chips page-chips">
         {categories.map((c) => (
