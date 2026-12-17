@@ -6,11 +6,11 @@
 export const MONTHLY_PRICE = '';
 
 // The Mobile Money number shops send the money to, e.g. '0772 123 456'.
-export const PAY_NUMBER = '';
+export const PAY_NUMBER = '0705 439 300';
 
 // Your WhatsApp number with the country code and no + or spaces,
 // e.g. '256772123456'.
-export const WHATSAPP_NUMBER = '';
+export const WHATSAPP_NUMBER = '8801336046258';
 
 export const blank = (value: string) => value || '______';
 
