@@ -794,3 +794,17 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
 }
 .card-brand img { width: 44px; height: 44px; border-radius: 11px; }
+
+/* Ready-made food photos (picture picker, dish form) and their credits. */
+.food-photo-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.food-photo-grid button { background: var(--card); border-radius: 14px; padding: 4px 4px 6px; border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.food-photo-grid button.active { border-color: var(--brand); }
+.food-photo-grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
+.food-photo-grid small { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; }
+.credit-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.credit-list li { display: flex; gap: 10px; align-items: center; }
+.credit-list img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.credit-list span { display: flex; flex-direction: column; min-width: 0; }
+.credit-list small { color: var(--mute); font-size: 12px; overflow-wrap: anywhere; }
+.pic-preview { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.credits-link { display: block; margin: 4px auto 0; font-size: 13px; }
