@@ -761,15 +761,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 .table-setting-row input { flex: 1; min-width: 0; }
 .settings-card .count-row { margin-top: 10px; }
 
-/* Geeldoon logo: on the login screen and at the bottom of More */
+/* Login screen and bottom of More: the MarketPro icon and name are big,
+   the Geeldoon company logo is small. */
 .brand-header { text-align: center; }
-.brand-logo {
-  width: 220px; max-width: 70%; background: #fff; border-radius: 16px; padding: 10px 14px;
-  margin: 4px auto 10px; display: block;
+.brand-icon { width: 72px; height: 72px; border-radius: 18px; display: block; margin: 4px auto 8px; }
+.brand-company {
+  width: 96px; background: #fff; border-radius: 10px; padding: 4px 8px;
+  display: block; margin: -4px auto 12px;
 }
 .made-by {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 18px 0 28px; color: var(--mute); font-size: 13px;
 }
-.made-by img { width: 120px; }
+.made-by-app { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; color: var(--ink); }
+.made-by-app img { width: 36px; height: 36px; border-radius: 9px; }
+.made-by-company { width: 80px; }
 .made-by a { color: var(--brand); font-weight: 700; }

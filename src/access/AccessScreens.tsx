@@ -73,10 +73,11 @@ export function WelcomeScreen() {
   return (
     <div className="screen">
       <header className="sell-header brand-header">
-        {/* Geeldoon is the company that makes MarketPro: its logo sits on a white card. */}
-        <img className="brand-logo" src="/geeldoon-logo.png" alt="Geeldoon" />
+        {/* The app's own icon and name are big; the Geeldoon company logo is small underneath. */}
+        <img className="brand-icon" src="/icon-192.png" alt="" />
         <h1>MarketPro</h1>
         <p>{mode === 'new' ? t('Welcome! Make an account for your shop.') : t('Welcome back! Log in to your shop.')}</p>
+        <img className="brand-company" src="/geeldoon-logo.png" alt="Geeldoon" />
       </header>
       <div className="report">
         <LanguagePicker />

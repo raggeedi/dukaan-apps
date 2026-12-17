@@ -147,15 +147,20 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
         )}
       </div>
 
-      {/* The Geeldoon logo at the very bottom of More. */}
+      {/* Bottom of More: the app's icon and name, the small Geeldoon logo, and who owns the app. */}
       <footer className="made-by">
-        <img src="/geeldoon-logo.png" alt="Geeldoon" />
-        {/* Cloud Shield Solutions owns the app. */}
+        <span className="made-by-app">
+          <img src="/icon-192.png" alt="" />
+          MarketPro
+        </span>
+        <img className="made-by-company" src="/geeldoon-logo.png" alt="Geeldoon" />
+        {/* Cloud Shield Solutions (USA) owns the app. */}
         <span>
           © {new Date().getFullYear()}{' '}
           <a href="https://netcloudshield.com" target="_blank" rel="noopener noreferrer">
             Cloud Shield Solutions
           </a>
+          , USA
         </span>
       </footer>
 
