@@ -57,6 +57,9 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/settings/settingsActions.ts` | Every write from the More tab: save shop, add/remove staff, set PIN, clear demo data. |
 | `src/lib/pin.ts` | Turns a PIN into a scrambled code (hash) so the real PIN is never saved. |
 | `src/components/BarcodeScanner.tsx` | The camera panel that reads a barcode (uses the ZXing library, works offline). Has a box to type the numbers if the camera can't read it. |
+| `src/i18n/i18n.ts` | Languages (English / Somali). `t('Sales today')` shows the text in the phone's language; the choice is saved on each phone. |
+| `src/i18n/so.ts` | The Somali words, one line per English sentence. Fix a Somali word here. |
+| `src/i18n/LanguagePicker.tsx` | The English / Soomaali buttons on the More tab and the Welcome screen. |
 | `supabase/migrations/…sql` | The cloud database tables and security rules, for later. |
 | `wrangler.jsonc` | Cloudflare settings: upload `dist`, open the app for any address, preview links for PRs. |
 | `vite.config.ts` | Build tool settings, including the offline service worker. |

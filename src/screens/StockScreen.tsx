@@ -5,6 +5,7 @@ import { formatMoney, formatShort } from '../lib/money';
 import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
 import { isKg, lineTotal, stockText } from '../lib/units';
+import { t, tn } from '../i18n/i18n';
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
@@ -40,24 +41,22 @@ export function StockScreen() {
   return (
     <div className="screen">
       <header className="sell-header">
-        <h1>Stock</h1>
-        <p>Stock value {formatShort(value)} at selling price</p>
+        <h1>{t('Stock')}</h1>
+        <p>{t('Stock value {money} at selling price', { money: formatShort(value) })}</p>
         <div className="today two">
           <div>
-            <small>Products</small>
+            <small>{t('Products')}</small>
             <strong>{products.length}</strong>
           </div>
           <div className="warn">
-            <small>Buy soon</small>
-            <strong>
-              {lowCount} item{lowCount === 1 ? '' : 's'}
-            </strong>
+            <small>{t('Buy soon')}</small>
+            <strong>{tn(lowCount, '{n} item', '{n} items')}</strong>
           </div>
         </div>
         <input
           className="search"
           type="search"
-          placeholder="Search products"
+          placeholder={t('Search products')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -65,34 +64,34 @@ export function StockScreen() {
 
       <div className="chips page-chips">
         <button className={!onlyLow ? 'chip active' : 'chip'} onClick={() => setOnlyLow(false)}>
-          All
+          {t('All')}
         </button>
         <button className={onlyLow ? 'chip active' : 'chip'} onClick={() => setOnlyLow(true)}>
-          Buy soon ({lowCount})
+          {t('Buy soon')} ({lowCount})
         </button>
       </div>
 
-      {isLoading && <p className="empty">Loading…</p>}
-      {!isLoading && products.length === 0 && <p className="empty">No products found.</p>}
+      {isLoading && <p className="empty">{t('Loading…')}</p>}
+      {!isLoading && products.length === 0 && <p className="empty">{t('No products found.')}</p>}
 
       {/* Products at or below their warning level, with a quick Restock button. */}
       {low.length > 0 && (
         <section className="buy-soon">
-          <h2>Buy soon</h2>
+          <h2>{t('Buy soon')}</h2>
           {low.map((p) => (
             <div className="buy-row" key={p.id}>
               <span className="product-emoji">{p.emoji ?? '📦'}</span>
               <span className="buy-row-text">
                 {p.name}
-                <small>{p.on_hand <= 0 ? 'None left' : `Only ${stockText(p.on_hand, p.unit)} left`}</small>
+                <small>{p.on_hand <= 0 ? t('None left') : t('Only {qty} left', { qty: stockText(p.on_hand, p.unit) })}</small>
               </span>
-              <button onClick={() => setSelected(p)}>Restock</button>
+              <button onClick={() => setSelected(p)}>{t('Restock')}</button>
             </div>
           ))}
         </section>
       )}
 
-      {rest.length > 0 && <h2 className="section-title">Everything else</h2>}
+      {rest.length > 0 && <h2 className="section-title">{t('Everything else')}</h2>}
       <div className="stock-list">
         {rest.map((p) => (
           <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
@@ -107,14 +106,14 @@ export function StockScreen() {
             <span className="stock-count">
               {/* "24.5" over "kg" for a kg product, "12" over "in stock" for pieces. */}
               {isKg(p) ? stockText(p.on_hand, p.unit).replace(' kg', '') : p.on_hand}
-              <small>{isKg(p) ? 'kg' : 'in stock'}</small>
+              <small>{isKg(p) ? 'kg' : t('in stock')}</small>
             </span>
           </button>
         ))}
       </div>
 
       <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
-        <strong>+ New product</strong>
+        <strong>+ {t('New product')}</strong>
       </button>
 
       {selected && <RestockSheet product={selected} onClose={() => setSelected(null)} />}

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
-import { dayStart, parseDbTime, sameDay, toDbTime } from '../lib/dates';
+import { dayStart, monthYear, parseDbTime, sameDay, toDbTime } from '../lib/dates';
+import { getLang, t } from '../i18n/i18n';
 
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+// Monday first.
+const WEEKDAYS = { en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'], so: ['Is', 'Ta', 'Ar', 'Kh', 'Ji', 'Sa', 'Ax'] };
 
 // A month calendar to pick a day for the Report. Days with sales get a
 // green dot. Days after today can't be picked.
@@ -40,22 +42,22 @@ export function CalendarSheet({
   // Empty boxes before day 1, so it lands under the right weekday (Monday first).
   const blanks = (month.getDay() + 6) % 7;
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const title = month.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const title = monthYear(month);
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet calendar" onClick={(e) => e.stopPropagation()}>
         <div className="cal-head">
-          <button onClick={() => setMonth(prevMonth)} aria-label="Month before">
+          <button onClick={() => setMonth(prevMonth)} aria-label={t('Month before')}>
             ‹
           </button>
           <strong>{title}</strong>
-          <button onClick={() => setMonth(nextMonth)} disabled={isThisMonth} aria-label="Month after">
+          <button onClick={() => setMonth(nextMonth)} disabled={isThisMonth} aria-label={t('Month after')}>
             ›
           </button>
         </div>
         <div className="cal-grid">
-          {WEEKDAYS.map((w) => (
+          {WEEKDAYS[getLang()].map((w) => (
             <small key={w}>{w}</small>
           ))}
           {Array.from({ length: blanks }, (_, i) => (
@@ -76,7 +78,7 @@ export function CalendarSheet({
           })}
         </div>
         <p className="sheet-note">
-          <span className="cal-dot" /> green dot = there were sales that day. Tap a day to see it.
+          <span className="cal-dot" /> {t('green dot = there were sales that day. Tap a day to see it.')}
         </p>
       </div>
     </div>

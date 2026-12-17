@@ -13,6 +13,7 @@ import {
 import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { t, tWord } from '../i18n/i18n';
 
 type Props = { customerId: string; onClose: () => void };
 
@@ -42,36 +43,36 @@ export function CustomerSheet({ customerId, onClose }: Props) {
         <div className="sheet-header">
           <h2>{client?.name}</h2>
           <button className="link-button" onClick={onClose}>
-            Close
+            {t('Close')}
           </button>
         </div>
-        <p className="sheet-note">{client?.phone ?? 'No phone'}</p>
+        <p className="sheet-note">{client?.phone ?? t('No phone')}</p>
 
         {/* Above 0: you demand money from the client. Below 0: they demand it from you. */}
         <div className={balance > 0 ? 'change-box credit' : balance < 0 ? 'change-box demand' : 'change-box'}>
-          <span>{balance > 0 ? 'You demand' : balance < 0 ? 'Client demands' : 'Clear'}</span>
+          <span>{balance > 0 ? t('You demand') : balance < 0 ? t('Client demands') : t('Clear')}</span>
           <strong>{formatMoney(Math.abs(balance))}</strong>
         </div>
         {balance > 0 && client?.phone && (
           <button className="whatsapp-button" onClick={() => sendCreditReminder(customerId)}>
-            <WhatsAppIcon size={22} /> Send reminder on WhatsApp
+            <WhatsAppIcon size={22} /> {t('Send reminder on WhatsApp')}
           </button>
         )}
-        {balance < 0 && <p className="sheet-note">This is taken off their next purchase automatically.</p>}
+        {balance < 0 && <p className="sheet-note">{t('This is taken off their next purchase automatically.')}</p>}
 
         {balance > 0 && (
           <>
-            <h3>Record payment</h3>
+            <h3>{t('Record payment')}</h3>
             <div className="count-row">
               <input
                 type="number"
                 inputMode="numeric"
-                placeholder="Amount paid"
+                placeholder={t('Amount paid')}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
               <button className="secondary-button" onClick={() => setAmount(String(balance))}>
-                All
+                {t('All')}
               </button>
             </div>
             <div className="pay-methods" style={{ marginTop: 10 }}>
@@ -82,18 +83,19 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                   onClick={() => setPaidBy(m.id)}
                 >
                   <span>{m.icon}</span>
-                  {m.label}
+                  {tWord(m.label)}
                 </button>
               ))}
             </div>
             <button className="primary-button" disabled={value <= 0} onClick={savePayment}>
-              Save payment{value > 0 ? ` · ${formatMoney(value)}` : ''}
+              {t('Save payment')}
+              {value > 0 ? ` · ${formatMoney(value)}` : ''}
             </button>
           </>
         )}
 
-        <h3>History</h3>
-        {entries.length === 0 && <p className="sheet-note">No credit yet.</p>}
+        <h3>{t('History')}</h3>
+        {entries.length === 0 && <p className="sheet-note">{t('No credit yet.')}</p>}
         {/* History by day: "Mon 14 Dec", then that day's entries with what was bought. */}
         {groupByDay(entries).map((d) => (
           <div key={d.day}>

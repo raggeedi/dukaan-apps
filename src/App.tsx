@@ -14,6 +14,7 @@ import { LockedScreen, NewPasswordScreen, WaitingScreen, WelcomeScreen } from '.
 import { passwordRecovery } from './sync/supabase';
 import { currentAccess, isAdmin, refreshAccess } from './access/access';
 import { whenStarted } from './sync/account';
+import { t, useLang } from './i18n/i18n';
 
 // How often the app looks again at whether the shop may be used:
 // the clock every minute (offline too), and the online dates every 30 minutes.
@@ -23,6 +24,8 @@ const ONLINE_MS = 30 * 60_000;
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
   const [tab, setTab] = useState('sell');
+  // The phone's language (More → Language). Changing it redraws every screen.
+  useLang();
 
   // The shop's settings. When the currency changes in More, this query
   // re-runs, the whole app redraws, and every amount shows the new currency.
@@ -71,7 +74,7 @@ export function App() {
     );
   }
 
-  const shopName = shops[0]?.name ?? 'Your shop';
+  const shopName = shops[0]?.name ?? t('Your shop');
   if (access.kind !== 'open' && access.kind !== 'active') {
     return (
       <div className="app">

@@ -4,6 +4,7 @@ import type { Customer } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS, type PaymentMethod } from '../lib/payments';
 import { addCustomer } from '../customers/customerActions';
+import { t, tWord } from '../i18n/i18n';
 
 export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
@@ -70,10 +71,10 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.
-  let confirmLabel = `Confirm payment · ${formatMoney(toPay)}`;
-  if (cashEntered && isClient && difference < 0) confirmLabel = `Confirm · You demand ${formatMoney(-difference)}`;
+  let confirmLabel = t('Confirm payment · {money}', { money: formatMoney(toPay) });
+  if (cashEntered && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: formatMoney(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
-    confirmLabel = `Confirm · Client demands ${formatMoney(difference)}`;
+    confirmLabel = t('Confirm · Client demands {money}', { money: formatMoney(difference) });
 
   async function saveNewClient() {
     if (newName.trim() === '') return;
@@ -99,21 +100,21 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
     <div className="sheet-backdrop" onClick={onBack}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>Checkout</h2>
+          <h2>{t('Checkout')}</h2>
           <button className="link-button" onClick={onBack}>
-            Back to cart
+            {t('Back to cart')}
           </button>
         </div>
         <div className="checkout-total">{formatMoney(total)}</div>
 
         {/* ---- 1. Who is buying ---- */}
-        <h3>Who is buying?</h3>
+        <h3>{t('Who is buying?')}</h3>
         <div className="segmented">
           <button className={buyer === 'walkin' ? 'active' : ''} onClick={() => setBuyer('walkin')}>
-            🚶 Walk-in
+            🚶 {t('Walk-in')}
           </button>
           <button className={buyer === 'client' ? 'active' : ''} onClick={() => setBuyer('client')}>
-            👤 Client
+            👤 {t('Client')}
           </button>
         </div>
 
@@ -121,7 +122,7 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
           <div className="client-picker">
             <input
               type="search"
-              placeholder="Search name or phone"
+              placeholder={t('Search name or phone')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -136,44 +137,44 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
               </button>
             ))}
             <button className="link-button" onClick={() => setAddingClient(true)}>
-              + Add new client
+              + {t('Add new client')}
             </button>
           </div>
         )}
 
         {buyer === 'client' && addingClient && (
           <div className="client-picker">
-            <input placeholder="Client name" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+            <input placeholder={t('Client name')} value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
             <input
-              placeholder="Phone (optional)"
+              placeholder={t('Phone (optional)')}
               inputMode="tel"
               value={newPhone}
               onChange={(e) => setNewPhone(e.target.value)}
             />
             <div className="count-row">
               <button className="link-button" onClick={() => setAddingClient(false)}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button className="secondary-button" disabled={newName.trim() === ''} onClick={saveNewClient}>
-                Save client
+                {t('Save client')}
               </button>
             </div>
           </div>
         )}
 
         {isClient && balance > 0 && (
-          <p className="sheet-note">You already demand {formatMoney(balance)} from this client.</p>
+          <p className="sheet-note">{t('You already demand {money} from this client.', { money: formatMoney(balance) })}</p>
         )}
         {isClient && clientCredit > 0 && (
           <div className="change-box demand">
-            <span>Client's money used</span>
+            <span>{t("Client's money used")}</span>
             <strong>−{formatMoney(clientCredit)}</strong>
           </div>
         )}
-        {clientCredit > 0 && <p className="sheet-note">Left to pay now: {formatMoney(toPay)}</p>}
+        {clientCredit > 0 && <p className="sheet-note">{t('Left to pay now: {money}', { money: formatMoney(toPay) })}</p>}
 
         {/* ---- 2. How are they paying ---- */}
-        <h3>How are they paying?</h3>
+        <h3>{t('How are they paying?')}</h3>
         <div className="pay-methods">
           {PAYMENT_METHODS.map((m) => (
             <button
@@ -182,7 +183,7 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
               onClick={() => setPaidBy(m.id)}
             >
               <span>{m.icon}</span>
-              {m.label}
+              {tWord(m.label)}
             </button>
           ))}
         </div>
@@ -190,21 +191,21 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
         {/* ---- 3. Cash given and change (cash only) ---- */}
         {paidBy === 'cash' && (
           <>
-            <h3>Cash given</h3>
+            <h3>{t('Cash given')}</h3>
             <div className="cash-display" aria-live="polite">
-              <small>Tap the amount the buyer handed you</small>
+              <small>{t('Tap the amount the buyer handed you')}</small>
               <strong>{formatMoney(given)}</strong>
             </div>
             <div className="quick-cash">
               {quickAmounts.map((n, i) => (
                 <button key={i} onClick={() => setCashGiven(String(n))}>
-                  {i === 0 ? 'Exact' : n.toLocaleString('en-US')}
+                  {i === 0 ? t('Exact') : n.toLocaleString('en-US')}
                 </button>
               ))}
             </div>
             <div className="keypad">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'].map((k) => (
-                <button key={k} onClick={() => pressKey(k)} aria-label={k === '⌫' ? 'Delete last number' : k}>
+                <button key={k} onClick={() => pressKey(k)} aria-label={k === '⌫' ? t('Delete last number') : k}>
                   {k}
                 </button>
               ))}
@@ -214,23 +215,23 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
             {cashEntered && difference > 0 && isClient && (
               <div className="segmented extra-choice">
                 <button className={keepExtra ? 'active' : ''} onClick={() => setKeepExtra(true)}>
-                  Keep in book
+                  {t('Keep in book')}
                 </button>
                 <button className={!keepExtra ? 'active' : ''} onClick={() => setKeepExtra(false)}>
-                  Give change
+                  {t('Give change')}
                 </button>
               </div>
             )}
             {cashEntered && difference > 0 && isClient && keepExtra ? (
               <div className="change-box demand">
-                <span>Client demands</span>
+                <span>{t('Client demands')}</span>
                 <strong>{formatMoney(difference)}</strong>
               </div>
             ) : (
               cashEntered &&
               difference >= 0 && (
                 <div className="change-box">
-                  <span>Change to give</span>
+                  <span>{t('Change to give')}</span>
                   <strong>{formatMoney(difference)}</strong>
                 </div>
               )
@@ -239,12 +240,12 @@ export function CheckoutSheet({ total, onConfirm, onBack }: Props) {
             {/* Paid less. Client: you demand the rest. Walk-in: not allowed. */}
             {cashEntered && difference < 0 && (
               <div className={isClient ? 'change-box credit' : 'change-box short'}>
-                <span>{isClient ? 'You demand' : 'Still short'}</span>
+                <span>{isClient ? t('You demand') : t('Still short')}</span>
                 <strong>{formatMoney(-difference)}</strong>
               </div>
             )}
             {cashEntered && difference < 0 && !isClient && (
-              <p className="sheet-note">Choose a client to demand the rest later.</p>
+              <p className="sheet-note">{t('Choose a client to demand the rest later.')}</p>
             )}
           </>
         )}

@@ -8,6 +8,7 @@ import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
+import { t, tn, tWord } from '../i18n/i18n';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -64,30 +65,30 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     [start, end],
   );
 
-  const shopName = shops[0]?.name ?? 'My Shop';
+  const shopName = shops[0]?.name ?? t('My Shop');
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0]?.profit ?? 0;
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.
-  const title = sameDay(day, new Date()) ? `Today · ${formatDay(day)}` : formatDay(day);
-  const salesWord = (n: number) => `${n} ${n === 1 ? 'sale' : 'sales'}`;
+  const title = sameDay(day, new Date()) ? `${t('Today')} · ${formatDay(day)}` : formatDay(day);
+  const salesWord = (n: number) => tn(n, '{n} sale', '{n} sales');
 
   // The same summary as a short text message, for WhatsApp.
   function summaryText() {
-    const lines = [`*${shopName} · ${title}*`, `Sales: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
-    if (isOwner) lines.push(`Profit: ${formatMoney(profit)}`);
+    const lines = [`*${shopName} · ${title}*`, `${t('Sales')}: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
+    if (isOwner) lines.push(`${t('Profit')}: ${formatMoney(profit)}`);
     lines.push('');
-    for (const m of PAYMENT_METHODS) lines.push(`${m.label}: ${formatMoney(moneyFor(m.id))}`);
-    lines.push(`Sold on credit: ${formatMoney(totals.credit_given)}`);
-    lines.push(`Cash in the drawer: ${formatMoney(moneyFor('cash'))}`);
+    for (const m of PAYMENT_METHODS) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
+    lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
+    lines.push(`${t('Cash in the drawer')}: ${formatMoney(moneyFor('cash'))}`);
     if (isOwner && byStaff.length > 0) {
       lines.push('');
-      for (const s of byStaff) lines.push(`${s.name ?? 'Unknown'}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
+      for (const s of byStaff) lines.push(`${s.name ?? t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
     }
     if (items.length > 0) {
       const top = items.slice(0, 5).map((i) => `${i.name} ${qtyNice(i.qty, i.unit)}`);
-      const more = items.length > 5 ? ` +${items.length - 5} more` : '';
-      lines.push('', `Items: ${top.join(', ')}${more}`);
+      const more = items.length > 5 ? ` ${t('+{n} more', { n: items.length - 5 })}` : '';
+      lines.push('', `${t('Items')}: ${top.join(', ')}${more}`);
     }
     return lines.join('\n');
   }
@@ -105,55 +106,55 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
         <div className="sheet-header">
           <h2>{title}</h2>
           <button className="link-button no-print" onClick={onClose}>
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <div className="summary-total">
-          <small>{shopName} · total sales</small>
+          <small>{shopName} · {t('total sales')}</small>
           <strong>{formatMoney(totals.sales)}</strong>
           <span>
             {salesWord(totals.count)}
             {isOwner && (
               <>
                 {' '}
-                · profit <b className="c-pos">{formatMoney(profit)}</b>
+                · {t('profit')} <b className="c-pos">{formatMoney(profit)}</b>
               </>
             )}
           </span>
         </div>
 
-        <h3>Money in</h3>
+        <h3>{t('Money in')}</h3>
         {PAYMENT_METHODS.map((m) => (
           <div className="history-row" key={m.id}>
             <span>
-              {m.icon} {m.label}
+              {m.icon} {tWord(m.label)}
             </span>
             <strong>{formatMoney(moneyFor(m.id))}</strong>
           </div>
         ))}
         <div className="history-row">
-          <span>📒 Sold on credit</span>
+          <span>📒 {t('Sold on credit')}</span>
           <strong className="c-amb">{formatMoney(totals.credit_given)}</strong>
         </div>
 
-        <h3>Cash in the drawer</h3>
+        <h3>{t('Cash in the drawer')}</h3>
         <div className="history-row">
           <span>
-            Should be in the drawer
-            <small>cash sales − change + credit paid back in cash</small>
+            {t('Should be in the drawer')}
+            <small>{t('cash sales − change + credit paid back in cash')}</small>
           </span>
           <strong>{formatMoney(moneyFor('cash'))}</strong>
         </div>
 
         {isOwner && (
           <>
-            <h3>By staff</h3>
-            {byStaff.length === 0 && <p className="sheet-note">No sales yet today.</p>}
+            <h3>{t('By staff')}</h3>
+            {byStaff.length === 0 && <p className="sheet-note">{t('No sales yet today.')}</p>}
             {byStaff.map((s) => (
               <div className="history-row" key={s.staff_id ?? 'unknown'}>
                 <span>
-                  {s.name ?? 'Unknown'}
+                  {s.name ?? t('Unknown')}
                   <small>{salesWord(s.count)}</small>
                 </span>
                 <strong>{formatMoney(s.amount)}</strong>
@@ -162,8 +163,8 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
           </>
         )}
 
-        <h3>Items sold</h3>
-        {items.length === 0 && <p className="sheet-note">Nothing sold yet today.</p>}
+        <h3>{t('Items sold')}</h3>
+        {items.length === 0 && <p className="sheet-note">{t('Nothing sold yet today.')}</p>}
         {items.map((i) => (
           <div className="history-row" key={i.product_id}>
             <span>
@@ -175,10 +176,10 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
 
         <div className="row-buttons summary-buttons no-print">
           <button className="primary-button" onClick={shareOnWhatsApp}>
-            Share on WhatsApp
+            {t('Share on WhatsApp')}
           </button>
           <button className="secondary-button" onClick={() => window.print()}>
-            Print / PDF
+            {t('Print / PDF')}
           </button>
         </div>
       </div>

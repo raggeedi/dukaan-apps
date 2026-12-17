@@ -13,6 +13,7 @@ import { passwordRecovery, supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
+import { t, tn } from '../i18n/i18n';
 
 const connector = new SupabaseConnector();
 
@@ -125,7 +126,7 @@ export async function sendPasswordEmail(email: string) {
 // The "Set a new password" screen: save it, then carry on logged in.
 export async function setNewPassword(password: string) {
   const { data } = await supabase!.auth.getSession();
-  if (!data.session) throw new Error('This link has expired. Go back and tap "Forgot password?" again.');
+  if (!data.session) throw new Error(t('This link has expired. Go back and tap "Forgot password?" again.'));
   const { error } = await supabase!.auth.updateUser({ password });
   if (error) throw error;
   if (!isOnlineShop()) await finishLogin(data.session.user.id);
@@ -207,7 +208,7 @@ async function refreshRole(userId: string) {
     .eq('user_id', userId)
     .maybeSingle();
   if (error) return; // probably offline: keep the saved role
-  if (!data) throw new Error('You are no longer a member of this shop. Ask the owner, or log out.');
+  if (!data) throw new Error(t('You are no longer a member of this shop. Ask the owner, or log out.'));
   setOnlineLogin(data.role, userId);
 }
 
@@ -222,7 +223,11 @@ export async function logOut() {
   if (
     count > 0 &&
     !window.confirm(
-      `${count} change${count === 1 ? ' has' : 's have'} not gone online yet. Logging out now deletes ${count === 1 ? 'it' : 'them'} from this phone.\n\nConnect to the internet and wait for "Up to date" first.\n\nLog out anyway?`,
+      tn(
+        count,
+        '1 change has not gone online yet. Logging out now deletes it from this phone.\n\nConnect to the internet and wait for "Up to date" first.\n\nLog out anyway?',
+        '{n} changes have not gone online yet. Logging out now deletes them from this phone.\n\nConnect to the internet and wait for "Up to date" first.\n\nLog out anyway?',
+      ),
     )
   ) {
     return;

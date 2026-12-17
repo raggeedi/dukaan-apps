@@ -3,6 +3,7 @@ import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { formatDay, parseDbTime } from '../lib/dates';
 import { ITEM_LABEL_SQL } from '../lib/units';
+import { t, tWord } from '../i18n/i18n';
 
 // One line of a client's credit history, with what they bought when it was a sale.
 export type HistoryEntry = {
@@ -37,10 +38,12 @@ export function groupByDay(entries: HistoryEntry[]) {
 
 // Plain words for one entry, used on the page and in the message.
 export function entryLabel(e: HistoryEntry) {
-  const method = PAYMENT_METHODS.find((m) => m.id === e.paid_by)?.label ?? '';
-  if (!e.sale_id) return `Paid · ${method}`;
-  return e.amount > 0 ? 'Bought on credit' : 'Paid extra on a sale';
+  if (!e.sale_id) return `${t('Paid')} · ${methodName(e.paid_by)}`;
+  return e.amount > 0 ? t('Bought on credit') : t('Paid extra on a sale');
 }
+
+// "Cash", "Airtel Money": the payment method's name in the phone's language.
+const methodName = (id: string | null) => tWord(PAYMENT_METHODS.find((m) => m.id === id)?.label ?? '');
 
 // The country code for WhatsApp, guessed from the shop's money.
 const COUNTRY_CODE: Record<string, string> = { UGX: '256', KES: '254', TZS: '255', RWF: '250', BDT: '880' };
@@ -56,19 +59,20 @@ export function whatsAppNumber(phone: string, currency: string) {
 // Only the last 10 days with entries are listed, so the message stays short.
 export function reminderText(shopName: string, clientName: string, balance: number, entries: HistoryEntry[]) {
   const days = groupByDay(entries);
-  const lines = [`Hello ${clientName} 👋`, `This is *${shopName}*. Here is your credit:`];
+  const lines = [t('Hello {name} 👋', { name: clientName }), t('This is *{shop}*. Here is your credit:', { shop: shopName })];
   for (const d of days.slice(0, 10)) {
     lines.push('', `*${d.day}*`);
     for (const e of d.entries) {
       const money = formatMoney(Math.abs(e.amount));
-      if (!e.sale_id) lines.push(`You paid ${money} (${entryLabel(e).replace('Paid · ', '').toLowerCase()})`);
-      else if (e.amount > 0) lines.push(`${e.items ? `${e.items} → ` : ''}on credit ${money}`);
-      else lines.push(`${e.items ? `${e.items} → ` : ''}you paid ${money} extra`);
+      const bought = e.items ? `${e.items} → ` : '';
+      if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
+      else if (e.amount > 0) lines.push(bought + t('on credit {money}', { money }));
+      else lines.push(bought + t('you paid {money} extra', { money }));
     }
   }
-  if (days.length > 10) lines.push('', '…and older entries');
-  lines.push('', `*Balance: ${formatMoney(balance)}*`);
-  lines.push('You can pay in cash, MTN MoMo or Airtel Money. Thank you! 🙏');
+  if (days.length > 10) lines.push('', t('…and older entries'));
+  lines.push('', `*${t('Balance: {money}', { money: formatMoney(balance) })}*`);
+  lines.push(t('You can pay in cash, MTN MoMo or Airtel Money. Thank you! 🙏'));
   return lines.join('\n');
 }
 
@@ -85,7 +89,7 @@ export async function sendCreditReminder(customerId: string) {
   );
   const entries = await db.getAll<HistoryEntry>(HISTORY_SQL, [customerId]);
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
-  const text = reminderText(shop?.name ?? 'My Shop', client.name, balance, entries);
+  const text = reminderText(shop?.name ?? t('My Shop'), client.name, balance, entries);
   const url = `https://wa.me/${whatsAppNumber(client.phone, shop?.currency ?? 'UGX')}?text=${encodeURIComponent(text)}`;
   if (tab) tab.location.href = url;
   else window.location.href = url;

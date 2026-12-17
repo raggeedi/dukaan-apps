@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
+import { t } from '../i18n/i18n';
 
 type Props = {
   onFound: (code: string) => void; // called once with the barcode text
@@ -42,7 +43,7 @@ export function BarcodeScanner({ onFound, onClose }: Props) {
         controls = c;
         if (stopped) c.stop(); // the panel was closed while the camera was starting
       })
-      .catch(() => setError('Could not open the camera. Allow camera access, or type the barcode below.'));
+      .catch(() => setError(t('Could not open the camera. Allow camera access, or type the barcode below.')));
 
     // When the panel closes, switch the camera off.
     return () => {
@@ -54,9 +55,9 @@ export function BarcodeScanner({ onFound, onClose }: Props) {
   return (
     <div className="scanner">
       <div className="scanner-top">
-        <strong>Scan barcode</strong>
+        <strong>{t('Scan barcode')}</strong>
         <button type="button" className="link-button light" onClick={onClose}>
-          Close
+          {t('Close')}
         </button>
       </div>
 
@@ -66,7 +67,7 @@ export function BarcodeScanner({ onFound, onClose }: Props) {
         <div className="scanner-frame" />
       </div>
 
-      <p className="scanner-help">{error || 'Hold the barcode inside the box.'}</p>
+      <p className="scanner-help">{error || t('Hold the barcode inside the box.')}</p>
 
       {/* For when the camera can't read it: type the numbers instead. */}
       <form
@@ -78,12 +79,12 @@ export function BarcodeScanner({ onFound, onClose }: Props) {
       >
         <input
           inputMode="numeric"
-          placeholder="Or type the numbers"
+          placeholder={t('Or type the numbers')}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
         <button type="submit" className="primary-button" disabled={!typed.trim()}>
-          Use
+          {t('Use')}
         </button>
       </form>
     </div>

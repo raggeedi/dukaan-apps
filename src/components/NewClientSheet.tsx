@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { addCustomer } from '../customers/customerActions';
+import { t } from '../i18n/i18n';
 
 // A small form to add a client from the Credit tab.
 export function NewClientSheet({ onClose }: { onClose: () => void }) {
@@ -17,19 +18,19 @@ export function NewClientSheet({ onClose }: { onClose: () => void }) {
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="sheet-header">
-          <h2>New client</h2>
-          <button type="button" className="link-button" onClick={onClose}>Cancel</button>
+          <h2>{t('New client')}</h2>
+          <button type="button" className="link-button" onClick={onClose}>{t('Cancel')}</button>
         </div>
         <label>
-          Name *
+          {t('Name')} *
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </label>
         <label>
-          Phone
-          <input value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="optional" />
+          {t('Phone')}
+          <input value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder={t('optional')} />
         </label>
         <button className="primary-button" type="submit" disabled={name.trim() === ''}>
-          Save client
+          {t('Save client')}
         </button>
       </form>
     </div>
