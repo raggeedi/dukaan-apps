@@ -34,13 +34,13 @@ function timeAt(daysAgo: number, hour: number, minute: number) {
   return d.toISOString().slice(0, 19).replace('T', ' ');
 }
 
-type ProductRow = { id: string; name: string; price: number; cost_price: number | null };
+type ProductRow = { id: string; name: string; unit: string | null; price: number; cost_price: number | null };
 
 export async function seedDemoSales() {
   const row = await db.get<{ count: number }>('SELECT count(*) AS count FROM sales');
   if (row.count > 0) return; // There are already sales: do nothing.
 
-  const products = await db.getAll<ProductRow>('SELECT id, name, price, cost_price FROM products ORDER BY name');
+  const products = await db.getAll<ProductRow>('SELECT id, name, unit, price, cost_price FROM products ORDER BY name');
   if (products.length === 0) return;
   const random = makeRandom(42);
   const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
@@ -68,14 +68,15 @@ export async function seedDemoSales() {
       for (let n = 0; n < salesToday; n++) {
         const createdAt = timeAt(daysAgo, 8 + Math.floor(random() * 11), Math.floor(random() * 60));
 
-        // Pick 1-3 different products, 1-3 of each.
+        // Pick 1-3 different products, 1-3 of each (¼ to 1½ kg of a kg product).
         const lines = new Map<string, { p: ProductRow; qty: number }>();
         const count = 1 + Math.floor(random() * 3);
         for (let i = 0; i < count; i++) {
           const p = pick(products);
-          lines.set(p.id, { p, qty: (lines.get(p.id)?.qty ?? 0) + 1 + Math.floor(random() * 3) });
+          const more = p.unit === 'kg' ? 0.25 * (1 + Math.floor(random() * 6)) : 1 + Math.floor(random() * 3);
+          lines.set(p.id, { p, qty: (lines.get(p.id)?.qty ?? 0) + more });
         }
-        const total = [...lines.values()].reduce((sum, l) => sum + l.qty * l.p.price, 0);
+        const total = [...lines.values()].reduce((sum, l) => sum + Math.round(l.qty * l.p.price), 0);
 
         // Who and how: mostly walk-ins paying cash, some mobile money,
         // and about a third are clients (who sometimes pay less or more).
@@ -153,8 +154,12 @@ export async function seedDemoSales() {
         'SELECT COALESCE(SUM(qty_change), 0) AS onHand FROM stock_moves WHERE product_id = ?',
         [p.id],
       );
-      const target = ['Bread', 'Cooking oil 1L', 'Matchbox'].includes(p.name) ? 3 : 15 + Math.floor(random() * 16);
-      const qty = target - onHand;
+      // Rice (sold by kg) ends low too, at 1.75 kg; other kg products at 24.5 kg.
+      const target =
+        p.unit === 'kg'
+          ? p.name === 'Rice' ? 1.75 : 24.5
+          : ['Bread', 'Cooking oil 1L', 'Matchbox'].includes(p.name) ? 3 : 15 + Math.floor(random() * 16);
+      const qty = Math.round((target - onHand) * 10000) / 10000;
       if (qty !== 0) {
         await tx.execute(
           `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, created_at)

@@ -1,17 +1,20 @@
 import type { CartLine } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
+import { isKg, kgNice, lineTotal } from '../lib/units';
 
 type Props = {
   lines: CartLine[];
   total: number;
   onAdd: (line: CartLine) => void;
   onRemoveOne: (line: CartLine) => void;
+  onTapWeight: (line: CartLine) => void; // a kg line: type the weight
   onFinish: () => void;
   onClose: () => void;
 };
 
 // The panel that slides up from the bottom and lists what is in the cart.
-export function CartSheet({ lines, total, onAdd, onRemoveOne, onFinish, onClose }: Props) {
+// For kg products − and + change by ¼ kg, and tapping the weight lets you type it.
+export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onFinish, onClose }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       {/* stopPropagation: a tap inside the sheet should not close it */}
@@ -21,21 +24,31 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onFinish, onClose 
           <button className="link-button" onClick={onClose}>Close</button>
         </div>
 
-        {lines.map((line) => (
-          <div className="cart-line" key={line.product.id}>
-            <span className="cart-line-name">
-              {line.product.emoji} {line.product.name}
-            </span>
-            <div className="qty-controls">
-              <button onClick={() => onRemoveOne(line)} aria-label="Remove one">−</button>
-              <span>{line.qty}</span>
-              <button onClick={() => onAdd(line)} aria-label="Add one">+</button>
+        {lines.map((line) => {
+          const kg = isKg(line.product);
+          return (
+            <div className="cart-line" key={line.product.id}>
+              <span className="cart-line-name">
+                {line.product.emoji} {line.product.name}
+                {kg && <small>{formatMoney(line.product.price ?? 0)} / kg</small>}
+              </span>
+              <div className="qty-controls">
+                <button onClick={() => onRemoveOne(line)} aria-label={kg ? 'Quarter kg less' : 'Remove one'}>−</button>
+                {kg ? (
+                  <button className="qty-tap" onClick={() => onTapWeight(line)} aria-label="Type the weight">
+                    {kgNice(line.qty)}
+                  </button>
+                ) : (
+                  <span>{line.qty}</span>
+                )}
+                <button onClick={() => onAdd(line)} aria-label={kg ? 'Quarter kg more' : 'Add one'}>+</button>
+              </div>
+              <span className="cart-line-total">
+                {formatMoney(lineTotal(line.qty, line.product.price ?? 0))}
+              </span>
             </div>
-            <span className="cart-line-total">
-              {formatMoney(line.qty * (line.product.price ?? 0))}
-            </span>
-          </div>
-        ))}
+          );
+        })}
 
         <div className="cart-total">
           <span>Total</span>

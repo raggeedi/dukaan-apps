@@ -12,13 +12,17 @@ const products = new Table({
   name: column.text,
   barcode: column.text,
   // Selling price in whole money units (e.g. 500 means UGX 500).
+  // For a product sold by weight it is the price of 1 kg.
   price: column.integer,
+  // 'piece' (bread, soap) or 'kg' (maize, rice sold by weight).
+  // Empty for old products, which are sold by the piece.
+  unit: column.text,
   // Buying price: what the shop pays for one. Optional, used for profit.
   cost_price: column.integer,
   category: column.text,
   emoji: column.text,
-  // Show a "low stock" warning when stock falls to this number.
-  low_stock_at: column.integer,
+  // Show a "low stock" warning when stock falls to this number (kg for kg products).
+  low_stock_at: column.real,
   created_at: column.text,
 });
 
@@ -31,7 +35,8 @@ const stock_moves = new Table(
     shop_id: column.text,
     product_id: column.text,
     // +10 when 10 arrive, -2 when 2 are sold, +/- for a count correction.
-    qty_change: column.integer,
+    // For kg products this is kg and can be a fraction: -0.5 = half a kg sold.
+    qty_change: column.real,
     // 'restock', 'sale' or 'adjust' (a correction after counting the shelf).
     reason: column.text,
     // Who made this change (staff id). Empty for old rows.
@@ -81,7 +86,9 @@ const sale_items = new Table(
     shop_id: column.text,
     sale_id: column.text,
     product_id: column.text,
-    qty: column.integer,
+    // How many, or how many kg (0.5) for a kg product.
+    qty: column.real,
+    // Price of one piece, or of 1 kg.
     unit_price: column.integer,
     // The buying price at the moment of sale (empty if unknown), for profit.
     unit_cost: column.integer,

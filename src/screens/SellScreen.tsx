@@ -16,6 +16,8 @@ import { BarcodeScanner } from '../components/BarcodeScanner';
 import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
+import { WeighSheet } from '../components/WeighSheet';
+import { isKg } from '../lib/units';
 import { currentAccess } from '../access/access';
 
 const categories = ['All', ...CATEGORIES];
@@ -28,6 +30,8 @@ export function SellScreen() {
   const [message, setMessage] = useState('');
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false); // the New product form is open
+  // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
+  const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
   const cart = useCart();
   const { staff, isOwner } = useSession();
   const { data: shops } = useQuery<Shop>(
@@ -77,8 +81,14 @@ export function SellScreen() {
   // Called when the camera reads a barcode: find that product and put it in the cart.
   async function gotBarcode(code: string) {
     setScanning(false);
-    const product = await db.getOptional<Product>('SELECT * FROM products WHERE barcode = ?', [code]);
-    if (product) {
+    const product = await db.getOptional<SellProduct>(
+      `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
+       FROM products p WHERE p.barcode = ?`,
+      [code],
+    );
+    if (product && isKg(product)) {
+      setWeighing({ product, editing: false });
+    } else if (product) {
       cart.add(product);
       showMessage(`Added ${product.name}`);
     } else {
@@ -86,6 +96,17 @@ export function SellScreen() {
       showMessage(`No product has barcode ${code}. Tap + New product to add it.`);
     }
   }
+
+  // Tapping a tile: a piece product goes straight in, a kg product asks how much.
+  function tapProduct(p: Product) {
+    if (isKg(p)) setWeighing({ product: p, editing: false });
+    else cart.add(p);
+  }
+
+  // Stock of a product right now (from the grid's query), for the How much panel.
+  // (A product hidden by the search box still has the stock it was added with.)
+  const onHandOf = (p: Product) =>
+    products.find((x) => x.id === p.id)?.on_hand ?? (p as Partial<SellProduct>).on_hand ?? 0;
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
@@ -159,7 +180,7 @@ export function SellScreen() {
 
       <div className="product-grid">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => cart.add(p)} />
+          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)} />
         ))}
         {/* Owner only: a tile at the end of the grid to add a new product. */}
         {isOwner && (
@@ -186,6 +207,7 @@ export function SellScreen() {
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
+          onTapWeight={(line) => setWeighing({ product: line.product, editing: true })}
           onFinish={() => setPanel('checkout')}
           onClose={() => setPanel('none')}
         />
@@ -200,6 +222,21 @@ export function SellScreen() {
           onClose={() => setAdding(false)}
           // If the search box holds a scanned barcode, put it in the form.
           initialBarcode={/^\d{6,}$/.test(search) ? search : ''}
+        />
+      )}
+
+      {weighing && (
+        <WeighSheet
+          product={weighing.product}
+          // Stock left for this sale: when adding more, what is in the cart is already taken.
+          onHand={onHandOf(weighing.product) - (weighing.editing ? 0 : cart.qtyOf(weighing.product.id))}
+          initialQty={weighing.editing ? cart.qtyOf(weighing.product.id) : undefined}
+          onConfirm={(qty) => {
+            if (weighing.editing) cart.setQty(weighing.product, qty);
+            else cart.add(weighing.product, qty);
+            setWeighing(null);
+          }}
+          onClose={() => setWeighing(null)}
         />
       )}
 

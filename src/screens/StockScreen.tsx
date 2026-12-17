@@ -4,6 +4,7 @@ import type { Product } from '../db/schema';
 import { formatMoney, formatShort } from '../lib/money';
 import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
+import { isKg, lineTotal, stockText } from '../lib/units';
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
@@ -34,7 +35,7 @@ export function StockScreen() {
   // "Buy soon" goes in its own box on top; the list below has the rest.
   const rest = onlyLow ? [] : products.filter((p) => !isLow(p));
   // What everything on the shelf is worth at selling price.
-  const value = products.reduce((sum, p) => sum + Math.max(0, p.on_hand) * (p.price ?? 0), 0);
+  const value = products.reduce((sum, p) => sum + lineTotal(Math.max(0, p.on_hand), p.price ?? 0), 0);
 
   return (
     <div className="screen">
@@ -83,7 +84,7 @@ export function StockScreen() {
               <span className="product-emoji">{p.emoji ?? '📦'}</span>
               <span className="buy-row-text">
                 {p.name}
-                <small>{p.on_hand <= 0 ? 'None left' : `Only ${p.on_hand} left`}</small>
+                <small>{p.on_hand <= 0 ? 'None left' : `Only ${stockText(p.on_hand, p.unit)} left`}</small>
               </span>
               <button onClick={() => setSelected(p)}>Restock</button>
             </div>
@@ -98,11 +99,15 @@ export function StockScreen() {
             <span className="product-emoji small">{p.emoji ?? '📦'}</span>
             <span className="stock-row-text">
               <strong>{p.name}</strong>
-              <span>{formatMoney(p.price ?? 0)}</span>
+              <span>
+                {formatMoney(p.price ?? 0)}
+                {isKg(p) && ' / kg'}
+              </span>
             </span>
             <span className="stock-count">
-              {p.on_hand}
-              <small>in stock</small>
+              {/* "24.5" over "kg" for a kg product, "12" over "in stock" for pieces. */}
+              {isKg(p) ? stockText(p.on_hand, p.unit).replace(' kg', '') : p.on_hand}
+              <small>{isKg(p) ? 'kg' : 'in stock'}</small>
             </span>
           </button>
         ))}
