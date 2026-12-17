@@ -562,3 +562,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .history-row span.sale-items-list { display: flex; flex-direction: column; align-items: flex-start; color: var(--ink); font-weight: 500; }
 .sale-items-list span { display: block; }
 .history-row > strong { white-space: nowrap; }
+
+/* The × on a Sell tile that is in the cart: takes it out again. */
+.product-card-wrap { position: relative; display: flex; }
+.product-card-wrap .product-card { flex: 1; }
+.remove-from-cart {
+  position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--card); color: var(--neg); border: 2px solid var(--neg);
+  font-size: 24px; font-weight: 700; line-height: 1; display: grid; place-items: center; padding: 0 0 2px;
+  box-shadow: var(--shadow);
+}
+.remove-from-cart:active { background: var(--neg); color: #fff; }

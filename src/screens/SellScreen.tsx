@@ -180,7 +180,10 @@ export function SellScreen() {
 
       <div className="product-grid">
         {products.map((p) => (
-          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)} />
+          <ProductCard key={p.id} product={p} inCart={cart.qtyOf(p.id)} onTap={() => tapProduct(p)}
+            // × takes one piece off, or the whole weight of a kg product.
+            onRemove={() => (isKg(p) ? cart.setQty(p, 0) : cart.removeOne(p.id))}
+          />
         ))}
         {/* Owner only: a tile at the end of the grid to add a new product. */}
         {isOwner && (
