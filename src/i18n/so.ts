@@ -513,4 +513,5 @@ export const SO = {
   "Amount": "Lacagta",
   "{n} dish sold had no cost, so it is not in the profit. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash ma lahayn, markaa kuma jirto faa'iidada. Kharashka ku dar bogga Cuntada.",
   "{n} dishes sold had no cost, so they are not in the profit. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash ma lahayn, markaa kuma jiraan faa'iidada. Kharashka ku dar bogga Cuntada.",
+  "MarketPro · made by Geeldoon": "MarketPro · waxaa sameeyay Geeldoon",
 } as const;

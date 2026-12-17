@@ -760,3 +760,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 .table-setting-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .table-setting-row input { flex: 1; min-width: 0; }
 .settings-card .count-row { margin-top: 10px; }
+
+/* Geeldoon logo: on the login screen and at the bottom of More */
+.brand-header { text-align: center; }
+.brand-logo {
+  width: 220px; max-width: 70%; background: #fff; border-radius: 16px; padding: 10px 14px;
+  margin: 4px auto 10px; display: block;
+}
+.made-by {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 18px 0 28px; color: var(--mute); font-size: 13px;
+}
+.made-by img { width: 120px; }

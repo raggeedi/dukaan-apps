@@ -72,8 +72,10 @@ export function WelcomeScreen() {
 
   return (
     <div className="screen">
-      <header className="sell-header">
-        <h1>MarketPro 👋</h1>
+      <header className="sell-header brand-header">
+        {/* Geeldoon is the company that makes MarketPro: its logo sits on a white card. */}
+        <img className="brand-logo" src="/geeldoon-logo.png" alt="Geeldoon" />
+        <h1>MarketPro</h1>
         <p>{mode === 'new' ? t('Welcome! Make an account for your shop.') : t('Welcome back! Log in to your shop.')}</p>
       </header>
       <div className="report">

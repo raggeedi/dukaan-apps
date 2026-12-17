@@ -147,6 +147,12 @@ export function MoreScreen({ restaurant = false, onOpenCredit }: Props) {
         )}
       </div>
 
+      {/* Small "who made this app" line at the very bottom of More. */}
+      <footer className="made-by">
+        <img src="/geeldoon-logo.png" alt="Geeldoon" />
+        <span>{t('MarketPro · made by Geeldoon')}</span>
+      </footer>
+
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}
     </div>
   );
