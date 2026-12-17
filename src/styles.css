@@ -523,3 +523,4 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pill.amber { background: #fef3c7; color: var(--amber); }
 .pill.red { background: #fee2e2; color: var(--neg); }
 .pill.grey { background: #eef2f0; color: var(--mute); }
+.good-text { color: var(--pos); font-weight: 700; margin: 0; }

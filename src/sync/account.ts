@@ -1,4 +1,4 @@
-import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared } from '../db/database';
+import { db, setOnlineLogin, setShopId, shopId, LOCAL_SHOP_ID, markDemoCleared, isOnlineShop } from '../db/database';
 import { supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
@@ -15,7 +15,27 @@ export let linkProblem = '';
 let started: Promise<void> = Promise.resolve();
 export function startSync() {
   started = runSync();
+  reconnectWhenBack();
   return started;
+}
+
+// Phones cut the sync connection when the app goes to the background, the
+// screen turns off, or the network changes ("network error"). PowerSync
+// retries by itself, but only after a wait. So when the app comes back to the
+// front, or the phone gets internet again, reconnect straight away.
+let listening = false;
+function reconnectWhenBack() {
+  if (listening || !supabase) return;
+  listening = true;
+  const reconnect = () => {
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+    if (db.connected || db.currentStatus.connecting) return;
+    if (!isOnlineShop() || !maySync()) return;
+    db.connect(connector, SYNC_OPTIONS).catch(() => {}); // PowerSync keeps retrying
+  };
+  document.addEventListener('visibilitychange', reconnect);
+  window.addEventListener('online', reconnect);
+  window.addEventListener('focus', reconnect);
 }
 // Wait until the start-up sync step above has finished (used by the More tab).
 export function whenStarted() {
