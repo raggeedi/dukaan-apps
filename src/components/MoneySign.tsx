@@ -94,7 +94,7 @@ const FLAGS: Record<string, ReactElement> = {
 
 // Which flag goes with which money.
 const FLAG_OF_CURRENCY: Record<string, string> = {
-  UGX: 'UG', KES: 'KE', TZS: 'TZ', RWF: 'RW', SOS: 'SO', SLSH: 'SL', ETB: 'ET', BDT: 'BD',
+  UGX: 'UG', KES: 'KE', TZS: 'TZ', RWF: 'RW', SLSH: 'SL', ETB: 'ET', BDT: 'BD',
 };
 
 // A country's flag, e.g. <Flag country="SL" />. Height in pixels.

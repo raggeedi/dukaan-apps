@@ -21,7 +21,7 @@ export const COUNTRIES: Country[] = [
   { id: 'KE', name: 'Kenya', currency: 'KES', extras: [], methods: ['cash', 'mpesa', 'airtel'], phone: '254' },
   { id: 'TZ', name: 'Tanzania', currency: 'TZS', extras: [], methods: ['cash', 'mpesa', 'airtel'], phone: '255' },
   { id: 'RW', name: 'Rwanda', currency: 'RWF', extras: [], methods: ['cash', 'momo', 'airtel'], phone: '250' },
-  { id: 'SO', name: 'Somalia', currency: 'USD', extras: ['SOS'], methods: ['cash', 'evc', 'edahab', 'salaam', 'premier', 'amal'], phone: '252' },
+  { id: 'SO', name: 'Somalia', currency: 'USD', extras: [], methods: ['cash', 'evc', 'edahab', 'salaam', 'premier', 'amal'], phone: '252' },
   { id: 'SL', name: 'Somaliland', currency: 'USD', extras: ['SLSH'], methods: ['cash', 'zaad', 'edahab', 'salaam', 'premier', 'amal'], phone: '252' },
   { id: 'ET', name: 'Ethiopia', currency: 'ETB', extras: [], methods: ['cash', 'telebirr', 'card'], phone: '251' },
   { id: 'BD', name: 'Bangladesh', currency: 'BDT', extras: [], methods: ['cash', 'card'], phone: '880' },

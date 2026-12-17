@@ -1,4 +1,4 @@
-import { currencyCode, setCurrency } from './money';
+import { CURRENCY_INFO, currencyCode, setCurrency } from './money';
 import { setEnabledMethods } from './payments';
 import type { Shop } from '../db/schema';
 
@@ -23,7 +23,7 @@ export function readJson<T>(text: string | null | undefined, fallback: T): T {
 export function applyShopSettings(shop: Shop | undefined) {
   setCurrency(shop?.currency ?? 'UGX');
   setEnabledMethods(readJson<string[] | null>(shop?.pay_methods, null));
-  extras = readJson<string[]>(shop?.extra_currencies, []).filter((c) => c !== shop?.currency);
+  extras = readJson<string[]>(shop?.extra_currencies, []).filter((c) => c !== shop?.currency && c in CURRENCY_INFO);
   perDollar = readJson<Record<string, number>>(shop?.rates, {});
   customCategories = readJson<string[]>(shop?.categories, []);
 }

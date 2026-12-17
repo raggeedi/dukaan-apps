@@ -12,7 +12,7 @@
 
 // Every money the app knows, with its sign and how many cents it has.
 // `sign` is what goes before the number: "$" for the dollar, a short code for
-// the rest. The Somali and Somaliland shillings also show their flag on screen
+// the rest. The Somaliland shilling also shows its flag on screen
 // (see components/MoneySign.tsx).
 export const CURRENCY_INFO: Record<string, { sign: string; decimals: number; name: string }> = {
   UGX: { sign: 'UGX', decimals: 0, name: 'Uganda shilling' },
@@ -22,7 +22,6 @@ export const CURRENCY_INFO: Record<string, { sign: string; decimals: number; nam
   ETB: { sign: 'ETB', decimals: 0, name: 'Ethiopian birr' },
   BDT: { sign: 'BDT', decimals: 0, name: 'Bangladesh taka' },
   USD: { sign: '$', decimals: 2, name: 'US dollar' },
-  SOS: { sign: 'Sh.So', decimals: 0, name: 'Somali shilling' },
   SLSH: { sign: 'Sh.SL', decimals: 0, name: 'Somaliland shilling' },
 };
 
@@ -97,7 +96,7 @@ export const moneyInputMode = (code = currency): 'decimal' | 'numeric' => (decim
 // So each money has a rate "how many of it for one US dollar" (the dollar is 1).
 
 // Changes an amount from one money to another using today's rates.
-// perDollar: { SLSH: 8500, SOS: 27000, UGX: 3700 } (the dollar itself is always 1).
+// perDollar: { SLSH: 8500, UGX: 3700 } (the dollar itself is always 1).
 export function convert(amount: number, from: string, to: string, perDollar: Record<string, number>): number {
   if (from === to) return amount;
   const rateFrom = from === 'USD' ? 1 : perDollar[from];

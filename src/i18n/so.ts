@@ -562,7 +562,6 @@ export const SO = {
   "Ethiopian birr": "Birta Itoobiya",
   "Bangladesh taka": "Takada Bangaladheesh",
   "US dollar": "Doolarka Mareykanka",
-  "Somali shilling": "Shilinka Soomaaliyeed",
   "Somaliland shilling": "Shilinka Somaliland",
   "Bank card": "Kaar bangi",
 } as const;

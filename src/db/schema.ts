@@ -139,7 +139,7 @@ const credit_entries = new Table(
 // The shop itself: its name and money. There is one row for now.
 const shops = new Table({
   name: column.text,
-  // The main money: 'UGX', 'USD', 'SOS' ... (see lib/money.ts).
+  // The main money: 'UGX', 'USD', 'KES' ... (see lib/money.ts).
   currency: column.text,
   // Where the shop is: 'UG', 'SO', 'SL' ... or 'OTHER' (see lib/countries.ts).
   country: column.text,
