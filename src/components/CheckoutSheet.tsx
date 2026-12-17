@@ -1,17 +1,39 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { formatMoney } from '../lib/money';
-import { PAYMENT_METHODS, type PaymentMethod } from '../lib/payments';
+import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor } from '../lib/money';
+import type { PaymentMethod } from '../lib/payments';
+import { PayMethodPicker } from './PayMethodPicker';
+import { extraCurrencies, ratesPerDollar } from '../lib/shopMoney';
+import { Money, MoneySign } from './MoneySign';
 import { addCustomer } from '../customers/customerActions';
-import { t, tWord } from '../i18n/i18n';
+import { t } from '../i18n/i18n';
 
 export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
   paidBy: PaymentMethod;
-  cashGiven: number | null;
+  cashGiven: number | null; // in the shop's money, even when paid in other money
   clientCredit: number; // money we hold for this client, used up on this sale
   keepExtra: boolean; // client overpaid: keep the extra in the book
+  // Paid in other money (e.g. Sh.SL in a dollar shop): which, how much, and the rate.
+  paidCurrency: string | null;
+  paidAmount: number | null;
+  paidRate: number | null;
+  // The change handed back, in the money it was paid in (for the message).
+  paidChange: number | null;
+};
+
+// Common notes for the quick buttons under the keypad, as people say them.
+const NOTES: Record<string, number[]> = {
+  UGX: [5000, 10000, 20000],
+  KES: [500, 1000, 2000],
+  TZS: [5000, 10000, 20000],
+  RWF: [2000, 5000, 10000],
+  ETB: [100, 200, 500],
+  BDT: [500, 1000, 2000],
+  USD: [10, 20, 50],
+  SOS: [10000, 50000, 100000],
+  SLSH: [5000, 10000, 50000],
 };
 
 type Props = {
@@ -34,6 +56,12 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [paidBy, setPaidBy] = useState<PaymentMethod>('cash');
+  // Which money the buyer pays in: the shop's own, or one of the others it takes.
+  const main = currencyCode();
+  const [payCur, setPayCur] = useState(main);
+  const others = extraCurrencies();
+  const rates = ratesPerDollar();
+  // The cash typed on the keypad, as shown ("12.50" or "85000"), in payCur.
   const [cashGiven, setCashGiven] = useState('');
   // When a client pays extra: keep it in the book (true) or give change (false).
   const [keepExtra, setKeepExtra] = useState(true);
@@ -56,17 +84,44 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const clientCredit = Math.min(Math.max(0, -balance), total);
   const toPay = total - clientCredit;
 
-  // Difference = cash handed over minus what they must pay now.
-  const given = Number(cashGiven) || 0;
-  const difference = given - toPay;
+  // What they must pay now, in the money they pay with (8,500 Sh.SL for $1).
+  const foreign = payCur !== main;
+  const due = foreign ? convert(toPay, main, payCur, rates) : toPay;
+  // Difference = cash handed over minus what they must pay now (in payCur).
+  const given = toMinor(cashGiven, payCur);
+  const difference = given - due;
+  // The same cash in the shop's money, for the sale and the book. Paying the
+  // exact amount is exactly the total (no rounding left over).
+  const givenMain = !foreign
+    ? given
+    : given === due
+      ? toPay
+      : difference > 0
+        ? Math.max(toPay, convert(given, payCur, main, rates)) // never a cent short from rounding
+        : convert(given, payCur, main, rates);
   // Handy buttons under the keypad: the exact amount and common notes.
-  const quickAmounts = [toPay, 5000, 10000, 20000];
+  const scale = 10 ** decimalsOf(payCur);
+  const quickAmounts = [due, ...(NOTES[payCur] ?? [5000, 10000, 20000]).map((n) => n * scale)];
+
+  function pickCurrency(code: string) {
+    setPayCur(code);
+    setCashGiven('');
+  }
 
   // The big keypad: each key adds digits to the cash given, ⌫ removes one.
+  // Dollars have a "." key for cents in place of "000".
   function pressKey(key: string) {
     if (key === '⌫') setCashGiven((v) => v.slice(0, -1));
-    else setCashGiven((v) => (v + key).replace(/^0+/, '').slice(0, 9));
+    else if (key === '.') setCashGiven((v) => (v.includes('.') ? v : (v || '0') + '.'));
+    else
+      setCashGiven((v) => {
+        const next = (v + key).replace(/^0+(?=\d)/, '');
+        const cents = next.split('.')[1];
+        return cents && cents.length > decimalsOf(payCur) ? v : next.slice(0, 10);
+      });
   }
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimalsOf(payCur) ? '.' : '000', '0', '⌫'];
+  const show = (n: number) => formatMoney(n, payCur);
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
   // A client may pay less (you demand the rest). A walk-in must pay in full.
@@ -74,10 +129,10 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.
-  let confirmLabel = t('Confirm payment · {money}', { money: formatMoney(toPay) });
-  if (cashEntered && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: formatMoney(-difference) });
+  let confirmLabel = t('Confirm payment · {money}', { money: show(due) });
+  if (cashEntered && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
-    confirmLabel = t('Confirm · Client demands {money}', { money: formatMoney(difference) });
+    confirmLabel = t('Confirm · Client demands {money}', { money: show(difference) });
 
   async function saveNewClient() {
     if (newName.trim() === '') return;
@@ -93,9 +148,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
     onConfirm({
       customerId: buyer === 'client' ? customerId : null,
       paidBy,
-      cashGiven: paidBy === 'cash' ? given : null,
+      cashGiven: paidBy === 'cash' ? givenMain : null,
       clientCredit,
       keepExtra,
+      paidCurrency: foreign ? payCur : null,
+      paidAmount: foreign ? (paidBy === 'cash' ? given : due) : null,
+      paidChange: foreign && paidBy === 'cash' && difference > 0 && !(isClient && keepExtra) ? difference : null,
+      // "1 of the shop's money = this many of the other": $1 = 8,500 Sh.SL.
+      paidRate: foreign ? convert(10 ** decimalsOf(main), main, payCur, rates) / 10 ** decimalsOf(payCur) : null,
     });
   }
 
@@ -108,7 +168,9 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             {backLabel ?? t('Back to cart')}
           </button>
         </div>
-        <div className="checkout-total">{formatMoney(total)}</div>
+        <div className="checkout-total">
+          <Money amount={total} size={28} />
+        </div>
 
         {/* ---- 1. Who is buying ---- */}
         <h3>{t('Who is buying?')}</h3>
@@ -177,37 +239,58 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         {clientCredit > 0 && <p className="sheet-note">{t('Left to pay now: {money}', { money: formatMoney(toPay) })}</p>}
 
         {/* ---- 2. How are they paying ---- */}
-        <h3>{t('How are they paying?')}</h3>
-        <div className="pay-methods">
-          {PAYMENT_METHODS.map((m) => (
-            <button
-              key={m.id}
-              className={`pay-method ${m.id} ${paidBy === m.id ? 'active' : ''}`}
-              onClick={() => setPaidBy(m.id)}
-            >
-              <span>{m.icon}</span>
-              {tWord(m.label)}
-            </button>
-          ))}
-        </div>
+        {/* ---- 2. Which money (only when the shop takes other money too) ---- */}
+        {others.length > 0 && (
+          <>
+            <h3>{t('Pays in which money?')}</h3>
+            <div className="segmented cur">
+              {[main, ...others].map((c) => (
+                <button key={c} className={payCur === c ? 'active' : ''} onClick={() => pickCurrency(c)}>
+                  <MoneySign code={c} /> {c === 'USD' ? t('Dollar') : currencySign(c)}
+                </button>
+              ))}
+            </div>
+            {foreign && (
+              <>
+                <div className="change-box">
+                  <span className="small">{formatMoney(toPay)} =</span>
+                  <strong>
+                    <Money amount={due} code={payCur} size={24} />
+                  </strong>
+                </div>
+                <p className="hint">
+                  {t("Today's rate: $1 = {rate}. Change it in More.", {
+                    rate: payCur === 'USD' ? `${(rates[main] ?? 0).toLocaleString('en-US')} ${currencySign(main)}` : `${(rates[payCur] ?? 0).toLocaleString('en-US')} ${currencySign(payCur)}`,
+                  })}
+                </p>
+              </>
+            )}
+          </>
+        )}
 
-        {/* ---- 3. Cash given and change (cash only) ---- */}
+        {/* ---- 3. How are they paying ---- */}
+        <h3>{t('How are they paying?')}</h3>
+        <PayMethodPicker value={paidBy} onPick={setPaidBy} />
+
+        {/* ---- 4. Cash given and change (cash only) ---- */}
         {paidBy === 'cash' && (
           <>
             <h3>{t('Cash given')}</h3>
             <div className="cash-display" aria-live="polite">
               <small>{t('Tap the amount the buyer handed you')}</small>
-              <strong>{formatMoney(given)}</strong>
+              <strong>
+                <Money amount={given} code={payCur} size={24} />
+              </strong>
             </div>
             <div className="quick-cash">
               {quickAmounts.map((n, i) => (
-                <button key={i} onClick={() => setCashGiven(String(n))}>
-                  {i === 0 ? t('Exact') : n.toLocaleString('en-US')}
+                <button key={i} onClick={() => setCashGiven(String(n / scale))}>
+                  {i === 0 ? t('Exact') : (n / scale).toLocaleString('en-US')}
                 </button>
               ))}
             </div>
             <div className="keypad">
-              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', '⌫'].map((k) => (
+              {keys.map((k) => (
                 <button key={k} onClick={() => pressKey(k)} aria-label={k === '⌫' ? t('Delete last number') : k}>
                   {k}
                 </button>
@@ -228,14 +311,18 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             {cashEntered && difference > 0 && isClient && keepExtra ? (
               <div className="change-box demand">
                 <span>{t('Client demands')}</span>
-                <strong>{formatMoney(difference)}</strong>
+                <strong>
+                  <Money amount={difference} code={payCur} size={22} />
+                </strong>
               </div>
             ) : (
               cashEntered &&
               difference >= 0 && (
                 <div className="change-box">
                   <span>{t('Change to give')}</span>
-                  <strong>{formatMoney(difference)}</strong>
+                  <strong>
+                  <Money amount={difference} code={payCur} size={22} />
+                </strong>
                 </div>
               )
             )}
@@ -244,7 +331,9 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             {cashEntered && difference < 0 && (
               <div className={isClient ? 'change-box credit' : 'change-box short'}>
                 <span>{isClient ? t('You demand') : t('Still short')}</span>
-                <strong>{formatMoney(-difference)}</strong>
+                <strong>
+                  <Money amount={-difference} code={payCur} size={22} />
+                </strong>
               </div>
             )}
             {cashEntered && difference < 0 && !isClient && (

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { Product } from '../db/schema';
-import { isKg, lineTotal, roundQty } from '../lib/units';
+import { isMeasured, lineTotal, roundQty } from '../lib/units';
 
 // One line in the cart: which product, and how many (kg for a kg product).
 export type CartLine = { product: Product; qty: number };
 
-// − and + in the cart change a piece product by 1 and a kg product by ¼ kg.
-export const stepFor = (product: Product) => (isKg(product) ? 0.25 : 1);
+// − and + in the cart: ¼ kg (or ¼ plate), ½ metre or yard, or one piece.
+export const stepFor = (product: Product) => (product.unit === 'kg' ? 0.25 : isMeasured(product) ? 0.5 : 1);
 
 // A "hook" is a reusable piece of React state plus the functions that change it.
 // The cart lives only in memory: it is cleared when the sale is finished.
@@ -53,7 +53,7 @@ export function useCart() {
   }
 
   // Pieces count one by one; a kg line counts as one item (½ kg of rice = 1 item).
-  const itemCount = lines.reduce((sum, line) => sum + (isKg(line.product) ? 1 : line.qty), 0);
+  const itemCount = lines.reduce((sum, line) => sum + (isMeasured(line.product) ? 1 : line.qty), 0);
   // Each line is rounded to whole money, then added up (the receipt adds up too).
   const total = lines.reduce((sum, line) => sum + lineTotal(line.qty, line.product.price ?? 0), 0);
 

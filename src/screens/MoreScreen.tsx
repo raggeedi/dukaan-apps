@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
-import { CURRENCIES } from '../lib/money';
 import { demoWasCleared, isOnlineShop, shopId } from '../db/database';
 import { onlineConfigured } from '../sync/supabase';
 import { useSession } from '../session/SessionContext';
@@ -21,10 +20,11 @@ import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
+import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
-type Row = 'shop' | 'staff' | 'demo' | 'restaurantDemo';
+type Row = 'shop' | 'money' | 'staff' | 'demo' | 'restaurantDemo';
 type Props = { restaurant?: boolean };
 
 export function MoreScreen({ restaurant = false }: Props) {
@@ -79,12 +79,20 @@ export function MoreScreen({ restaurant = false }: Props) {
                 <h3>{t('Your shop')}</h3>
                 <ShopRow
                   icon="🏪"
-                  label={t('Shop name and money')}
+                  label={t('Shop name and type')}
                   value={<ShopSummary />}
                   open={open === 'shop'}
                   onClick={() => toggle('shop')}
                 />
                 {open === 'shop' && <ShopSettings />}
+                <ShopRow
+                  icon="💱"
+                  label={t('Money and payments')}
+                  value={<MoneySummary />}
+                  open={open === 'money'}
+                  onClick={() => toggle('money')}
+                />
+                {open === 'money' && <MoneySettings />}
                 <ShopRow
                   icon="👥"
                   label={t('Staff')}
@@ -166,11 +174,11 @@ function ShopRow(props: { icon: string; label: string; value: ReactNode; open: b
   );
 }
 
-// "My Shop · UGX"
+// "My Shop · Shop"
 function ShopSummary() {
   const { data } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const type = data[0]?.business_type === 'restaurant' ? t('Restaurant') : t('Shop');
-  return <>{data[0] ? `${data[0].name} · ${data[0].currency} · ${type}` : '…'}</>;
+  return <>{data[0] ? `${data[0].name} · ${type}` : '…'}</>;
 }
 
 // "Owner, Amina"
@@ -181,7 +189,7 @@ function StaffSummary() {
   return <>{data[0]?.names ?? '…'}</>;
 }
 
-// ---- Shop name and currency ----
+// ---- Shop name and type (the money is in MoneySettings) ----
 function ShopSettings() {
   const { data: shops } = useQuery<Shop>(
     // The current shop first (right after logging in, the phone's old shop row
@@ -191,7 +199,6 @@ function ShopSettings() {
   );
   const shop = shops[0];
   const [name, setName] = useState('');
-  const [currency, setCurrency] = useState('UGX');
   const [type, setType] = useState<BusinessType>('shop');
   const [saved, setSaved] = useState(false);
 
@@ -199,13 +206,12 @@ function ShopSettings() {
   useEffect(() => {
     if (shop) {
       setName(shop.name ?? '');
-      setCurrency(shop.currency ?? 'UGX');
       setType(shop.business_type === 'restaurant' ? 'restaurant' : 'shop');
     }
   }, [shop?.id]);
 
   async function save() {
-    await saveShop(name.trim() || t('My Shop'), currency);
+    await saveShop(name.trim() || t('My Shop'));
     if (type !== (shop?.business_type === 'restaurant' ? 'restaurant' : 'shop')) await setBusinessType(type);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -217,14 +223,6 @@ function ShopSettings() {
         <label>
           {t('Shop name')}
           <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          {t('Currency')}
-          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
         </label>
         <label>
           {t('Business type')}

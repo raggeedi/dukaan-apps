@@ -8,6 +8,8 @@ import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import type { BusinessType } from '../restaurant/restaurantActions';
+import { COUNTRIES } from '../lib/countries';
+import { countryName } from '../settings/MoneySettings';
 
 // The kinds of business a new account can pick. Supermarket is coming later.
 const BUSINESS_TYPES = [
@@ -27,6 +29,8 @@ export function WelcomeScreen() {
   const [phone, setPhone] = useState('');
   // Shop or restaurant: decides which screens the app shows.
   const [businessType, setBusinessType] = useState<BusinessType>('shop');
+  // Where the shop is: sets its money and ways to pay (Uganda first, as before).
+  const [country, setCountry] = useState('UG');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +43,7 @@ export function WelcomeScreen() {
     setMessage('');
     setGood(false);
     try {
-      const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType } : undefined;
+      const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType, country } : undefined;
       const result = await logIn(email.trim(), password, newAccount, shop);
       if (result === 'check-email') {
         setMessage(`✅ ${t('Account made. Open the email we sent you, tap the link, then log in here.')}`);
@@ -114,6 +118,16 @@ export function WelcomeScreen() {
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
               />
+              <label className="country-select">
+                <span>{t('Where is your shop?')}</span>
+                <select value={country} onChange={(e) => setCountry(e.target.value)}>
+                  {COUNTRIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {countryName(c.id)} · {[c.currency, ...c.extras].join(' + ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <input
                 type="tel"
                 placeholder={t('Your phone (WhatsApp)')}

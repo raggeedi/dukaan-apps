@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { shopId } from './db/database';
 import type { Shop } from './db/schema';
-import { setCurrency } from './lib/money';
+import { applyShopSettings } from './lib/shopMoney';
 import { BottomNav } from './components/BottomNav';
 import { SellScreen } from './screens/SellScreen';
 import { StockScreen } from './screens/StockScreen';
@@ -33,7 +33,7 @@ export function App() {
   // The phone's language (More → Language). Changing it redraws every screen.
   useLang();
 
-  // The shop's settings. When the currency changes in More, this query
+  // The shop's settings. When the money or ways to pay change in More, this query
   // re-runs, the whole app redraws, and every amount shows the new currency.
   const { data: shops } = useQuery<Shop>(
     // The current shop first (right after logging in, the phone's old shop row
@@ -41,7 +41,7 @@ export function App() {
     'SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1',
     [shopId()],
   );
-  setCurrency(shops[0]?.currency ?? 'UGX');
+  applyShopSettings(shops[0]);
 
   // May this shop use the app right now? (approved, and paid up)
   const [access, setAccess] = useState(currentAccess);

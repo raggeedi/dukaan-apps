@@ -1,6 +1,7 @@
 import { db, shopId } from '../db/database';
 import { formatMoney } from '../lib/money';
-import { PAYMENT_METHODS } from '../lib/payments';
+import { methodInfo, payMethods } from '../lib/payments';
+import { countryById, countryOfShop } from '../lib/countries';
 import { formatDay, parseDbTime } from '../lib/dates';
 import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
@@ -43,15 +44,13 @@ export function entryLabel(e: HistoryEntry) {
 }
 
 // "Cash", "Airtel Money": the payment method's name in the phone's language.
-const methodName = (id: string | null) => tWord(PAYMENT_METHODS.find((m) => m.id === id)?.label ?? '');
+const methodName = (id: string | null) => tWord(methodInfo(id)?.label ?? '');
 
-// The country code for WhatsApp, guessed from the shop's money.
-const COUNTRY_CODE: Record<string, string> = { UGX: '256', KES: '254', TZS: '255', RWF: '250', BDT: '880' };
-
-// "0759 220311" → "256759220311", the form wa.me needs.
-export function whatsAppNumber(phone: string, currency: string) {
+// "0759 220311" → "256759220311", the form wa.me needs. The calling code
+// comes from the shop's country (old shops: guessed from the money).
+export function whatsAppNumber(phone: string, shop: { country?: string | null; currency?: string | null } | undefined) {
   const digits = phone.replace(/\D/g, '');
-  if (digits.startsWith('0')) return (COUNTRY_CODE[currency] ?? '256') + digits.slice(1);
+  if (digits.startsWith('0')) return (countryById(countryOfShop(shop))?.phone ?? '256') + digits.slice(1);
   return digits;
 }
 
@@ -72,7 +71,10 @@ export function reminderText(shopName: string, clientName: string, balance: numb
   }
   if (days.length > 10) lines.push('', t('…and older entries'));
   lines.push('', `*${t('Balance: {money}', { money: formatMoney(balance) })}*`);
-  lines.push(t('You can pay in cash, MTN MoMo or Airtel Money. Thank you! 🙏'));
+  // "You can pay with Cash, EVC Plus or eDahab": the ways this shop takes.
+  const ways = payMethods().map((m) => tWord(m.label));
+  const list = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} ${t('or')} ${ways[ways.length - 1]}` : ways[0];
+  lines.push(t('You can pay with {ways}. Thank you! 🙏', { ways: list }));
   return lines.join('\n');
 }
 
@@ -83,14 +85,14 @@ export async function sendCreditReminder(customerId: string) {
   const client = await db.get<{ name: string; phone: string }>('SELECT name, phone FROM customers WHERE id = ?', [
     customerId,
   ]);
-  const shop = await db.getOptional<{ name: string; currency: string }>(
-    'SELECT name, currency FROM shops ORDER BY id = ? DESC LIMIT 1',
+  const shop = await db.getOptional<{ name: string; currency: string; country: string | null }>(
+    'SELECT name, currency, country FROM shops ORDER BY id = ? DESC LIMIT 1',
     [shopId()],
   );
   const entries = await db.getAll<HistoryEntry>(HISTORY_SQL, [customerId]);
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
   const text = reminderText(shop?.name ?? t('My Shop'), client.name, balance, entries);
-  const url = `https://wa.me/${whatsAppNumber(client.phone, shop?.currency ?? 'UGX')}?text=${encodeURIComponent(text)}`;
+  const url = `https://wa.me/${whatsAppNumber(client.phone, shop ?? undefined)}?text=${encodeURIComponent(text)}`;
   if (tab) tab.location.href = url;
   else window.location.href = url;
 }

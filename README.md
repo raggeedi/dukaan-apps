@@ -33,7 +33,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/components/CheckoutSheet.tsx` | Checkout: walk-in or client, Cash / Airtel Money / MTN MoMo, and change to give. |
 | `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
 | `src/customers/customerActions.ts` | Adds a new client. |
-| `src/lib/payments.ts` | The list of payment methods. |
+| `src/lib/payments.ts` | Every way to pay (Cash, MTN MoMo, EVC Plus, Salaam Bank ...); each shop switches on its own. |
 | `src/screens/CreditScreen.tsx` | The Credit tab: who you demand money from, and who demands money from you. |
 | `src/components/CustomerSheet.tsx` | One client's page in the book: balance, Record payment, history. |
 | `src/components/NewClientSheet.tsx` | Form to add a client from the Credit tab. |
@@ -41,15 +41,21 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/db/demoSales.ts` | Fake clients and 30 days of fake sales for learning. Runs only when there are no sales. Remove its call in `main.tsx` for a real shop. |
 | `src/screens/ReportScreen.tsx` | The Report tab: sales, profit, money in by method, credit, top sellers, recent sales. |
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
-| `src/components/RestockSheet.tsx` | Panel to add a delivery or fix the count after counting the shelf. |
-| `src/components/ProductForm.tsx` | The New product form. |
+| `src/components/RestockSheet.tsx` | Panel to add a delivery (in sacks: kiish 50 kg, ½ kiish 25 kg), fix the count, and open Edit. |
+| `src/components/ProductForm.tsx` | The New product form, and the same form to edit or delete a product. |
 | `src/stock/stockActions.ts` | Every write that changes stock: deliveries, count fixes, sales, new products. |
-| `src/lib/categories.ts` | The list of product categories (Drinks, Food, Home). |
+| `src/lib/categories.ts` | The ready-made product categories (Food, Grains & flour, Carpets & fabric ...). Shops can add their own. |
+| `src/lib/countries.ts` | The countries: each one's money and usual ways to pay (Uganda: UGX, MTN, Airtel; Somaliland: $, Sh.SL, Zaad, eDahab, banks). |
+| `src/lib/shopMoney.ts` | The shop's money settings read once by App.tsx: other money taken and today's rates. |
+| `src/settings/MoneySettings.tsx` | More → Money and payments: country, main money, other money and rates, ways to pay. |
+| `src/components/MoneySign.tsx` | Money signs: a green $ for the dollar and small flags for the shillings. |
+| `src/components/PicturePicker.tsx` | Choose a product's picture: an emoji, or a photo taken with the camera. |
+| `src/components/CategoryPicker.tsx` | Choose a product's category, or add your own. |
 | `src/components/ProductCard.tsx` | One product tile in the grid. |
 | `src/components/CartSheet.tsx` | The cart panel that slides up from the bottom. |
 | `src/components/BottomNav.tsx` | The dark tab bar (Sell, Credit, Stock, Report, More). |
 | `src/cart/useCart.ts` | Cart logic: add, remove, clear, total. |
-| `src/lib/money.ts` | Formats numbers as money, e.g. `UGX 5,500`. |
+| `src/lib/money.ts` | Money: amounts are saved in the smallest unit (cents for the dollar), shown as `UGX 5,500` or `$6.50`, and changed between currencies at today's rate. |
 | `src/styles.css` | All the colours, spacing and layout. |
 | `src/screens/MoreScreen.tsx` | The More tab: shop name, currency, staff and PINs, clear demo data. Settings are owner-only. |
 | `src/components/SwitchUserSheet.tsx` | Pick who is using the phone and type their PIN. |

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
-import { formatMoney, formatShort } from '../lib/money';
+import { formatShort } from '../lib/money';
+import { Money } from '../components/MoneySign';
+import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
-import { isKg, lineTotal, stockText } from '../lib/units';
+import { isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 
 // A product plus how many the shop has right now.
@@ -15,6 +17,7 @@ export function StockScreen() {
   const [onlyLow, setOnlyLow] = useState(false);
   const [selected, setSelected] = useState<ProductWithStock | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<ProductWithStock | null>(null);
 
   // Stock on hand = the sum of every stock move for that product.
   // LEFT JOIN keeps products that have no moves yet (they get 0).
@@ -24,7 +27,7 @@ export function StockScreen() {
     `SELECT p.*, COALESCE(SUM(m.qty_change), 0) AS on_hand
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
-     WHERE p.name LIKE ?
+     WHERE p.name LIKE ? AND p.archived_at IS NULL
      GROUP BY p.id
      ORDER BY on_hand <= p.low_stock_at DESC, p.name`,
     [`%${search}%`],
@@ -80,7 +83,7 @@ export function StockScreen() {
           <h2>{t('Buy soon')}</h2>
           {low.map((p) => (
             <div className="buy-row" key={p.id}>
-              <span className="product-emoji">{p.emoji ?? '📦'}</span>
+              <ProductPic product={p} />
               <span className="buy-row-text">
                 {p.name}
                 <small>{p.on_hand <= 0 ? t('None left') : t('Only {qty} left', { qty: stockText(p.on_hand, p.unit) })}</small>
@@ -95,18 +98,18 @@ export function StockScreen() {
       <div className="stock-list">
         {rest.map((p) => (
           <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
-            <span className="product-emoji small">{p.emoji ?? '📦'}</span>
+            <ProductPic product={p} className="product-emoji small" />
             <span className="stock-row-text">
               <strong>{p.name}</strong>
               <span>
-                {formatMoney(p.price ?? 0)}
-                {isKg(p) && ' / kg'}
+                <Money amount={p.price ?? 0} size={14} />
+                {isMeasured(p) && ` / ${unitWord(1, p.unit)}`}
               </span>
             </span>
             <span className="stock-count">
-              {/* "24.5" over "kg" for a kg product, "12" over "in stock" for pieces. */}
-              {isKg(p) ? stockText(p.on_hand, p.unit).replace(' kg', '') : p.on_hand}
-              <small>{isKg(p) ? 'kg' : t('in stock')}</small>
+              {/* "24.5" over "kg", "80" over "yards", "12" over "in stock". */}
+              {isMeasured(p) ? measureText(p.on_hand, p.unit).split(' ')[0] : p.on_hand}
+              <small>{isMeasured(p) ? unitWord(p.on_hand, p.unit) : t('in stock')}</small>
             </span>
           </button>
         ))}
@@ -116,7 +119,17 @@ export function StockScreen() {
         <strong>+ {t('New product')}</strong>
       </button>
 
-      {selected && <RestockSheet product={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <RestockSheet
+          product={selected}
+          onClose={() => setSelected(null)}
+          onEdit={() => {
+            setEditing(selected);
+            setSelected(null);
+          }}
+        />
+      )}
+      {editing && <ProductForm product={editing} onClose={() => setEditing(null)} />}
       {adding && <ProductForm onClose={() => setAdding(false)} />}
     </div>
   );

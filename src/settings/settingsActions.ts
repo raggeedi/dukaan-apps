@@ -1,10 +1,52 @@
 import { db, shopId, markDemoCleared } from '../db/database';
 import { hashPin } from '../lib/pin';
+import { decimalsOf } from '../lib/money';
+import { readJson } from '../lib/shopMoney';
 
-// Saves the shop's name and currency.
-export async function saveShop(name: string, currency: string) {
+// Saves the shop's name.
+export async function saveShop(name: string) {
   // There is only one shop on a phone, so every shop row is updated.
-  await db.execute('UPDATE shops SET name = ?, currency = ?', [name, currency]);
+  await db.execute('UPDATE shops SET name = ?', [name]);
+}
+
+export type MoneySettings = {
+  country: string; // 'UG', 'SO' ... or 'OTHER'
+  currency: string; // the main money
+  extras: string[]; // other money also taken
+  rates: Record<string, number>; // "how many for $1"
+  methods: string[]; // ways to pay switched on
+};
+
+// Saves More → Money and payments.
+// Prices are saved in the money's smallest unit (cents for the dollar), so
+// going from shillings to dollars (or back) changes every price by 100 to
+// keep it the same number on screen: 5,000 stays 5,000 and $6.50 stays 6.50.
+// Old sales are not changed.
+export async function saveMoneySettings(m: MoneySettings) {
+  const old = await db.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
+  const shift = decimalsOf(m.currency) - decimalsOf(old?.currency ?? 'UGX');
+  await db.writeTransaction(async (tx) => {
+    await tx.execute(
+      'UPDATE shops SET country = ?, currency = ?, extra_currencies = ?, rates = ?, pay_methods = ?',
+      [m.country, m.currency, JSON.stringify(m.extras), JSON.stringify(m.rates), JSON.stringify(m.methods)],
+    );
+    if (shift !== 0) {
+      const factor = 10 ** shift;
+      await tx.execute(
+        `UPDATE products SET price = CAST(round(price * ?) AS INTEGER),
+           cost_price = CASE WHEN cost_price IS NULL THEN NULL ELSE CAST(round(cost_price * ?) AS INTEGER) END`,
+        [factor, factor],
+      );
+    }
+  });
+}
+
+// Adds a category of the shop's own (e.g. "Bakhuur") to the list.
+export async function addShopCategory(name: string) {
+  const shop = await db.getOptional<{ categories: string | null }>('SELECT categories FROM shops LIMIT 1');
+  const list = readJson<string[]>(shop?.categories, []);
+  if (list.includes(name)) return;
+  await db.execute('UPDATE shops SET categories = ?', [JSON.stringify([...list, name])]);
 }
 
 // Adds a staff member. The PIN is scrambled (hashed) before saving.

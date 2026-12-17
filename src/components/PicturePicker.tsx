@@ -1,0 +1,87 @@
+import { useRef } from 'react';
+import { t, type Text } from '../i18n/i18n';
+
+// Pictures to choose from, in groups. Any emoji works; these are the common ones.
+const GROUPS: { title: Text; emojis: string }[] = [
+  { title: 'Food', emojis: '🌾🍚🍞🥚🌽🍝🫘🍅🧅🥔🍌🍬🧂🫙🥫🍪🥜🍯' },
+  { title: 'Drinks', emojis: '🥤🧃🥛☕🍵💧🧋🍺' },
+  { title: 'Home & clothes', emojis: '🧶🟫🟥🟦🟩🧺🧼🧴🪣🕯️🧹🧻👕👗👟🧣🛏️🪑' },
+  { title: 'Phone & other', emojis: '📱🔋💡🔌✏️📦💊🔨🪛🔩🛢️🎁' },
+];
+const split = (s: string) => [...new Intl.Segmenter().segment(s)].map((x) => x.segment);
+
+// A photo is made small (160 × 160, cut square from the middle) before saving,
+// so it is only a few KB and goes online quickly even on a slow connection.
+const PHOTO_SIZE = 160;
+async function smallPhoto(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = PHOTO_SIZE;
+  canvas.getContext('2d')!.drawImage(
+    bitmap,
+    (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side,
+    0, 0, PHOTO_SIZE, PHOTO_SIZE,
+  );
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.72);
+}
+
+type Props = {
+  emoji: string;
+  hasPhoto: boolean;
+  onPickEmoji: (emoji: string) => void;
+  onPhoto: (dataUrl: string) => void;
+  onClose: () => void;
+};
+
+// "Choose a picture": take a photo of the item, or tap an emoji.
+export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }: Props) {
+  const fileBox = useRef<HTMLInputElement>(null);
+
+  async function gotFile(file: File | undefined) {
+    if (!file) return;
+    onPhoto(await smallPhoto(file));
+    onClose();
+  }
+
+  return (
+    <div className="sheet-backdrop top" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-header">
+          <h2>{t('Choose a picture')}</h2>
+          <button type="button" className="link-button" onClick={onClose}>
+            {t('Close')}
+          </button>
+        </div>
+        <p className="sheet-note">{t('The picture shows on the Sell screen so you find the product fast.')}</p>
+        {/* capture: on a phone this opens the camera straight away. */}
+        <input ref={fileBox} type="file" accept="image/*" capture="environment" hidden onChange={(e) => gotFile(e.target.files?.[0])} />
+        <button type="button" className="photo-button" onClick={() => fileBox.current?.click()}>
+          📷 {hasPhoto ? t('Take a new photo') : t('Take a photo')}
+        </button>
+        <p className="or">{t('or pick one')}</p>
+        {GROUPS.map((g) => (
+          <div key={g.title}>
+            <h3>{t(g.title)}</h3>
+            <div className="emoji-grid">
+              {split(g.emojis).map((e) => (
+                <button
+                  type="button"
+                  key={e}
+                  className={!hasPhoto && e === emoji ? 'active' : ''}
+                  onClick={() => {
+                    onPickEmoji(e);
+                    onClose();
+                  }}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

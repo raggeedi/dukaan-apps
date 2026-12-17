@@ -4,7 +4,8 @@ import type { Product } from '../db/schema';
 import { useSession } from '../session/SessionContext';
 import { t, tWord } from '../i18n/i18n';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
-import { isKg } from '../lib/units';
+import { isMeasured } from '../lib/units';
+import { fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 
 // Dish groups offered on the form. Groups already used show too.
 export const RESTAURANT_CATEGORIES = ['Rice & meat', 'Breakfast', 'Snacks', 'Drinks', 'Other'];
@@ -20,11 +21,11 @@ export function MenuScreen() {
   const today = todayKey();
 
   const { data: dishes } = useQuery<Product>(
-    `SELECT * FROM products WHERE name LIKE ? AND (? = 'All' OR category = ?) ORDER BY category, name`,
+    `SELECT * FROM products WHERE name LIKE ? AND (? = 'All' OR category = ?) AND archived_at IS NULL ORDER BY category, name`,
     [`%${search}%`, category, category],
   );
   const { data: categoryRows } = useQuery<{ category: string }>(
-    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' ORDER BY category",
+    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' AND archived_at IS NULL ORDER BY category",
   );
   const soldOut = dishes.filter((d) => d.sold_out_on === today).length;
 
@@ -65,14 +66,14 @@ export function MenuScreen() {
                     <small className="c-neg">{t('Sold out today')}</small>
                   ) : (
                     <small>
-                      {t('Price')} {price.toLocaleString('en-US')}
-                      {isKg(d) && ` / ${t('plate')}`}
+                      {t('Price')} {moneyNumber(price)}
+                      {isMeasured(d) && ` / ${t('plate')}`}
                       {isOwner && d.cost_price != null && (
                         <>
                           {' · '}
-                          {t('cost')} {d.cost_price.toLocaleString('en-US')}
+                          {t('cost')} {moneyNumber(d.cost_price)}
                           <b className="c-pos dish-profit">
-                            {t('profit')} {(price - d.cost_price).toLocaleString('en-US')}
+                            {t('profit')} {moneyNumber(price - d.cost_price)}
                           </b>
                         </>
                       )}
@@ -106,14 +107,14 @@ export function MenuScreen() {
 // Add or change a dish: name, price, rough cost per plate, group and picture.
 function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void }) {
   const [name, setName] = useState(dish?.name ?? '');
-  const [price, setPrice] = useState(dish?.price ? String(dish.price) : '');
-  const [cost, setCost] = useState(dish?.cost_price != null ? String(dish.cost_price) : '');
+  const [price, setPrice] = useState(dish?.price ? fromMinor(dish.price) : '');
+  const [cost, setCost] = useState(dish?.cost_price != null ? fromMinor(dish.cost_price) : '');
   const [category, setCategory] = useState(dish?.category ?? RESTAURANT_CATEGORIES[0]);
   const [emoji, setEmoji] = useState(dish?.emoji ?? '🍽️');
   // Sold by the plate (¼, ½, ¾, 1…) like rice and meat, or one by one like chapati and tea.
-  const [plate, setPlate] = useState(dish ? isKg(dish) : true);
-  const canSave = name.trim() !== '' && Number(price) > 0;
-  const profit = Number(price) - Number(cost);
+  const [plate, setPlate] = useState(dish ? isMeasured(dish) : true);
+  const canSave = name.trim() !== '' && toMinor(price) > 0;
+  const profit = toMinor(price) - toMinor(cost);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -121,8 +122,8 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
     await saveDish({
       id: dish?.id,
       name: name.trim(),
-      price: Math.round(Number(price)),
-      costPrice: cost === '' ? null : Math.round(Number(cost)),
+      price: toMinor(price),
+      costPrice: cost === '' ? null : toMinor(cost),
       category,
       emoji: emoji.trim(),
       plate,
@@ -160,18 +161,18 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         </small>
         <label>
           {plate ? t('Price of a full plate') : t('Price')} *
-          <input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} />
+          <input inputMode={moneyInputMode()} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} />
         </label>
         <label>
           {plate ? t('Cost of a full plate (rough)') : t('Cost of one (rough)')}
-          <input inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} />
+          <input inputMode={moneyInputMode()} value={cost} onChange={(e) => setCost(e.target.value.replace(/[^\d.]/g, ''))} />
           <small className="sheet-note">{t('Meat, rice, oil, gas for one plate. Used to work out profit.')}</small>
         </label>
-        {cost !== '' && Number(price) > 0 && (
+        {cost !== '' && toMinor(price) > 0 && (
           <p className={profit >= 0 ? 'good-text' : 'error-text'}>
             {plate
-              ? t('Profit per full plate: {money}', { money: profit.toLocaleString('en-US') })
-              : t('Profit on each: {money}', { money: profit.toLocaleString('en-US') })}
+              ? t('Profit per full plate: {money}', { money: moneyNumber(profit) })
+              : t('Profit on each: {money}', { money: moneyNumber(profit) })}
           </p>
         )}
         <label>

@@ -14,18 +14,24 @@ const products = new Table({
   // Selling price in whole money units (e.g. 500 means UGX 500).
   // For a product sold by weight it is the price of 1 kg.
   price: column.integer,
-  // 'piece' (bread, soap) or 'kg' (maize, rice sold by weight).
-  // Empty for old products, which are sold by the piece.
+  // 'piece' (bread, soap), 'kg' (maize, rice by weight), 'metre' (cloth)
+  // or 'yard' (carpet off the roll). Empty for old products: by the piece.
   unit: column.text,
   // Buying price: what the shop pays for one. Optional, used for profit.
   cost_price: column.integer,
   category: column.text,
+  // The little picture on the Sell screen: an emoji...
   emoji: column.text,
+  // ...or a real photo of the item, a small JPEG as a data: URL. Wins over the emoji.
+  photo: column.text,
   // Show a "low stock" warning when stock falls to this number (kg for kg products).
   low_stock_at: column.real,
   // Restaurant menu: the day ('YYYY-MM-DD', phone time) a dish was switched
   // off because it ran out. It shows again by itself the next day.
   sold_out_on: column.text,
+  // Set when the owner deletes the product. The row stays so old sales and
+  // reports keep its name, but it no longer shows anywhere to sell or stock.
+  archived_at: column.text,
   created_at: column.text,
 });
 
@@ -65,9 +71,18 @@ const sales = new Table(
     shop_id: column.text,
     // Empty for a walk-in buyer, otherwise the client's id.
     customer_id: column.text,
+    // Amounts are whole numbers in the shop's smallest money unit:
+    // 5500 = UGX 5,500, and 650 = $6.50 in a dollar shop (see lib/money.ts).
     total: column.integer,
-    // 'cash', 'airtel' (Airtel Money) or 'momo' (MTN MoMo).
+    // How they paid: 'cash', 'momo', 'evc', 'salaam' ... (see lib/payments.ts).
     paid_by: column.text,
+    // Paid in other money than the shop's (e.g. Somaliland shillings in a
+    // dollar shop): which money, how much of it, and the rate that day
+    // ("$1 = 8,500"). Empty when paid in the shop's own money. Every other
+    // amount of the sale is still in the shop's money.
+    paid_currency: column.text,
+    paid_amount: column.integer,
+    paid_rate: column.real,
     // For cash only: what the buyer handed over, and the change given back.
     cash_given: column.integer,
     change_given: column.integer,
@@ -112,7 +127,7 @@ const credit_entries = new Table(
     amount: column.integer,
     // The sale this came from (empty for a payment made on the Credit tab).
     sale_id: column.text,
-    // How a Credit-tab payment was made: 'cash', 'airtel' or 'momo'.
+    // How a Credit-tab payment was made: 'cash', 'momo', 'evc' ... (lib/payments.ts).
     paid_by: column.text,
     // Who wrote it (staff id). Empty for old entries.
     staff_id: column.text,
@@ -121,10 +136,21 @@ const credit_entries = new Table(
   { indexes: { customer: ['customer_id'] } },
 );
 
-// The shop itself: its name and currency. There is one row for now.
+// The shop itself: its name and money. There is one row for now.
 const shops = new Table({
   name: column.text,
+  // The main money: 'UGX', 'USD', 'SOS' ... (see lib/money.ts).
   currency: column.text,
+  // Where the shop is: 'UG', 'SO', 'SL' ... or 'OTHER' (see lib/countries.ts).
+  country: column.text,
+  // Other money also taken at the counter, as JSON: '["SLSH"]'.
+  extra_currencies: column.text,
+  // Today's rates, "how many for $1", as JSON: '{"SLSH": 8500}'.
+  rates: column.text,
+  // The ways to pay switched on, as JSON: '["cash","evc","edahab"]'.
+  pay_methods: column.text,
+  // Categories the owner added, as JSON: '["Bakhuur"]'.
+  categories: column.text,
   // 'shop' (Sell, Stock, Credit) or 'restaurant' (Tables, Kitchen, Menu).
   // Empty for old rows, which are shops.
   business_type: column.text,

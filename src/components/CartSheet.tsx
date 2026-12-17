@@ -1,6 +1,6 @@
 import type { CartLine } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
-import { isKg, isPlateMode, kgNice, lineTotal, unitWord } from '../lib/units';
+import { isMeasured, isPlateMode, measureNice, lineTotal, unitWord } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 type Props = {
@@ -27,7 +27,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
         </div>
 
         {lines.map((line) => {
-          const kg = isKg(line.product);
+          const kg = isMeasured(line.product);
           return (
             <div className="cart-line" key={line.product.id}>
               <button
@@ -38,21 +38,21 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
                 ×
               </button>
               <span className="cart-line-name">
-                {line.product.emoji} {line.product.name}
+                {line.product.photo ? <img className="inline-photo" src={line.product.photo} alt="" /> : line.product.emoji} {line.product.name}
                 {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
-                {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord()}</small>}
+                {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord(1, line.product.unit)}</small>}
               </span>
               <div className="qty-controls">
-                <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('A quarter less') : t('Remove one')}>−</button>
+                <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('A bit less') : t('Remove one')}>−</button>
                 {kg ? (
-                  <button className="qty-tap" onClick={() => onTapWeight(line)} aria-label={t('Type the weight')}>
+                  <button className="qty-tap" onClick={() => onTapWeight(line)} aria-label={t('Type how much')}>
                     {/* A restaurant's line just says ½ or ¾ (of a plate): it fits beside the name. */}
-                    {isPlateMode() ? kgNice(line.qty).replace(` ${unitWord(line.qty)}`, '') : kgNice(line.qty)}
+                    {isPlateMode() ? measureNice(line.qty).replace(` ${unitWord(line.qty)}`, '') : measureNice(line.qty, line.product.unit)}
                   </button>
                 ) : (
                   <span>{line.qty}</span>
                 )}
-                <button onClick={() => onAdd(line)} aria-label={kg ? t('A quarter more') : t('Add one')}>+</button>
+                <button onClick={() => onAdd(line)} aria-label={kg ? t('A bit more') : t('Add one')}>+</button>
               </div>
               <span className="cart-line-total">
                 {formatMoney(lineTotal(line.qty, line.product.price ?? 0))}
