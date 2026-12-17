@@ -524,3 +524,41 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pill.red { background: #fee2e2; color: var(--neg); }
 .pill.grey { background: #eef2f0; color: var(--mute); }
 .good-text { color: var(--pos); font-weight: 700; margin: 0; }
+
+/* ---------- Products sold by weight (kg) ---------- */
+/* "How much?" panel: quick weights, then boxes to type the kg or the money. */
+.kg-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.kg-chips button {
+  padding: 12px 2px; border-radius: 14px; background: var(--card); font-weight: 800; font-size: 16px;
+  box-shadow: var(--shadow); border: 2px solid transparent;
+}
+.kg-chips button.active { border-color: var(--brand); background: var(--soft); color: var(--brand); }
+.kg-chips button small { display: block; font-size: 11px; color: var(--mute); font-weight: 700; }
+.or { text-align: center; color: var(--mute); font-size: 13px; font-weight: 700; margin: 14px 0 8px; }
+.big-box {
+  display: flex; align-items: center; gap: 8px; background: var(--card);
+  border: 2px solid var(--line); border-radius: 16px; padding: 6px 14px;
+}
+.big-box:focus-within { border-color: var(--brand); }
+.sheet .big-box input {
+  flex: 1; min-width: 0; border: none; padding: 4px 0; background: transparent;
+  font-size: 28px; font-weight: 800; outline: none;
+}
+.big-box em { font-style: normal; color: var(--mute); font-weight: 800; }
+/* The badge on a Sell tile can say "½ kg", so it may grow wider. */
+.in-cart-badge { padding: 0 7px; }
+/* Under the product name in the cart: "UGX 3,000 / kg". */
+.cart-line-name small { display: block; color: var(--mute); font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* The weight in the cart is a button: tap it to type the weight. */
+.qty-controls .qty-tap {
+  width: auto; height: auto; min-width: 56px; padding: 6px 8px; border-radius: 10px; background: var(--card);
+  border: 1px solid var(--line); font-weight: 800; font-size: 15px; color: var(--ink); white-space: nowrap;
+}
+.stepper .unit-tag { font-size: 13px; font-weight: 800; color: var(--mute); }
+/* Recent sales: "+3 more" opens the full list of products of that sale. */
+.more-items { display: inline; background: none; color: var(--brand); font-weight: 800; padding: 4px 0; font-size: inherit; text-align: left; }
+/* (span.… so these win over ".history-row span:first-child", which makes a column.) */
+.history-row span.sale-items { display: block; }
+.history-row span.sale-items-list { display: flex; flex-direction: column; align-items: flex-start; color: var(--ink); font-weight: 500; }
+.sale-items-list span { display: block; }
+.history-row > strong { white-space: nowrap; }

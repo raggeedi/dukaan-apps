@@ -53,8 +53,8 @@ export async function seedDemoProducts() {
   const row = await db.get<{ count: number }>('SELECT count(*) AS count FROM products');
   if (row.count > 0) return; // Already has products: do nothing.
 
-  const demo: [string, number, string, string][] = [
-    // name,          price, category, emoji
+  const demo: [string, number, string, string, ('piece' | 'kg')?][] = [
+    // name,          price, category, emoji, unit (kg = sold by weight, price per kg)
     ['Mandazi', 500, 'Food', '🍩'],
     ['Eggs', 600, 'Food', '🥚'],
     ['Bread', 5500, 'Food', '🍞'],
@@ -67,15 +67,17 @@ export async function seedDemoProducts() {
     ['Soap bar', 3500, 'Home', '🧼'],
     ['Matchbox', 200, 'Home', '🔥'],
     ['Airtime 1000', 1000, 'Home', '📱'],
+    ['Rice', 4800, 'Food', '🍚', 'kg'],
+    ['Beans', 4000, 'Food', '🫘', 'kg'],
   ];
 
   // A transaction means "all of these inserts happen, or none do".
   await db.writeTransaction(async (tx) => {
-    for (const [name, price, category, emoji] of demo) {
+    for (const [name, price, category, emoji, unit = 'piece'] of demo) {
       await tx.execute(
-        `INSERT INTO products (id, shop_id, name, price, category, emoji, low_stock_at, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, 5, datetime('now'))`,
-        [LOCAL_SHOP_ID, name, price, category, emoji],
+        `INSERT INTO products (id, shop_id, name, unit, price, category, emoji, low_stock_at, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, 5, datetime('now'))`,
+        [LOCAL_SHOP_ID, name, unit, price, category, emoji],
       );
     }
   });
@@ -88,7 +90,7 @@ export async function seedDemoCosts() {
     ['Mandazi', 300], ['Eggs', 450], ['Bread', 4500], ['Soda 500ml', 1500],
     ['Water 500ml', 600], ['Milk 500ml', 1500], ['Sugar 1kg', 3800],
     ['Cooking oil 1L', 7500], ['Maize flour 2kg', 5800], ['Soap bar', 2800],
-    ['Matchbox', 120], ['Airtime 1000', 950],
+    ['Matchbox', 120], ['Airtime 1000', 950], ['Rice', 4000], ['Beans', 3200],
   ];
   await db.writeTransaction(async (tx) => {
     for (const [name, cost] of costs) {

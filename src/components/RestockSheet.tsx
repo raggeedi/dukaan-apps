@@ -2,26 +2,35 @@ import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
 import { addStockMove, setCostPrice } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
+import { isKg, kgText, roundQty } from '../lib/units';
 
 type Props = { product: ProductWithStock; onClose: () => void };
 
 // The panel that opens when you tap a product on the Stock screen.
 // Two jobs: add a delivery, or fix the number after counting the shelf.
+// For a kg product both are in kg (a 50 kg sack, or 23.75 kg after weighing).
 export function RestockSheet({ product, onClose }: Props) {
-  const [arrived, setArrived] = useState(1);
+  const kg = isKg(product);
+  // Kept as text so a weight like "12.5" can be typed.
+  const [arrived, setArrived] = useState(kg ? '50' : '1');
   const { isOwner } = useSession(); // only the owner sees buying prices
   const [counted, setCounted] = useState('');
   const [cost, setCost] = useState(product.cost_price != null ? String(product.cost_price) : '');
 
+  // Pieces are whole numbers; kg can be a fraction.
+  const toQty = (text: string) => (kg ? roundQty(Number(text) || 0) : Math.round(Number(text) || 0));
+  const arrivedQty = Math.max(0, toQty(arrived));
+  const show = (qty: number) => (kg ? kgText(qty) : String(qty));
+
   async function addDelivery() {
-    await addStockMove(product.id, arrived, 'restock');
+    await addStockMove(product.id, arrivedQty, 'restock');
     onClose();
   }
 
   async function fixCount() {
     // We never overwrite the old number. We add the difference instead:
     // app says 10, shelf has 8, so we add a row of -2.
-    const difference = Number(counted) - product.on_hand;
+    const difference = toQty(counted) - product.on_hand;
     await addStockMove(product.id, difference, 'adjust');
     onClose();
   }
@@ -43,40 +52,43 @@ export function RestockSheet({ product, onClose }: Props) {
           </button>
         </div>
         <p className="sheet-note">
-          In stock now: <strong>{product.on_hand}</strong>
+          In stock now: <strong>{show(product.on_hand)}</strong>
         </p>
 
-        <h3>New delivery</h3>
+        <h3>{kg ? 'New delivery (kg)' : 'New delivery'}</h3>
         <div className="stepper">
-          <button onClick={() => setArrived(Math.max(1, arrived - 1))} aria-label="One less">
+          <button onClick={() => setArrived(String(Math.max(kg ? 0 : 1, arrivedQty - 1)))} aria-label="One less">
             −
           </button>
           <input
             type="number"
-            inputMode="numeric"
-            min={1}
+            inputMode={kg ? 'decimal' : 'numeric'}
+            step="any"
+            min={0}
             value={arrived}
-            onChange={(e) => setArrived(Math.max(1, Number(e.target.value) || 1))}
+            onChange={(e) => setArrived(e.target.value)}
           />
-          <button onClick={() => setArrived(arrived + 1)} aria-label="One more">
+          {kg && <span className="unit-tag">kg</span>}
+          <button onClick={() => setArrived(String(arrivedQty + 1))} aria-label="One more">
             +
           </button>
         </div>
-        <button className="primary-button" onClick={addDelivery}>
-          Add {arrived} to stock
+        <button className="primary-button" disabled={arrivedQty <= 0} onClick={addDelivery}>
+          Add {show(arrivedQty)} to stock
         </button>
 
-        <h3>Counted the shelf?</h3>
+        <h3>{kg ? 'Weighed what is left?' : 'Counted the shelf?'}</h3>
         <div className="count-row">
           <input
             type="number"
-            inputMode="numeric"
-            placeholder="Real count"
+            inputMode={kg ? 'decimal' : 'numeric'}
+            step="any"
+            placeholder={kg ? 'Weight in kg' : 'Real count'}
             value={counted}
             onChange={(e) => setCounted(e.target.value)}
           />
           <button className="secondary-button" disabled={counted === ''} onClick={fixCount}>
-            Set count
+            {kg ? 'Set weight' : 'Set count'}
           </button>
         </div>
 
@@ -86,7 +98,7 @@ export function RestockSheet({ product, onClose }: Props) {
             <input
               type="number"
               inputMode="numeric"
-              placeholder="What you pay for one"
+              placeholder={kg ? 'What you pay for 1 kg' : 'What you pay for one'}
               value={cost}
               onChange={(e) => setCost(e.target.value)}
             />

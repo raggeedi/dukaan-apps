@@ -7,11 +7,12 @@ import { dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
+import { qtyNice } from '../lib/units';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
 type StaffRow = { staff_id: string | null; name: string | null; count: number; amount: number };
-type ItemRow = { product_id: string; name: string; emoji: string | null; qty: number };
+type ItemRow = { product_id: string; name: string; emoji: string | null; unit: string | null; qty: number };
 
 // "Today's summary" (or any day picked on the calendar): one page for the end of the day, to read, share on
 // WhatsApp or print. Everything comes from this phone's data, so it works offline.
@@ -53,7 +54,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     [start, end],
   );
   const { data: items } = useQuery<ItemRow>(
-    `SELECT i.product_id, p.name, p.emoji, SUM(i.qty) AS qty
+    `SELECT i.product_id, p.name, p.emoji, p.unit, SUM(i.qty) AS qty
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
@@ -84,7 +85,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
       for (const s of byStaff) lines.push(`${s.name ?? 'Unknown'}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
     }
     if (items.length > 0) {
-      const top = items.slice(0, 5).map((i) => `${i.name} ${i.qty}`);
+      const top = items.slice(0, 5).map((i) => `${i.name} ${qtyNice(i.qty, i.unit)}`);
       const more = items.length > 5 ? ` +${items.length - 5} more` : '';
       lines.push('', `Items: ${top.join(', ')}${more}`);
     }
@@ -168,7 +169,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
             <span>
               {i.emoji} {i.name}
             </span>
-            <strong>{i.qty}</strong>
+            <strong>{qtyNice(i.qty, i.unit)}</strong>
           </div>
         ))}
 

@@ -6,6 +6,9 @@ export function setCurrency(code: string) {
   currency = code;
 }
 
+// The shop's currency code on its own, e.g. "UGX".
+export const currencyCode = () => currency;
+
 // Turns 5500 into "UGX 5,500".
 export function formatMoney(amount: number): string {
   return `${currency} ${amount.toLocaleString('en-US')}`;

@@ -6,6 +6,7 @@ import { formatMoney, formatShort } from '../lib/money';
 import { dayStart, formatDay, formatTime, periodStart, sameDay, toDbTime } from '../lib/dates';
 import { PAYMENT_METHODS } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
+import { ITEM_LABEL_SQL, qtyNice } from '../lib/units';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -24,6 +25,7 @@ type TopRow = {
   product_id: string;
   name: string;
   emoji: string | null;
+  unit: string | null;
   qty: number;
   amount: number;
 };
@@ -44,10 +46,35 @@ type RecentRow = {
   book_change: number;
 };
 
-// "2× Bread, 1× Water, 3× Soap" → "2× Bread, 1× Water +1 more", so long sales fit on one line.
-function shortItems(items: string) {
+// How many products of a sale show before "+N more".
+const SHOWN_ITEMS = 2;
+
+// The products of one recent sale: "2× Bread, 1× Water" and, when there are
+// more, a "+3 more" button that opens the whole list (one product per line).
+function SaleItems({ items }: { items: string }) {
+  const [open, setOpen] = useState(false);
   const parts = items.split(', ');
-  return parts.length <= 2 ? items : `${parts.slice(0, 2).join(', ')} +${parts.length - 2} more`;
+  if (parts.length <= SHOWN_ITEMS) return <span className="sale-items">{items}</span>;
+  if (open) {
+    return (
+      <span className="sale-items-list">
+        {parts.map((part, n) => (
+          <span key={n}>{part}</span>
+        ))}
+        <button className="more-items" onClick={() => setOpen(false)}>
+          Show less
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span className="sale-items">
+      {parts.slice(0, SHOWN_ITEMS).join(', ')}{' '}
+      <button className="more-items" onClick={() => setOpen(true)}>
+        +{parts.length - SHOWN_ITEMS} more
+      </button>
+    </span>
+  );
 }
 
 // The Report tab. Everything is worked out from the sales saved on this
@@ -116,15 +143,17 @@ export function ReportScreen() {
   //    Items without a buying price are left out and counted separately.
   const { data: profitRows } = useQuery<ProfitRow>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
-            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN i.qty ELSE 0 END), 0) AS unknown_qty
+            -- items without a buying price: pieces one by one, a kg line counts as 1
+            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit = 'kg' THEN 1 ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
+     LEFT JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
 
   // 4. The five products that brought in the most money.
   const { data: top } = useQuery<TopRow>(
-    `SELECT i.product_id, p.name, p.emoji, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
+    `SELECT i.product_id, p.name, p.emoji, p.unit, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
@@ -151,7 +180,7 @@ export function ReportScreen() {
   const { data: recent } = useQuery<RecentRow>(
     `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
             c.name AS customer_name, st.name AS staff_name,
-            (SELECT group_concat(i.qty || '× ' || p.name, ', ')
+            (SELECT group_concat(${ITEM_LABEL_SQL}, ', ')
              FROM sale_items i JOIN products p ON p.id = i.product_id
              WHERE i.sale_id = s.id) AS items
      FROM sales s
@@ -168,7 +197,8 @@ export function ReportScreen() {
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
   const methodLabel = (id: string) => PAYMENT_METHODS.find((m) => m.id === id);
 
-  const topMax = Math.max(1, ...top.map((t) => t.qty));
+  // Bars by money, so kg products and pieces can be compared.
+  const topMax = Math.max(1, ...top.map((t) => t.amount));
   const staffMax = Math.max(1, ...byStaff.map((s) => s.amount));
   // Up or down compared with the period before.
   const prevSales = prevRows[0]?.sales ?? 0;
@@ -310,9 +340,9 @@ export function ReportScreen() {
                 {t.emoji} {t.name}
               </span>
               <div className="bar">
-                <div className="bar-fill top" style={{ width: `${(t.qty / topMax) * 100}%` }} />
+                <div className="bar-fill top" style={{ width: `${(t.amount / topMax) * 100}%` }} />
               </div>
-              <strong>{t.qty} sold</strong>
+              <strong>{qtyNice(t.qty, t.unit)} sold</strong>
             </div>
           ))}
         </div>
@@ -327,7 +357,7 @@ export function ReportScreen() {
                 <small>
                   {formatTime(r.created_at)} · {methodLabel(r.paid_by)?.label}
                   {r.book_change > 0 ? ' · on credit' : ''}
-                  {r.items && <span className="sale-items">{shortItems(r.items)}</span>}
+                  {r.items && <SaleItems items={r.items} />}
                   {r.staff_name && <span className="by-staff">by {r.staff_name}</span>}
                 </small>
               </span>

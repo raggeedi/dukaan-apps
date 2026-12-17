@@ -4,6 +4,7 @@ import { createProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './BarcodeScanner';
 import { db } from '../db/database';
+import type { Unit } from '../lib/units';
 
 type Props = {
   onClose: () => void;
@@ -14,6 +15,9 @@ type Props = {
 export function ProductForm({ onClose, initialBarcode = '' }: Props) {
   // Each box on the form has its own piece of state.
   const [name, setName] = useState('');
+  // Sold by the piece (bread) or by weight in kg (maize, rice).
+  const [unit, setUnit] = useState<Unit>('piece');
+  const kg = unit === 'kg';
   const [price, setPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const { isOwner } = useSession(); // only the owner sees buying prices
@@ -40,15 +44,18 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
   async function save(e: React.FormEvent) {
     e.preventDefault(); // Stop the browser reloading the page on submit.
     if (!canSave) return;
+    // Pieces are whole numbers; kg can be a fraction (24.5 kg).
+    const amount = (text: string) => (kg ? Number(text) || 0 : Math.round(Number(text) || 0));
     await createProduct({
       name: name.trim(),
+      unit,
       price: Math.round(Number(price)),
       costPrice: costPrice === '' ? null : Math.round(Number(costPrice)),
       category,
       emoji: emoji.trim(),
       barcode: barcode.trim(),
-      startingStock: Math.round(Number(startingStock) || 0),
-      lowStockAt: Math.round(Number(lowStockAt) || 0),
+      startingStock: amount(startingStock),
+      lowStockAt: amount(lowStockAt),
     });
     onClose();
   }
@@ -65,16 +72,32 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
 
         <label>
           Name *
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rice 1kg" autoFocus />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={kg ? 'e.g. Rice' : 'e.g. Rice 1kg packet'}
+            autoFocus
+          />
+        </label>
+        <label>
+          Sold by
+          <div className="segmented">
+            <button type="button" className={!kg ? 'active' : ''} onClick={() => setUnit('piece')}>
+              Piece
+            </button>
+            <button type="button" className={kg ? 'active' : ''} onClick={() => setUnit('kg')}>
+              Weight (kg)
+            </button>
+          </div>
         </label>
         <div className="form-row">
           <label>
-            Selling price *
+            {kg ? 'Price for 1 kg *' : 'Selling price *'}
             <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
           {isOwner && (
             <label>
-              Buying price
+              {kg ? 'Buying price / kg' : 'Buying price'}
               <input
                 type="number"
                 inputMode="numeric"
@@ -113,19 +136,21 @@ export function ProductForm({ onClose, initialBarcode = '' }: Props) {
         {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
         <div className="form-row">
           <label>
-            Starting stock
+            {kg ? 'Starting stock (kg)' : 'Starting stock'}
             <input
               type="number"
-              inputMode="numeric"
+              inputMode={kg ? 'decimal' : 'numeric'}
+              step="any"
               value={startingStock}
               onChange={(e) => setStartingStock(e.target.value)}
             />
           </label>
           <label>
-            Warn when at or below
+            {kg ? 'Warn at or below (kg)' : 'Warn when at or below'}
             <input
               type="number"
-              inputMode="numeric"
+              inputMode={kg ? 'decimal' : 'numeric'}
+              step="any"
               value={lowStockAt}
               onChange={(e) => setLowStockAt(e.target.value)}
             />

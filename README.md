@@ -184,3 +184,13 @@ On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the p
 - Run `supabase/migrations/20261224000000_shop_approval.sql` once in the Supabase SQL editor, then make yourself the admin (the SQL is at the top of that file). Shops that already exist get one free month from that day.
 - The price, payment number and WhatsApp number are in `src/access/renewInfo.ts`.
 - The online database also refuses changes from shops that are waiting, or locked for more than 7 days, so the lock can't be skipped by changing the app.
+
+## Selling by weight (kg)
+
+- In **New product**, pick **Sold by: Weight (kg)** for things like maize, rice or beans. The price is the price of **1 kg**, and starting stock and the low-stock warning are in kg. Old products stay "Piece" and work as before.
+- On **Sell**, tapping a kg product opens **How much?**: quick buttons (¼, ½, ¾, 1, 1½, 2, 5, 10 kg), a box to type the weight, or a box to type the money the buyer gives (UGX 1,000 at 3,000/kg = 0.333 kg). In the cart, − and + change by ¼ kg and tapping the weight lets you type it again.
+- Each line's money is rounded to whole money units (½ kg at 4,850/kg = 2,425).
+- **Stock** shows kg ("24.5 kg"). A delivery adds kg (a 50 kg sack) and **Weighed what is left?** fixes the number.
+- Receipts, the credit history, WhatsApp messages, Today's summary and the Report write "0.5 kg Maize" or "½ kg".
+- Code: `src/lib/units.ts` (kg helpers), `src/components/WeighSheet.tsx` (How much?).
+- **Online shops:** run `supabase/migrations/20261227000000_sell_by_weight.sql` once in the Supabase SQL editor, and paste the new `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Phones should update the app before selling by weight: an old app version shows ½ kg as 0.
