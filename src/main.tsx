@@ -23,6 +23,7 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
+import { setRegistration } from './lib/appUpdate';
 
 // Keep the app up to date. The service worker saves the app on the phone so it
 // opens offline, but a phone keeps the old copy for as long as the app stays
@@ -31,6 +32,7 @@ import { registerSW } from 'virtual:pwa-register';
 registerSW({
   immediate: true,
   onRegisteredSW(_url, registration) {
+    setRegistration(registration);
     if (!registration) return;
     const check = () => {
       if (navigator.onLine) registration.update().catch(() => {});

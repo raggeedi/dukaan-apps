@@ -6,11 +6,21 @@ import { VitePWA } from 'vite-plugin-pwa';
 const built = new Date();
 const APP_VERSION = `${built.getUTCDate()} ${built.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} ${built.toISOString().slice(11, 16)}`;
 
+// Writes dist/version.json, which the app reads to see if a newer version is
+// online (src/lib/appUpdate.ts). It is not saved offline (not in globPatterns).
+const versionFile = {
+  name: 'version-json',
+  generateBundle(this: { emitFile: (f: { type: 'asset'; fileName: string; source: string }) => void }) {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: built.getTime(), version: APP_VERSION }) });
+  },
+};
+
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __APP_BUILD__: JSON.stringify(String(built.getTime())) },
   plugins: [
     // Lets Vite understand React's JSX files (.tsx).
     react(),
+    versionFile,
 
     // Turns the app into a PWA: adds a service worker that saves the app's
     // files on the phone, so the app still opens with no internet.
