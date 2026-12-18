@@ -261,9 +261,21 @@ export function MoneySettings() {
 // "Prices are still in another money?" For a shop whose prices kept their old
 // numbers (5,500 shown as $5,500.00 that is really 5,500 UGX): changes every
 // price, and the old sales, from that money to the shop's money at the rate.
-function FixPrices({ currency, savedRates }: { currency: string; savedRates: Record<string, string> }) {
-  const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState('');
+export function FixPrices({
+  currency,
+  savedRates,
+  initialFrom = '',
+  startOpen = false,
+  onClose,
+}: {
+  currency: string;
+  savedRates: Record<string, string>;
+  initialFrom?: string; // the money the numbers are most likely in (filled in)
+  startOpen?: boolean; // open straight away (the banner on Sell)
+  onClose?: (changed: boolean) => void;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const [from, setFrom] = useState(initialFrom);
   const [rates, setRates] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
   const { data: sample } = useQuery<{ name: string; price: number }>(
@@ -280,6 +292,7 @@ function FixPrices({ currency, savedRates }: { currency: string; savedRates: Rec
     await fixPricesFromMoney(from, Object.fromEntries(codes.map((c) => [c, rateOf(c)])));
     setDone(true);
     setOpen(false);
+    onClose?.(true);
   }
 
   if (!open)
@@ -325,7 +338,14 @@ function FixPrices({ currency, savedRates }: { currency: string; savedRates: Rec
       )}
       <p className="sheet-note">{t('Old sales, the credit book and expenses change the same way, so reports stay right.')}</p>
       <div className="count-row">
-        <button type="button" className="link-button" onClick={() => setOpen(false)}>
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            setOpen(false);
+            onClose?.(false);
+          }}
+        >
           {t('Cancel')}
         </button>
         <button type="button" className="secondary-button" disabled={!ready} onClick={fix}>

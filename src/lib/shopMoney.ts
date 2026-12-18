@@ -49,7 +49,7 @@ export function setRatesPerDollar(rates: Record<string, number>) {
 export const shopCategories = () => customCategories;
 
 // Usual rates, "how many for $1", for demo data when the owner typed none.
-const USUAL_PER_DOLLAR: Record<string, number> = {
+export const USUAL_PER_DOLLAR: Record<string, number> = {
   UGX: 3700, KES: 129, TZS: 2500, RWF: 1400, ETB: 130, BDT: 120, SOS: 26000, SLSH: 8500,
 };
 

@@ -158,6 +158,8 @@ export function MoreScreen({ restaurant = false }: Props) {
         <button type="button" className="link-button credits-link" onClick={() => setCredits(true)}>
           📷 {t('Photo credits')}
         </button>
+        {/* When this copy of the app was made, to see if a phone has the newest. */}
+        <small className="app-version">{t('Version {date}', { date: APP_VERSION })}</small>
       </footer>
 
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}
@@ -165,6 +167,9 @@ export function MoreScreen({ restaurant = false }: Props) {
     </div>
   );
 }
+
+declare const __APP_VERSION__: string;
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
 
 // ---- A row under "Your shop": tap it to open or close what is inside ----
 function ShopRow(props: { icon: string; label: string; value: ReactNode; open: boolean; onClick: () => void }) {
