@@ -2,6 +2,8 @@ import type { Transaction } from '@powersync/web';
 import { db, shopId } from '../db/database';
 import { setBusinessType } from './restaurantActions';
 import { DEMO_MENU } from './demoMenu';
+import { demoAmount } from '../lib/shopMoney';
+import { payMethods } from '../lib/payments';
 
 // Demo data for a restaurant, to show owners how the app looks when busy:
 // a menu sold by the plate, two waiters, a few regular clients, two weeks of
@@ -64,17 +66,17 @@ export async function fillRestaurantDemo() {
         [m.name],
       );
       if (found) {
-        dishes.push({ id: found.id, name: m.name, price: found.price, cost: found.cost_price ?? m.cost });
+        dishes.push({ id: found.id, name: m.name, price: found.price, cost: found.cost_price ?? demoAmount(m.cost) });
         continue;
       }
       const id = await newId();
       await tx.execute(
         `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, low_stock_at, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-        [id, shop, m.name, m.plate ? 'kg' : 'piece', m.price, m.cost, m.category, m.emoji, at(15, 8, 0)],
+        [id, shop, m.name, m.plate ? 'kg' : 'piece', demoAmount(m.price), demoAmount(m.cost), m.category, m.emoji, at(15, 8, 0)],
       );
       remember('products', id);
-      dishes.push({ id, name: m.name, price: m.price, cost: m.cost });
+      dishes.push({ id, name: m.name, price: demoAmount(m.price), cost: demoAmount(m.cost) });
     }
     const dish = (name: string) => dishes.find((x) => x.name === name)!;
 
@@ -141,13 +143,18 @@ export async function fillRestaurantDemo() {
       return lines;
     }
 
+    // Ways to pay this shop takes, other than cash (EVC, Zaad, MoMo...).
+    const phoneMoney = payMethods().map((m) => m.id).filter((id) => id !== 'cash');
+    const note = demoAmount(5000); // a common note, to work out the change
+
     // Saves one paid bill, the same rows the Sell screen saves.
     async function bill(lines: Line[], createdAt: string, staffId: string | null, clientId: string | null, onCredit: number) {
       const total = lines.reduce((sum, l) => sum + Math.round(l.qty * l.dish.price), 0);
       const r = random();
-      const by = r < 0.6 ? 'cash' : r < 0.85 ? 'momo' : 'airtel';
+      // Cash most of the time, else the shop's own phone money or bank.
+      const by = r < 0.6 || phoneMoney.length === 0 ? 'cash' : phoneMoney[r < 0.85 ? 0 : 1 % phoneMoney.length];
       const credit = Math.min(onCredit, total);
-      const cashGiven = by === 'cash' && !credit ? Math.ceil(total / 5000) * 5000 : null;
+      const cashGiven = by === 'cash' && !credit ? Math.ceil(total / note) * note : null;
       const saleId = await newId();
       await tx.execute(
         `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id, created_at)
@@ -184,16 +191,17 @@ export async function fillRestaurantDemo() {
         // Most are walk-ins; now and then a regular, who sometimes eats on credit.
         const client = random() < 0.15 ? pick(clients) : null;
         const lines = hour < 10 ? breakfast() : plate();
-        const onCredit = client && random() < 0.35 ? (random() < 0.5 ? Infinity : 5000) : 0;
+        const onCredit = client && random() < 0.35 ? (random() < 0.5 ? Infinity : demoAmount(5000)) : 0;
         await bill(lines, createdAt, whoServes(), client, onCredit);
       }
 
       // Money spent that day.
       const spend: [string, number][] = [
-        ['Gas / charcoal', 15000 + Math.floor(random() * 4) * 5000],
-        ['Market (meat, rice, vegetables)', 120000 + Math.floor(random() * 8) * 10000],
+        ['Gas / charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000)],
+        // Meat and rice are already in each dish's cost; this is the rest.
+        ['Market (vegetables, spices)', demoAmount(20000 + Math.floor(random() * 4) * 5000)],
       ];
-      if (daysAgo % 7 === 3) spend.push(['Staff pay', 150000]);
+      if (daysAgo % 7 === 3) spend.push(['Staff pay', demoAmount(150000)]);
       if (daysAgo === 0 && nowHour < 10) spend.length = 0;
       for (const [note, amount] of spend) {
         const id = await newId();

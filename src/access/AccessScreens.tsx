@@ -14,7 +14,7 @@ import { countryName } from '../settings/MoneySettings';
 // The kinds of business a new account can pick. Supermarket is coming later.
 const BUSINESS_TYPES = [
   { id: 'shop', icon: '🛒', name: 'Shop', text: 'Sell from shelves. Stock, credit, barcode.' },
-  { id: 'restaurant', icon: '🍽️', name: 'Restaurant', text: 'Tables, menu, kitchen orders, takeaway and delivery.' },
+  { id: 'restaurant', icon: '🍽️', name: 'Restaurant', text: 'Menu, food by ¼, ½ or ¾ plate, credit and daily profit.' },
   { id: 'supermarket', icon: '🏬', name: 'Supermarket', text: 'Several tills and printers.' },
 ] as const;
 

@@ -1,4 +1,4 @@
-import { currencyCode, setCurrency } from './money';
+import { convert, currencyCode, setCurrency } from './money';
 import { countryById, countryOfShop } from './countries';
 import { setEnabledMethods } from './payments';
 import type { Shop } from '../db/schema';
@@ -47,3 +47,20 @@ export function setRatesPerDollar(rates: Record<string, number>) {
 }
 // Categories the owner added (on top of the ready-made ones).
 export const shopCategories = () => customCategories;
+
+// Usual rates, "how many for $1", for demo data when the owner typed none.
+const USUAL_PER_DOLLAR: Record<string, number> = {
+  UGX: 3700, KES: 129, TZS: 2500, RWF: 1400, ETB: 130, BDT: 120, SOS: 26000, SLSH: 8500,
+};
+
+// Demo prices are written in Uganda shillings (a plate of rice 5,000). This
+// turns one into the shop's money with a round number: 5,000 UGX → $1.40 in a
+// dollar shop, Sh.So 35,000 in a Somali shilling shop.
+export function demoAmount(ugx: number): number {
+  const code = currencyCode();
+  if (code === 'UGX') return ugx;
+  const amount = convert(ugx, 'UGX', code, { ...USUAL_PER_DOLLAR, ...perDollar });
+  if (amount <= 0) return ugx;
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(amount)) - 1); // keep 2 digits
+  return Math.max(step, Math.round(amount / step) * step);
+}

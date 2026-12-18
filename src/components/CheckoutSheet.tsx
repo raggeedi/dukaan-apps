@@ -144,7 +144,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.
-  let confirmLabel = t('Confirm payment · {money}', { money: show(due) });
+  let confirmLabel = rateReady ? t('Confirm payment · {money}', { money: show(due) }) : t('Confirm payment');
   if (cashEntered && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
     confirmLabel = t('Confirm · Client demands {money}', { money: show(difference) });
@@ -176,7 +176,8 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       paidAmount: foreign ? (paidBy === 'cash' ? given : due) : null,
       paidChange: foreign && paidBy === 'cash' && difference > 0 && !(isClient && keepExtra) ? difference : null,
       // "1 of the shop's money = this many of the other": $1 = 8,500 Sh.SL.
-      paidRate: foreign ? convert(10 ** decimalsOf(main), main, payCur, rates) / 10 ** decimalsOf(payCur) : null,
+      // Worked out from the rates, not by changing 1 of the money: Sh.So 1 is $0.00.
+      paidRate: foreign ? (payCur === 'USD' ? 1 : rates[payCur]) / (main === 'USD' ? 1 : rates[main]) : null,
     });
   }
 

@@ -299,7 +299,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
           </p>
         )}
 
-        {/* Restaurant: profit after food cost and money spent, and tables vs takeaway vs delivery. */}
+        {/* Restaurant: profit after food cost and money spent. */}
         {restaurant && <RestaurantReport start={start} end={end} />}
 
         <div className="card">
