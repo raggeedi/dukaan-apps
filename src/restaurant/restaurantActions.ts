@@ -1,5 +1,5 @@
 import { currentStaffId, db, demoWasCleared, shopId } from '../db/database';
-import { DEMO_MENU } from './demoMenu';
+import { DEMO_MENU, demoDishPhotos } from './demoMenu';
 import { demoAmount } from '../lib/shopMoney';
 
 // Everything Restaurant mode writes: the business type, the menu, "sold out
@@ -20,6 +20,7 @@ export function todayKey(): string {
 // Switches this phone's business between shop and restaurant. On a phone
 // that still has the demo, a restaurant with no menu gets a sample one.
 export async function setBusinessType(type: BusinessType, forShopId = shopId()) {
+  const photos = type === 'restaurant' && !demoWasCleared() ? await demoDishPhotos() : {};
   await db.writeTransaction(async (tx) => {
     await tx.execute('UPDATE shops SET business_type = ?', [type]);
     if (type !== 'restaurant' || demoWasCleared()) return;
@@ -28,9 +29,9 @@ export async function setBusinessType(type: BusinessType, forShopId = shopId()) 
     if (dishes.n > 0) return;
     for (const dish of DEMO_MENU) {
       await tx.execute(
-        `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, low_stock_at, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`,
-        [forShopId, dish.name, dish.plate ? 'kg' : 'piece', demoAmount(dish.price), demoAmount(dish.cost), dish.category, dish.emoji],
+        `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, photo, low_stock_at, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`,
+        [forShopId, dish.name, dish.plate ? 'kg' : 'piece', demoAmount(dish.price), demoAmount(dish.cost), dish.category, dish.emoji, photos[dish.name] || null],
       );
     }
   });

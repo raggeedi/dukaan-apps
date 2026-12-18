@@ -1,7 +1,7 @@
 import type { Transaction } from '@powersync/web';
 import { db, shopId } from '../db/database';
 import { setBusinessType } from './restaurantActions';
-import { DEMO_MENU } from './demoMenu';
+import { DEMO_MENU, demoDishPhotos } from './demoMenu';
 import { demoAmount } from '../lib/shopMoney';
 import { payMethods } from '../lib/payments';
 
@@ -54,6 +54,7 @@ export async function fillRestaurantDemo() {
   const random = makeRandom(7);
   const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
   const shop = shopId();
+  const photos = await demoDishPhotos();
 
   await db.writeTransaction(async (tx) => {
     const newId = async () => (await tx.get<{ id: string }>('SELECT uuid() AS id')).id;
@@ -71,9 +72,9 @@ export async function fillRestaurantDemo() {
       }
       const id = await newId();
       await tx.execute(
-        `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, low_stock_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-        [id, shop, m.name, m.plate ? 'kg' : 'piece', demoAmount(m.price), demoAmount(m.cost), m.category, m.emoji, at(15, 8, 0)],
+        `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, photo, low_stock_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        [id, shop, m.name, m.plate ? 'kg' : 'piece', demoAmount(m.price), demoAmount(m.cost), m.category, m.emoji, photos[m.name] || null, at(15, 8, 0)],
       );
       remember('products', id);
       dishes.push({ id, name: m.name, price: demoAmount(m.price), cost: demoAmount(m.cost) });

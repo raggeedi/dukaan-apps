@@ -29,7 +29,7 @@ export function PhotoCredits({ onClose }: { onClose: () => void }) {
         </div>
         <p className="sheet-note">{t('The food photos come from Wikimedia Commons. Thank you to the photographers.')}</p>
         <ul className="credit-list">
-          {FOOD_PHOTOS.map((p) => (
+          {FOOD_PHOTOS.filter((p) => p.author).map((p) => (
             <li key={p.id}>
               <img src={p.url} alt="" />
               <span>
