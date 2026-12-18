@@ -22,6 +22,7 @@ import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
 import { PhotoCredits } from '../components/FoodPhotos';
+import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
@@ -160,6 +161,7 @@ export function MoreScreen({ restaurant = false }: Props) {
         </button>
         {/* When this copy of the app was made, to see if a phone has the newest. */}
         <small className="app-version">{t('Version {date}', { date: APP_VERSION })}</small>
+        <UpdateCheck />
       </footer>
 
       {switching && <SwitchUserSheet onClose={() => setSwitching(false)} />}
@@ -168,8 +170,31 @@ export function MoreScreen({ restaurant = false }: Props) {
   );
 }
 
-declare const __APP_VERSION__: string;
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+// "Check for update" under the version: loads a newer version if there is one.
+function UpdateCheck() {
+  const [state, setState] = useState<'idle' | 'checking' | 'newest' | 'offline' | 'updating'>('idle');
+  return (
+    <button
+      type="button"
+      className="link-button credits-link"
+      disabled={state === 'checking' || state === 'updating'}
+      onClick={async () => {
+        setState('checking');
+        setState(await checkForUpdate());
+      }}
+    >
+      {state === 'checking'
+        ? t('Checking…')
+        : state === 'updating'
+          ? t('Updating…')
+          : state === 'newest'
+            ? t('You have the newest version ✓')
+            : state === 'offline'
+              ? t('No internet. Try again later.')
+              : `🔄 ${t('Check for update')}`}
+    </button>
+  );
+}
 
 // ---- A row under "Your shop": tap it to open or close what is inside ----
 function ShopRow(props: { icon: string; label: string; value: ReactNode; open: boolean; onClick: () => void }) {

@@ -17,6 +17,7 @@ import { whenStarted } from './sync/account';
 import { t, useLang } from './i18n/i18n';
 import { MenuScreen } from './restaurant/MenuScreen';
 import { setPlateMode } from './lib/units';
+import { updateNow, useNewVersion } from './lib/appUpdate';
 
 // Tabs that only a shop has, and tabs that only a restaurant has.
 const SHOP_ONLY = ['stock'];
@@ -30,6 +31,13 @@ const ONLINE_MS = 30 * 60_000;
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
   const [tab, setTab] = useState('sell');
+  // A newer version is online: a bar on top offers it (see lib/appUpdate.ts).
+  const newVersion = useNewVersion();
+  const updateBar = newVersion && (
+    <button className="update-bar" onClick={() => void updateNow()}>
+      🔄 {t('A new version of the app is ready. Tap to update.')}
+    </button>
+  );
   // The phone's language (More → Language). Changing it redraws every screen.
   useLang();
 
@@ -66,6 +74,7 @@ export function App() {
   if (hash === '#admin' && isAdmin()) {
     return (
       <div className="app">
+        {updateBar}
         <AdminScreen onClose={() => (location.hash = '')} />
       </div>
     );
@@ -75,6 +84,7 @@ export function App() {
   if (passwordRecovery) {
     return (
       <div className="app">
+        {updateBar}
         <NewPasswordScreen />
       </div>
     );
@@ -84,6 +94,7 @@ export function App() {
   if (access.kind !== 'open' && access.kind !== 'active') {
     return (
       <div className="app">
+        {updateBar}
         {access.kind === 'logged-out' && <WelcomeScreen />}
         {(access.kind === 'waiting' || access.kind === 'rejected') && (
           <WaitingScreen shopName={shopName} rejected={access.kind === 'rejected'} onChecked={recheck} />
@@ -103,6 +114,7 @@ export function App() {
 
   return (
     <div className="app">
+      {updateBar}
       {shown === 'menu' && <MenuScreen />}
       {shown === 'sell' && <SellScreen restaurant={restaurant} />}
       {shown === 'stock' && <StockScreen />}

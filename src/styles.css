@@ -817,3 +817,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .price-check.good { background: #ecfdf5; border-color: #34d399; color: #065f46; font-weight: 700; }
 .price-check .fix-prices { background: #fff; }
 .app-version { display: block; margin-top: 6px; color: var(--muted, #64748b); font-size: 12px; }
+
+/* A newer version of the app is online (lib/appUpdate.ts). */
+.update-bar { position: sticky; top: 0; z-index: 50; width: 100%; border: 0; padding: 12px 16px; background: #1d4ed8; color: #fff; font-weight: 700; font-size: 15px; text-align: center; cursor: pointer; }
