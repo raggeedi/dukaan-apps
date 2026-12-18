@@ -556,7 +556,7 @@ export const SO = {
   "Chicken": "Digaag",
   "Fish": "Kalluun",
   "Eggs": "Ukun",
-  "Chips": "Baradho",
+  "Chips": "Baradho shiilan",
   "Salad": "Salaar",
   "Mango juice": "Cabitaan cambe",
   "Rice and meat": "Bariis iyo hilib",
