@@ -151,7 +151,7 @@ const shops = new Table({
   pay_methods: column.text,
   // Categories the owner added, as JSON: '["Bakhuur"]'.
   categories: column.text,
-  // 'shop' (Sell, Stock, Credit) or 'restaurant' (Tables, Kitchen, Menu).
+  // 'shop' (Sell, Stock, Credit) or 'restaurant' (Sell, Credit, Menu).
   // Empty for old rows, which are shops.
   business_type: column.text,
   created_at: column.text,

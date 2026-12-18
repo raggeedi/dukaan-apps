@@ -208,9 +208,11 @@ function ShopSettings() {
   const [type, setType] = useState<BusinessType>('shop');
   const [saved, setSaved] = useState(false);
 
-  // Fill the boxes once the shop row has loaded.
+  // Fill the boxes once the shop row has loaded (not over what the owner
+  // already typed or picked while it was loading).
+  const [touched, setTouched] = useState(false);
   useEffect(() => {
-    if (shop) {
+    if (shop && !touched) {
       setName(shop.name ?? '');
       setType(shop.business_type === 'restaurant' ? 'restaurant' : 'shop');
     }
@@ -228,11 +230,11 @@ function ShopSettings() {
       <div className="card form settings-card">
         <label>
           {t('Shop name')}
-          <input value={name} onChange={(e) => setName(e.target.value)} />
+          <input value={name} onChange={(e) => { setTouched(true); setName(e.target.value); }} />
         </label>
         <label>
           {t('Business type')}
-          <select value={type} onChange={(e) => setType(e.target.value as BusinessType)}>
+          <select value={type} onChange={(e) => { setTouched(true); setType(e.target.value as BusinessType); }}>
             <option value="shop">🛒 {t('Shop')}</option>
             <option value="restaurant">🍽️ {t('Restaurant')}</option>
           </select>
@@ -401,7 +403,7 @@ function RestaurantDemo() {
     await fillRestaurantDemo();
     setFilled(true);
     setBusy(false);
-    setDone(t('Demo data added. Look at Tables, Kitchen, Menu and Report.'));
+    setDone(t('Demo data added. Look at Sell, Credit, Menu and Report.'));
   }
   async function remove() {
     if (!window.confirm(t('Remove all the demo orders, bills, dishes, clients and expenses? Your own data stays.'))) return;
@@ -417,7 +419,7 @@ function RestaurantDemo() {
       <p className="sheet-note">
         {filled
           ? t('The demo data is in. Remove it before you use the app for real. Only the demo rows are deleted, never your own.')
-          : t('Adds a full menu, busy tables, orders in the kitchen, takeaways, deliveries and two weeks of bills, to show owners how it works. You can remove it again here.')}
+          : t('Adds a full menu, waiters, regular clients, two weeks of bills (some on credit) and money spent, to show owners how it works. You can remove it again here.')}
       </p>
       {done && <p className="good-text">✓ {done}</p>}
       {filled ? (

@@ -1,5 +1,6 @@
 import { currentStaffId, db, demoWasCleared, shopId } from '../db/database';
 import { DEMO_MENU } from './demoMenu';
+import { demoAmount } from '../lib/shopMoney';
 
 // Everything Restaurant mode writes: the business type, the menu, "sold out
 // today" and money spent. Bills are normal sales, saved by the Sell screen.
@@ -29,7 +30,7 @@ export async function setBusinessType(type: BusinessType, forShopId = shopId()) 
       await tx.execute(
         `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, low_stock_at, created_at)
          VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'))`,
-        [forShopId, dish.name, dish.plate ? 'kg' : 'piece', dish.price, dish.cost, dish.category, dish.emoji],
+        [forShopId, dish.name, dish.plate ? 'kg' : 'piece', demoAmount(dish.price), demoAmount(dish.cost), dish.category, dish.emoji],
       );
     }
   });

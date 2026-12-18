@@ -40,6 +40,9 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   function pickKind(next: DeliveryKind) {
     setKind(next);
     setArrived(next === 'kg' ? '50' : '1');
+    // The sack price follows the sack: ½ kiish costs half of a kiish.
+    const kg = SACKS.find((s) => s.id === next)?.kg;
+    if (kg && product.cost_price != null) setSackCost(fromMinor(product.cost_price * kg));
   }
 
   async function addDelivery() {
