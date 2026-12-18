@@ -15,13 +15,15 @@ export type MoneySettings = {
   extras: string[]; // other money also taken
   rates: Record<string, number>; // "how many for $1"
   methods: string[]; // ways to pay switched on
+  // Change every price from the old money at these rates ("how many for $1").
+  convertFrom?: { code: string; perDollar: Record<string, number> };
 };
 
 // Saves More → Money and payments.
 // Prices are saved in the money's smallest unit (cents for the dollar), so
 // going from shillings to dollars (or back) changes every price by 100 to
-// keep it the same number on screen: 5,000 stays 5,000 and $6.50 stays 6.50.
-// Old sales are not changed.
+// keep it the same number on screen: 5,000 stays 5,000 and $6.50 stays 6.50
+// (or the owner changes them at today's rate). Old sales change the same way.
 export async function saveMoneySettings(m: MoneySettings) {
   const old = await db.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
   const shift = decimalsOf(m.currency) - decimalsOf(old?.currency ?? 'UGX');
@@ -30,12 +32,35 @@ export async function saveMoneySettings(m: MoneySettings) {
       'UPDATE shops SET country = ?, currency = ?, extra_currencies = ?, rates = ?, pay_methods = ?',
       [m.country, m.currency, JSON.stringify(m.extras), JSON.stringify(m.rates), JSON.stringify(m.methods)],
     );
-    if (shift !== 0) {
-      const factor = 10 ** shift;
+    // Every saved amount changes by the same factor: prices, old sales, the
+    // credit book, expenses and orders. Changing at the rate: 5,500 UGX at
+    // $1 = 3,700 → $1.49 (saved as 149 cents). Keeping the numbers: 5,500 UGX
+    // → $5,500.00 (only the cents are added).
+    let factor = 10 ** shift;
+    let rateFactor = 1; // the money itself, without the cents
+    if (m.convertFrom) {
+      const { code, perDollar } = m.convertFrom;
+      const from = code === 'USD' ? 1 : perDollar[code];
+      const to = m.currency === 'USD' ? 1 : perDollar[m.currency];
+      rateFactor = to / from;
+      factor = rateFactor * 10 ** shift;
+    }
+    if (factor !== 1) {
+      const scale = (col: string) => `${col} = CASE WHEN ${col} IS NULL THEN NULL ELSE CAST(round(${col} * ?) AS INTEGER) END`;
+      const update = (table: string, cols: string[]) =>
+        tx.execute(`UPDATE ${table} SET ${cols.map(scale).join(', ')}`, cols.map(() => factor));
+      await update('products', ['price', 'cost_price']);
+      await update('sale_items', ['unit_price', 'unit_cost']);
+      await update('credit_entries', ['amount']);
+      await update('expenses', ['amount']);
+      await update('orders', ['delivery_fee']);
+      await update('order_items', ['unit_price']);
+      // A sale paid in other money keeps what was handed over; its rate is
+      // "1 of the shop's money = this many": $1 = 26,000 instead of 1 UGX = 7.
       await tx.execute(
-        `UPDATE products SET price = CAST(round(price * ?) AS INTEGER),
-           cost_price = CASE WHEN cost_price IS NULL THEN NULL ELSE CAST(round(cost_price * ?) AS INTEGER) END`,
-        [factor, factor],
+        `UPDATE sales SET ${['total', 'cash_given', 'change_given', 'book_change'].map(scale).join(', ')},
+           paid_rate = CASE WHEN paid_rate IS NULL THEN NULL ELSE paid_rate / ? END`,
+        [factor, factor, factor, factor, rateFactor],
       );
     }
   });

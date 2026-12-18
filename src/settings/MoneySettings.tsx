@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop } from '../db/schema';
 import { shopId } from '../db/database';
-import { CURRENCIES, CURRENCY_INFO } from '../lib/money';
+import { CURRENCIES, CURRENCY_INFO, convert, formatMoney } from '../lib/money';
 import { ALL_PAYMENT_METHODS, payMethods } from '../lib/payments';
 import { COUNTRIES, OTHER, countryById, countryOfShop } from '../lib/countries';
 import { readJson } from '../lib/shopMoney';
@@ -65,6 +65,8 @@ export function MoneySettings() {
   const [choosingCountry, setChoosingCountry] = useState(false);
   const [choosingMoney, setChoosingMoney] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Changing the main money: change the prices at today's rate (true), or keep the numbers.
+  const [convertPrices, setConvertPrices] = useState(true);
 
   // Fill the boxes once the shop row has loaded.
   useEffect(() => {
@@ -100,13 +102,31 @@ export function MoneySettings() {
   const usedExtras = extras.filter((c) => c !== currency);
   const needRate = usedExtras.length > 0 ? [currency, ...usedExtras].filter((c) => c !== 'USD') : [];
 
+  // When the main money changes, prices can be changed at today's rate:
+  // 5,500 UGX at $1 = 3,700 becomes $1.49. That needs the rate of the old money too.
+  const oldCurrency = shop?.currency ?? 'UGX';
+  const changingMoney = currency !== oldCurrency;
+  const convertRateCodes = changingMoney ? [oldCurrency, currency].filter((c) => c !== 'USD' && !needRate.includes(c)) : [];
+  const typedRate = (code: string) => Number(String(rates[code] ?? '').replace(/,/g, ''));
+  const rateOf = (code: string) => (code === 'USD' ? 1 : typedRate(code));
+  const canConvert = changingMoney && rateOf(oldCurrency) > 0 && rateOf(currency) > 0;
+  const perDollarTyped = Object.fromEntries([oldCurrency, currency].filter((c) => c !== 'USD').map((c) => [c, typedRate(c)]));
+  const { data: sample } = useQuery<{ name: string; price: number }>('SELECT name, price FROM products WHERE archived_at IS NULL AND price > 0 ORDER BY name LIMIT 1');
+
   async function save() {
     const cleanRates: Record<string, number> = {};
-    for (const code of needRate) {
+    for (const code of [...needRate, ...convertRateCodes]) {
       const n = Number(String(rates[code] ?? '').replace(/,/g, ''));
       if (n > 0) cleanRates[code] = n;
     }
-    await saveMoneySettings({ country, currency, extras: usedExtras, rates: cleanRates, methods });
+    await saveMoneySettings({
+      country,
+      currency,
+      extras: usedExtras,
+      rates: cleanRates,
+      methods,
+      convertFrom: changingMoney && convertPrices && canConvert ? { code: oldCurrency, perDollar: perDollarTyped } : undefined,
+    });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -155,8 +175,42 @@ export function MoneySettings() {
           ))}
         </div>
       )}
-      {currency !== (shop?.currency ?? 'UGX') && (
-        <p className="form-warning">{t('Prices stay the same numbers in the new money. Old sales are not changed.')}</p>
+      {changingMoney && (
+        <>
+          <div className="segmented">
+            <button type="button" className={convertPrices ? 'active' : ''} onClick={() => setConvertPrices(true)}>
+              {t('Change prices at the rate')}
+            </button>
+            <button type="button" className={!convertPrices ? 'active' : ''} onClick={() => setConvertPrices(false)}>
+              {t('Keep the same numbers')}
+            </button>
+          </div>
+          {convertPrices &&
+            convertRateCodes.map((code) => (
+              <div className="rate-row" key={code}>
+                <span>$1 =</span>
+                <MoneySign code={code} size={20} />
+                <input
+                  inputMode="decimal"
+                  value={rates[code] ?? ''}
+                  placeholder={t('today’s rate')}
+                  onChange={(e) => setRates({ ...rates, [code]: e.target.value.replace(/[^\d.,]/g, '') })}
+                />
+              </div>
+            ))}
+          {convertPrices && canConvert && sample[0] && (
+            <p className="sheet-note">
+              {t('Example: {name} {old} becomes {new}.', {
+                name: sample[0].name,
+                old: formatMoney(sample[0].price, oldCurrency),
+                new: formatMoney(convert(sample[0].price, oldCurrency, currency, perDollarTyped), currency),
+              })}
+            </p>
+          )}
+          {convertPrices && !canConvert && <p className="form-warning">{t('Type the rate to change the prices.')}</p>}
+          {!convertPrices && <p className="form-warning">{t('Prices stay the same numbers in the new money.')}</p>}
+          <p className="sheet-note">{t('Old sales, the credit book and expenses change the same way, so reports stay right.')}</p>
+        </>
       )}
 
       <b className="lbl">{t('Also take other money (at today’s rate)')}</b>
@@ -196,7 +250,7 @@ export function MoneySettings() {
       })}
       <p className="sheet-note">{t('Turn off what your shop does not take. Cash is always on.')}</p>
 
-      <button type="button" className="secondary-button" onClick={save}>
+      <button type="button" className="secondary-button" onClick={save} disabled={changingMoney && convertPrices && !canConvert}>
         {saved ? t('Saved ✓') : t('Save')}
       </button>
     </div>
