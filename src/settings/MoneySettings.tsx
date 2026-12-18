@@ -249,7 +249,7 @@ export function MoneySettings() {
       })}
       <p className="sheet-note">{t('Turn off what your shop does not take. Cash is always on.')}</p>
 
-      <button type="button" className="secondary-button" onClick={save}>
+      <button type="button" className="secondary-button" onClick={save} disabled={changingMoney && convertPrices && !canConvert}>
         {saved ? t('Saved ✓') : t('Save')}
       </button>
     </div>
