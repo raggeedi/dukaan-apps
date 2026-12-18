@@ -565,6 +565,7 @@ export const SO = {
   "Spaghetti": "Baasto isbageeti",
   "Chapati and meat stew": "Sabaayad iyo maraq hilib",
   "Chapati and beans": "Sabaayad iyo digir",
+  "Chapati and liver": "Sabaayad iyo beer",
   "Malawax": "Malawax",
   "Cake": "Doolsho",
   "Bajiye": "Bajiye",
