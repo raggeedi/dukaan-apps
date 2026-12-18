@@ -22,6 +22,7 @@ import { isMeasured } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
 import { todayKey } from '../restaurant/restaurantActions';
+import { PriceCheck } from '../settings/PriceCheck';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
@@ -202,6 +203,7 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
         </div>
       </header>
       <RenewReminder access={currentAccess()} />
+      {isOwner && <PriceCheck />}
 
       <div className="chips page-chips">
         {categories.map((c) => (

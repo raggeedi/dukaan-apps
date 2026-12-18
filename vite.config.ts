@@ -2,7 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// The build's date and time (UTC), shown at the bottom of More: "18 Dec 05:10".
+const built = new Date();
+const APP_VERSION = `${built.getUTCDate()} ${built.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })} ${built.toISOString().slice(11, 16)}`;
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [
     // Lets Vite understand React's JSX files (.tsx).
     react(),
