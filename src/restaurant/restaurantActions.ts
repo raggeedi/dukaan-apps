@@ -89,3 +89,26 @@ export async function addExpense(amount: number, note: string, paidBy: string) {
 export async function removeExpense(id: string) {
   await db.execute('DELETE FROM expenses WHERE id = ?', [id]);
 }
+
+// Sample dishes added before the food photos existed still show an emoji.
+// Gives each one its photo, once per app start. Only a sample dish the owner
+// hasn't changed (same name and emoji, no photo yet) is touched.
+let demoPhotosChecked = false;
+export async function addMissingDemoPhotos() {
+  if (demoPhotosChecked) return;
+  demoPhotosChecked = true;
+  const bare = await db.getAll<{ name: string; emoji: string }>('SELECT name, emoji FROM products WHERE photo IS NULL');
+  const missing = DEMO_MENU.filter((dish) => dish.photo && bare.some((p) => p.name === dish.name && p.emoji === dish.emoji));
+  if (!missing.length) return;
+  const photos = await demoDishPhotos();
+  await db.writeTransaction(async (tx) => {
+    for (const dish of missing) {
+      if (!photos[dish.name]) continue;
+      await tx.execute('UPDATE products SET photo = ? WHERE name = ? AND emoji = ? AND photo IS NULL', [
+        photos[dish.name],
+        dish.name,
+        dish.emoji,
+      ]);
+    }
+  });
+}

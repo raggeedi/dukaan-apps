@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
@@ -21,7 +21,7 @@ import { WeighSheet } from '../components/WeighSheet';
 import { isMeasured } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
-import { todayKey } from '../restaurant/restaurantActions';
+import { addMissingDemoPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
@@ -39,6 +39,10 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
   const cart = useCart();
   const { staff, isOwner } = useSession();
+  // Sample dishes from before the food photos get their photo.
+  useEffect(() => {
+    if (restaurant && isOwner) addMissingDemoPhotos().catch(() => {});
+  }, [restaurant, isOwner]);
   const { data: shops } = useQuery<Shop>(
     // The current shop first (right after logging in, the phone's old shop row
     // is still there for a moment, until the online one arrives).
