@@ -208,7 +208,8 @@ export function MoneySettings() {
             </p>
           )}
           {convertPrices && !canConvert && <p className="form-warning">{t('Type the rate to change the prices.')}</p>}
-          {!convertPrices && <p className="form-warning">{t('Prices stay the same numbers in the new money. Old sales are not changed.')}</p>}
+          {!convertPrices && <p className="form-warning">{t('Prices stay the same numbers in the new money.')}</p>}
+          <p className="sheet-note">{t('Old sales, the credit book and expenses change the same way, so reports stay right.')}</p>
         </>
       )}
 

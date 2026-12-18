@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { convert, currencyCode, currencySign, formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { otherCurrencies, ratesPerDollar } from '../lib/shopMoney';
+import { Money, MoneySign } from './MoneySign';
 import type { PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import {
@@ -30,7 +32,18 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const { data: entries } = useQuery<HistoryEntry>(HISTORY_SQL, [customerId]);
   const client = people[0];
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
-  const value = toMinor(amount);
+  // Paid back in other money (Sh.So in a dollar shop): typed in that money,
+  // saved in the shop's money at today's rate.
+  const main = currencyCode();
+  const others = otherCurrencies();
+  const rates = ratesPerDollar();
+  const [payCur, setPayCur] = useState(main);
+  const foreign = payCur !== main;
+  const rateReady = [main, payCur].every((c) => c === 'USD' || rates[c] > 0);
+  const typed = toMinor(amount, payCur);
+  const converted = foreign ? (rateReady ? convert(typed, payCur, main, rates) : 0) : typed;
+  // Paying "All" in other money can come out a cent off after rounding.
+  const value = Math.abs(converted - balance) <= 1 && foreign ? balance : converted;
 
   async function savePayment() {
     if (value <= 0) return;
@@ -64,19 +77,46 @@ export function CustomerSheet({ customerId, onClose }: Props) {
         {balance > 0 && (
           <>
             <h3>{t('Record payment')}</h3>
+            {others.length > 0 && (
+              <div className="segmented cur">
+                {[main, ...others].map((c) => (
+                  <button
+                    key={c}
+                    className={payCur === c ? 'active' : ''}
+                    onClick={() => {
+                      setPayCur(c);
+                      setAmount('');
+                    }}
+                  >
+                    <MoneySign code={c} /> {c === 'USD' ? t('Dollar') : currencySign(c)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {foreign && !rateReady && <p className="form-warning">{t('Set today’s rate in More → Money and payments.')}</p>}
             <div className="count-row">
               <input
                 type="number"
-                inputMode={moneyInputMode()}
+                inputMode={moneyInputMode(payCur)}
                 step="any"
                 placeholder={t('Amount paid')}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <button className="secondary-button" onClick={() => setAmount(fromMinor(balance))}>
+              <button className="secondary-button" onClick={() => setAmount(fromMinor(foreign ? convert(balance, main, payCur, rates) : balance, payCur))}>
                 {t('All')}
               </button>
             </div>
+            {foreign && rateReady && typed > 0 && (
+              <div className="change-box">
+                <span className="small">
+                  {formatMoney(typed, payCur)} · $1 = {(rates[payCur === 'USD' ? main : payCur] ?? 0).toLocaleString('en-US')}
+                </span>
+                <strong>
+                  <Money amount={value} size={22} />
+                </strong>
+              </div>
+            )}
             <PayMethodPicker value={paidBy} onPick={setPaidBy} style={{ marginTop: 10 }} />
             <button className="primary-button" disabled={value <= 0} onClick={savePayment}>
               {t('Save payment')}
