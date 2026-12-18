@@ -45,25 +45,45 @@ export async function saveMoneySettings(m: MoneySettings) {
       rateFactor = to / from;
       factor = rateFactor * 10 ** shift;
     }
-    if (factor !== 1) {
-      const scale = (col: string) => `${col} = CASE WHEN ${col} IS NULL THEN NULL ELSE CAST(round(${col} * ?) AS INTEGER) END`;
-      const update = (table: string, cols: string[]) =>
-        tx.execute(`UPDATE ${table} SET ${cols.map(scale).join(', ')}`, cols.map(() => factor));
-      await update('products', ['price', 'cost_price']);
-      await update('sale_items', ['unit_price', 'unit_cost']);
-      await update('credit_entries', ['amount']);
-      await update('expenses', ['amount']);
-      await update('orders', ['delivery_fee']);
-      await update('order_items', ['unit_price']);
-      // A sale paid in other money keeps what was handed over; its rate is
-      // "1 of the shop's money = this many": $1 = 26,000 instead of 1 UGX = 7.
-      await tx.execute(
-        `UPDATE sales SET ${['total', 'cash_given', 'change_given', 'book_change'].map(scale).join(', ')},
-           paid_rate = CASE WHEN paid_rate IS NULL THEN NULL ELSE paid_rate / ? END`,
-        [factor, factor, factor, factor, rateFactor],
-      );
-    }
+    if (factor !== 1) await scaleAllMoney(tx, factor, rateFactor);
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.writeTransaction>[0]>[0];
+
+// Changes every saved amount by one factor: prices, old sales, the credit
+// book, expenses and orders. rateFactor is the money part without the cents,
+// used for the rate saved on sales paid in other money.
+async function scaleAllMoney(tx: Tx, factor: number, rateFactor: number) {
+  const scale = (col: string) => `${col} = CASE WHEN ${col} IS NULL THEN NULL ELSE CAST(round(${col} * ?) AS INTEGER) END`;
+  const update = (table: string, cols: string[]) =>
+    tx.execute(`UPDATE ${table} SET ${cols.map(scale).join(', ')}`, cols.map(() => factor));
+  await update('products', ['price', 'cost_price']);
+  await update('sale_items', ['unit_price', 'unit_cost']);
+  await update('credit_entries', ['amount']);
+  await update('expenses', ['amount']);
+  await update('orders', ['delivery_fee']);
+  await update('order_items', ['unit_price']);
+  // A sale paid in other money keeps what was handed over; its rate is
+  // "1 of the shop's money = this many": $1 = 26,000 instead of 1 UGX = 7.
+  await tx.execute(
+    `UPDATE sales SET ${['total', 'cash_given', 'change_given', 'book_change'].map(scale).join(', ')},
+       paid_rate = CASE WHEN paid_rate IS NULL THEN NULL ELSE paid_rate / ? END`,
+    [factor, factor, factor, factor, rateFactor],
+  );
+}
+
+// "Prices are still in another money": the numbers on screen are really in
+// another money (e.g. 5,500 shown as $5,500.00 is really 5,500 UGX). Changes
+// them, and the old sales, to the shop's money at today's rate: $1.49.
+export async function fixPricesFromMoney(from: string, perDollar: Record<string, number>) {
+  const shop = await db.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
+  const to = shop?.currency ?? 'UGX';
+  const rateFrom = from === 'USD' ? 1 : perDollar[from];
+  const rateTo = to === 'USD' ? 1 : perDollar[to];
+  if (!(rateFrom > 0) || !(rateTo > 0)) return;
+  const rateFactor = rateTo / rateFrom;
+  await db.writeTransaction((tx) => scaleAllMoney(tx, rateFactor, rateFactor));
 }
 
 // Saves today's rate(s) typed at checkout: { SOS: 26000 } means $1 = 26,000.

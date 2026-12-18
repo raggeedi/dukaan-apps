@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Shop } from '../db/schema';
 import { shopId } from '../db/database';
-import { CURRENCIES, CURRENCY_INFO, convert, formatMoney } from '../lib/money';
+import { CURRENCIES, CURRENCY_INFO, convert, formatMoney, moneyNumber } from '../lib/money';
 import { ALL_PAYMENT_METHODS, payMethods } from '../lib/payments';
 import { COUNTRIES, OTHER, countryById, countryOfShop } from '../lib/countries';
 import { readJson } from '../lib/shopMoney';
-import { saveMoneySettings } from './settingsActions';
+import { fixPricesFromMoney, saveMoneySettings } from './settingsActions';
 import { Flag, MoneySign } from '../components/MoneySign';
 import { t, tWord } from '../i18n/i18n';
 
@@ -175,6 +175,7 @@ export function MoneySettings() {
           ))}
         </div>
       )}
+      {!changingMoney && <FixPrices currency={currency} savedRates={rates} />}
       {changingMoney && (
         <>
           <div className="segmented">
@@ -253,6 +254,84 @@ export function MoneySettings() {
       <button type="button" className="secondary-button" onClick={save} disabled={changingMoney && convertPrices && !canConvert}>
         {saved ? t('Saved ✓') : t('Save')}
       </button>
+    </div>
+  );
+}
+
+// "Prices are still in another money?" For a shop whose prices kept their old
+// numbers (5,500 shown as $5,500.00 that is really 5,500 UGX): changes every
+// price, and the old sales, from that money to the shop's money at the rate.
+function FixPrices({ currency, savedRates }: { currency: string; savedRates: Record<string, string> }) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState('');
+  const [rates, setRates] = useState<Record<string, string>>({});
+  const [done, setDone] = useState(false);
+  const { data: sample } = useQuery<{ name: string; price: number }>(
+    'SELECT name, price FROM products WHERE archived_at IS NULL AND price > 0 ORDER BY price DESC LIMIT 1',
+  );
+  const rateText = (code: string) => rates[code] ?? savedRates[code] ?? '';
+  const rateOf = (code: string) => (code === 'USD' ? 1 : Number(rateText(code).replace(/,/g, '')));
+  const codes = [from, currency].filter((c) => c && c !== 'USD');
+  const ready = from !== '' && rateOf(from) > 0 && rateOf(currency) > 0;
+  const factor = ready ? rateOf(currency) / rateOf(from) : 0;
+
+  async function fix() {
+    if (!ready) return;
+    await fixPricesFromMoney(from, Object.fromEntries(codes.map((c) => [c, rateOf(c)])));
+    setDone(true);
+    setOpen(false);
+  }
+
+  if (!open)
+    return (
+      <>
+        {done && <p className="good-text">{t('Prices changed ✓')}</p>}
+        <button type="button" className="link-button" onClick={() => setOpen(true)}>
+          {t('Prices still in another money? Fix them')}
+        </button>
+      </>
+    );
+  return (
+    <div className="fix-prices">
+      <p className="sheet-note">{t('Use this if prices show the old numbers, like $5,500.00 for bread. Which money are those numbers really in?')}</p>
+      <select value={from} onChange={(e) => setFrom(e.target.value)}>
+        <option value="">{t('Choose')}</option>
+        {CURRENCIES.filter((c) => c !== currency).map((c) => (
+          <option key={c} value={c}>
+            {moneyName(c)} ({c === 'USD' ? '$' : c})
+          </option>
+        ))}
+      </select>
+      {codes.map((code) => (
+        <div className="rate-row" key={code}>
+          <span>$1 =</span>
+          <MoneySign code={code} size={20} />
+          <input
+            inputMode="decimal"
+            value={rateText(code)}
+            placeholder={t('today’s rate')}
+            onChange={(e) => setRates({ ...rates, [code]: e.target.value.replace(/[^\d.,]/g, '') })}
+          />
+        </div>
+      ))}
+      {ready && sample[0] && (
+        <p className="sheet-note">
+          {t('Example: {name} {old} becomes {new}.', {
+            name: sample[0].name,
+            old: `${moneyNumber(sample[0].price).replace(/\.00$/, '')} ${from === 'USD' ? '$' : from}`,
+            new: formatMoney(Math.round(sample[0].price * factor), currency),
+          })}
+        </p>
+      )}
+      <p className="sheet-note">{t('Old sales, the credit book and expenses change the same way, so reports stay right.')}</p>
+      <div className="count-row">
+        <button type="button" className="link-button" onClick={() => setOpen(false)}>
+          {t('Cancel')}
+        </button>
+        <button type="button" className="secondary-button" disabled={!ready} onClick={fix}>
+          {t('Change all prices')}
+        </button>
+      </div>
     </div>
   );
 }
