@@ -26,6 +26,8 @@ import shaah from '../assets/food/shaah.jpg';
 import cambe from '../assets/food/cambe.jpg';
 import avocado from '../assets/food/avocado.jpg';
 import karkade from '../assets/food/karkade.jpg';
+import sabaayad_maraq from '../assets/food/sabaayad-maraq.jpg';
+import sabaayad_digir from '../assets/food/sabaayad-digir.jpg';
 import chapati from '../assets/food/chapati.jpg';
 import eggs from '../assets/food/eggs.jpg';
 import chips from '../assets/food/chips.jpg';
@@ -45,6 +47,8 @@ export const FOOD_PHOTOS: FoodPhoto[] = [
   { id: 'baasto', label: 'Pasta', url: baasto },
   { id: 'spaghetti', label: 'Spaghetti', url: spaghetti },
   { id: 'canjeero', label: 'Canjeero', url: canjeero },
+  { id: 'sabaayad-maraq', label: 'Chapati and meat stew', url: sabaayad_maraq },
+  { id: 'sabaayad-digir', label: 'Chapati and beans', url: sabaayad_digir },
   { id: 'malawax', label: 'Malawax', url: malawax },
   { id: 'doolsho', label: 'Cake', url: doolsho },
   { id: 'sambuus', label: 'Sambusa', url: sambuus },

@@ -563,6 +563,8 @@ export const SO = {
   "Rice with raisins": "Bariis sabiib leh",
   "Rice and stew": "Bariis iyo maraq",
   "Spaghetti": "Baasto isbageeti",
+  "Chapati and meat stew": "Sabaayad iyo maraq hilib",
+  "Chapati and beans": "Sabaayad iyo digir",
   "Malawax": "Malawax",
   "Cake": "Doolsho",
   "Bajiye": "Bajiye",
