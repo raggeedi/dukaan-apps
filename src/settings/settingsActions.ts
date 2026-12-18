@@ -15,6 +15,8 @@ export type MoneySettings = {
   extras: string[]; // other money also taken
   rates: Record<string, number>; // "how many for $1"
   methods: string[]; // ways to pay switched on
+  // Change every price from the old money at these rates ("how many for $1").
+  convertFrom?: { code: string; perDollar: Record<string, number> };
 };
 
 // Saves More → Money and payments.
@@ -30,7 +32,18 @@ export async function saveMoneySettings(m: MoneySettings) {
       'UPDATE shops SET country = ?, currency = ?, extra_currencies = ?, rates = ?, pay_methods = ?',
       [m.country, m.currency, JSON.stringify(m.extras), JSON.stringify(m.rates), JSON.stringify(m.methods)],
     );
-    if (shift !== 0) {
+    if (m.convertFrom) {
+      // 5,500 UGX at $1 = 3,700 → $1.49 (saved as 149 cents).
+      const { code, perDollar } = m.convertFrom;
+      const from = code === 'USD' ? 1 : perDollar[code];
+      const to = m.currency === 'USD' ? 1 : perDollar[m.currency];
+      const factor = (to / from) * 10 ** shift;
+      await tx.execute(
+        `UPDATE products SET price = CAST(round(price * ?) AS INTEGER),
+           cost_price = CASE WHEN cost_price IS NULL THEN NULL ELSE CAST(round(cost_price * ?) AS INTEGER) END`,
+        [factor, factor],
+      );
+    } else if (shift !== 0) {
       const factor = 10 ** shift;
       await tx.execute(
         `UPDATE products SET price = CAST(round(price * ?) AS INTEGER),

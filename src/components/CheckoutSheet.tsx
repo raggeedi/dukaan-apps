@@ -66,6 +66,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // Today's rate, "$1 = 26,000 Sh.So". The owner can type it here; it is used
   // for this sale and saved for the next ones.
   const [typedRates, setTypedRates] = useState<Record<string, string>>({});
+  const [editingRate, setEditingRate] = useState(false);
   const rates: Record<string, number> = { ...ratesPerDollar() };
   for (const [code, text] of Object.entries(typedRates)) {
     const n = Number(text.replace(/,/g, ''));
@@ -272,7 +273,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             </div>
             {foreign && (
               <>
-                {isOwner ? (
+                {isOwner && rateReady && !editingRate ? (
+                  <p className="hint">
+                    {t("Today's rate")}: $1 = {rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', ')}{' '}
+                    <button type="button" className="link-button inline" onClick={() => setEditingRate(true)}>
+                      {t('Change')}
+                    </button>
+                  </p>
+                ) : isOwner ? (
                   rateCodes.map((code) => (
                     <div className="rate-row" key={code}>
                       <span>{t("Today's rate")}: $1 =</span>
