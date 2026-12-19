@@ -242,7 +242,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .count-row input { flex: 1; min-width: 0; }
 
 /* Form boxes everywhere */
-.sheet input, .sheet select, .settings-card input, .settings-card select, .inline-form input, .pin-input {
+.sheet input, .sheet select, .settings-card input, .settings-card select, .account-card input, .inline-form input, .pin-input {
   padding: 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 16px;
   background: var(--card); color: var(--ink); font-family: inherit;
 }
