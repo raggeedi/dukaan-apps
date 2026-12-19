@@ -1,4 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
+import { staffName } from '../lib/staffName';
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
@@ -85,7 +86,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     lines.push(`${t('Cash in the drawer')}: ${formatMoney(moneyFor('cash'))}`);
     if (isOwner && byStaff.length > 0) {
       lines.push('');
-      for (const s of byStaff) lines.push(`${s.name ?? t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
+      for (const s of byStaff) lines.push(`${s.name ? staffName(s.name) : t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
     }
     if (items.length > 0) {
       const top = items.slice(0, 5).map((i) => `${i.name} ${qtyNice(i.qty, i.unit)}`);
@@ -156,7 +157,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
             {byStaff.map((s) => (
               <div className="history-row" key={s.staff_id ?? 'unknown'}>
                 <span>
-                  {s.name ?? t('Unknown')}
+                  {s.name ? staffName(s.name) : t('Unknown')}
                   <small>{salesWord(s.count)}</small>
                 </span>
                 <strong>{formatMoney(s.amount)}</strong>

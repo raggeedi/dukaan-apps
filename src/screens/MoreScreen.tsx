@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
 import { demoWasCleared, isOnlineShop, shopId } from '../db/database';
@@ -48,7 +49,7 @@ export function MoreScreen({ restaurant = false }: Props) {
         <h1>{t('More')}</h1>
         <p>
           {t('Using the app as {name} ({role})', {
-            name: me?.name ?? (workerPhone ? t('Worker') : t('Owner')),
+            name: me?.name ? staffName(me.name) : (workerPhone ? t('Worker') : t('Owner')),
             role: isOwner ? t('owner') : t('cashier'),
           })}
         </p>
@@ -220,10 +221,10 @@ function ShopSummary() {
 
 // "Owner, Amina"
 function StaffSummary() {
-  const { data } = useQuery<{ names: string | null }>(
-    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name)",
+  const { data, isLoading } = useQuery<{ name: string | null }>(
+    'SELECT name FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name',
   );
-  return <>{data[0]?.names ?? '…'}</>;
+  return <>{isLoading ? '…' : data.map((s) => staffName(s.name)).join(', ')}</>;
 }
 
 // ---- Shop name and type (the money is in MoneySettings) ----
@@ -321,14 +322,23 @@ function StaffSettings() {
 
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 
+  // Workers on this phone, but no PIN on the owner: any of them can tap
+  // Switch user → Owner and see profit, change prices or remove staff.
+  const ownerOpen = everyone.some((s) => s.role === 'owner' && !s.pin_hash) && everyone.some((s) => s.role !== 'owner');
+
   return (
     <>
+      {ownerOpen && (
+        <p className="form-warning">
+          {t('The owner has no PIN, so any worker can switch to Owner on this phone. Tap Set PIN next to Owner.')}
+        </p>
+      )}
       <div className="card">
         {everyone.map((s) => (
           <div className="history-row" key={s.id}>
             <span>
               <strong>
-                {s.name} {s.pin_hash ? '🔒' : ''}
+                {staffName(s.name)} {s.pin_hash ? '🔒' : ''}
               </strong>
               <small>{s.role === 'owner' ? t('Owner: sees everything') : t('Cashier: sells, no profit or settings')}</small>
               {s.email && (

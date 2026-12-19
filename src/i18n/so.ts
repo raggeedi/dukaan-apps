@@ -642,4 +642,11 @@ export const SO = {
   "The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.": "Milkiilaha dukaanka ayaa galitaankan ka saaray dukaanka. Haddii ay khalad tahay, weydii inuu iimaylkaaga mar kale ku daro.",
   "Another worker already has this email.": "Shaqaale kale ayaa horay u haysta iimaylkan.",
   "Last try failed:": "Isku daygii u dambeeyay wuu fashilmay:",
+  "The owner has no PIN, so any worker can switch to Owner on this phone. Tap Set PIN next to Owner.": "Milkiiluhu PIN ma laha, markaa shaqaale kasta wuxuu telefoonkan ugu wareegi karaa Milkiile. Taabo Deji PIN ee ku ag yaal Milkiile.",
+  "Something went wrong on this screen.": "Wax ayaa khaldamay shaashaddan.",
+  "Your sales and data are safe on this phone. Tap Reload to open the app again.": "Iibkaaga iyo xogtaadu way ku nabad yihiin telefoonkan. Taabo Dib u fur si aad app-ka mar kale u furto.",
+  "Reload": "Dib u fur",
+  "The scanner could not be opened. Connect to the internet once, then try again.": "Sawir-qaadaha lama furi karin. Hal mar internet ku xir, kadibna isku day mar kale.",
+  "The app could not open its data on this phone.": "App-ku ma furi karin xogtiisa telefoonkan.",
+  "The phone may be out of storage. Free some space (photos, videos, other apps), then open the app again.": "Telefoonka kaydkiisu wuu buuxsami karaa. Banee meel (sawirro, muuqaallo, app-yo kale), kadibna mar kale fur app-ka.",
 } as const;

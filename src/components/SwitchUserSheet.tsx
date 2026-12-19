@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Staff } from '../db/schema';
 import { pinMatches } from '../lib/pin';
@@ -53,7 +54,7 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
               onClick={() => choose(person)}
             >
               <strong>
-                {person.name} {person.pin_hash ? '🔒' : ''}
+                {staffName(person.name)} {person.pin_hash ? '🔒' : ''}
               </strong>
               <span>{person.role === 'owner' ? t('Owner') : t('Cashier')}</span>
             </button>
