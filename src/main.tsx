@@ -16,6 +16,8 @@ import { onlineConfigured } from './sync/supabase';
 import { seedDemoSales } from './db/demoSales';
 import { SessionProvider } from './session/SessionContext';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { t } from './i18n/i18n';
 // The app's font, saved inside the app so it works offline.
 import '@fontsource/plus-jakarta-sans/500.css';
 import '@fontsource/plus-jakarta-sans/600.css';
@@ -75,12 +77,32 @@ async function start() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <PowerSyncContext.Provider value={db}>
-        <SessionProvider>
-          <App />
-        </SessionProvider>
+        <ErrorBoundary>
+          <SessionProvider>
+            <App />
+          </SessionProvider>
+        </ErrorBoundary>
       </PowerSyncContext.Provider>
     </StrictMode>,
   );
 }
 
-start();
+// If the phone's database can't be opened (storage full, or a private
+// window that doesn't allow it), say so instead of showing a blank page.
+start().catch((error) => {
+  console.error('The app could not start:', error);
+  const root = document.getElementById('root')!;
+  root.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'crash';
+  const title = document.createElement('h2');
+  title.textContent = t('The app could not open its data on this phone.');
+  const text = document.createElement('p');
+  text.textContent = t('The phone may be out of storage. Free some space (photos, videos, other apps), then open the app again.');
+  const button = document.createElement('button');
+  button.className = 'primary-button';
+  button.textContent = t('Reload');
+  button.onclick = () => location.reload();
+  box.append(title, text, button);
+  root.append(box);
+});

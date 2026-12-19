@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
-import { addStockMove, setCostPrice } from '../stock/stockActions';
+import { addStockMove, setCostPrice, setCountedStock } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units';
 import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
@@ -62,8 +62,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
       if (countedQty === null) return;
       // We never overwrite the old number. We add the difference instead:
       // app says 10, shelf has 8, so we add a row of -2.
-      const difference = roundQty(countedQty) - product.on_hand;
-      await addStockMove(product.id, measured ? difference : Math.round(difference), 'adjust');
+      await setCountedStock(product.id, roundQty(countedQty), !measured);
       onClose();
     });
 

@@ -18,6 +18,9 @@ const versionFile = {
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION), __APP_BUILD__: JSON.stringify(String(built.getTime())) },
   plugins: [
+    // The year on the startup screen, written at build time (an inline
+    // script would be blocked by the Content-Security-Policy in public/_headers).
+    { name: 'startup-year', transformIndexHtml: (html: string) => html.replace('%YEAR%', String(new Date().getFullYear())) },
     // Lets Vite understand React's JSX files (.tsx).
     react(),
     versionFile,

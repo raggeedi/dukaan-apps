@@ -15,6 +15,26 @@ export async function addStockMove(productId: string, change: number, reason: 'r
   );
 }
 
+// "The shelf really has 8": adds the difference from what the app has now.
+// Read inside the save, so a sale made meanwhile (on this or another phone)
+// is counted, and the stock ends up at exactly the number typed.
+export async function setCountedStock(productId: string, counted: number, wholePieces: boolean) {
+  await db.writeTransaction(async (tx) => {
+    const { onHand } = await tx.get<{ onHand: number | null }>(
+      'SELECT SUM(qty_change) AS onHand FROM stock_moves WHERE product_id = ?',
+      [productId],
+    );
+    let change = roundQty(counted - (onHand ?? 0));
+    if (wholePieces) change = Math.round(change);
+    if (change === 0) return;
+    await tx.execute(
+      `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
+       VALUES (uuid(), ?, ?, ?, 'adjust', ?, datetime('now'))`,
+      [shopId(), productId, change, currentStaffId()],
+    );
+  });
+}
+
 export type NewProduct = {
   name: string;
   unit: Unit; // by the piece, or measured: kg, metre, yard

@@ -121,7 +121,8 @@ export function StockScreen() {
 
       {selected && (
         <RestockSheet
-          product={selected}
+          // The row as it is now (a sale on another phone changes its stock).
+          product={products.find((p) => p.id === selected.id) ?? selected}
           onClose={() => setSelected(null)}
           onEdit={() => {
             setEditing(selected);

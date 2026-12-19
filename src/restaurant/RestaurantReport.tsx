@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import { formatMoney, formatShort, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 import { formatTime } from '../lib/dates';
@@ -71,7 +72,7 @@ export function RestaurantReport({ start, end }: Props) {
               <strong>{e.note ? tWord(e.note) : t('Spent')}</strong>
               <small>
                 {formatTime(e.created_at)}
-                {e.staff_name ? ` · ${t('Written by {name}', { name: e.staff_name })}` : ''}
+                {e.staff_name ? ` · ${t('Written by {name}', { name: staffName(e.staff_name) })}` : ''}
               </small>
             </span>
             <strong className="c-neg">

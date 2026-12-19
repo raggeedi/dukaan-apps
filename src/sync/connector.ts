@@ -1,7 +1,8 @@
-import { UpdateType, type AbstractPowerSyncDatabase, type PowerSyncBackendConnector } from '@powersync/web';
+import { UpdateType, type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector } from '@powersync/web';
 import { supabase, POWERSYNC_URL } from './supabase';
 import { LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
+import { t } from '../i18n/i18n';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -33,6 +34,25 @@ function rememberRefused(table: string, error: { code?: string; message?: string
   localStorage.setItem(REFUSED_KEY, JSON.stringify(list));
 }
 
+// New rows are sent many at a time: one request per row took minutes for a
+// big change (the restaurant demo is over 2,000 rows), and a dropped
+// connection in the middle started it all again. A run of new rows (with no
+// edits between them) is sent table by table in this order, so every row's
+// parent (its product, client, sale or worker) is online before it.
+const PARENTS_FIRST = [
+  'staff', 'customers', 'products', 'restaurant_tables', 'sales', 'orders',
+  'sale_items', 'order_items', 'stock_moves', 'credit_entries', 'expenses',
+];
+const BATCH_ROWS = 200;
+const BATCH_BYTES = 1_000_000; // product photos are big: keep each request under ~1 MB
+const PARALLEL = 8; // edits sent at the same time
+
+type Change = CrudEntry;
+
+// Why the last try to send changes failed ('' when it worked). Shown on More.
+export let lastUploadError = '';
+type Row = Record<string, unknown>;
+
 // The "connector" is how PowerSync talks to our backend:
 // 1. fetchCredentials: who is logged in (a Supabase login token)
 // 2. uploadData: send changes made on this phone up to Supabase
@@ -44,60 +64,174 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   }
 
   async uploadData(database: AbstractPowerSyncDatabase) {
+    try {
+      await this.uploadNext(database);
+      lastUploadError = '';
+    } catch (error) {
+      // Kept for the More tab, so a change that keeps failing can be seen.
+      const e = error as DbError & { name?: string };
+      lastUploadError = [e.message, e.details, e.code && `(code ${e.code})`].filter(Boolean).join(' ') || String(error);
+      throw error;
+    }
+  }
+
+  private async uploadNext(database: AbstractPowerSyncDatabase) {
     // Changes come in "transactions": a sale and its items go up together.
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) return;
+    // The login ended (it could not be renewed): requests would go up as
+    // "nobody", be refused, and the changes skipped for good. Keep them on
+    // the phone instead; they go up after logging in again.
+    const { data } = await supabase!.auth.getSession();
+    if (!data.session) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
 
-    const realShop = shopId();
-    let table = '';
-    try {
-      for (const change of transaction.crud) {
-        table = change.table;
-        const data: Record<string, unknown> = { ...change.opData };
-        // Rows made before going online belong to the phone's own pretend
-        // shop. Send them up as part of the real online shop instead.
-        if (data.shop_id === LOCAL_SHOP_ID) data.shop_id = realShop;
-
-        let result;
-        if (change.table === 'shops') {
-          // The shop row already exists online (made when you logged in),
-          // so only its settings are copied up: name, business type, and the
-          // money ones (More → Money and payments).
-          if (change.op === UpdateType.DELETE) continue;
-          const patch: Record<string, unknown> = {};
-          for (const key of SHOP_SETTINGS) if (data[key] !== undefined) patch[key] = data[key];
-          if (Object.keys(patch).length === 0) continue;
-          result = await supabase!.from('shops').update(patch).eq('id', realShop);
-        } else if (change.op === UpdateType.PUT) {
-          result = await supabase!.from(change.table).insert({ ...data, id: change.id });
-          // Already online (we sent it before, then lost the connection): fine.
-          // Only for the row's own id: another "already used" (like a worker's
-          // email that is already in Staff) is a real refusal, shown on More.
-          if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) continue;
-        } else if (change.op === UpdateType.PATCH) {
-          result = await supabase!.from(change.table).update(data).eq('id', change.id);
-        } else {
-          result = await supabase!.from(change.table).delete().eq('id', change.id);
-        }
-        if (result.error) throw result.error;
-      }
-      await transaction.complete(); // tell PowerSync these changes are safe online
-    } catch (error) {
-      const code = (error as { code?: string }).code ?? '';
-      // Refused because the shop is waiting for approval or its month ended
-      // (not because of the change itself): keep it on the phone. It goes up
-      // once the shop is switched on again, instead of being lost.
-      if (code === '42501') {
-        await refreshAccess();
-        if (currentAccess().kind !== 'active') throw error;
-      }
-      if (NEVER_WORKS.some((pattern) => pattern.test(code))) {
-        console.error('Supabase refused this change, so it was skipped:', error);
-        rememberRefused(table, error as { code?: string; message?: string; details?: string });
-        await transaction.complete();
+    const ops = transaction.crud;
+    for (let i = 0; i < ops.length; ) {
+      if (isNewRow(ops[i])) {
+        let end = i;
+        while (end < ops.length && isNewRow(ops[end])) end++;
+        await this.sendNewRows(ops.slice(i, end));
+        i = end;
+      } else if (isEdit(ops[i])) {
+        // A run of edits, each to a different row (changing the shop's money
+        // edits every price and sale): sent several at a time.
+        let end = i;
+        const rows = new Set<string>();
+        while (end < ops.length && isEdit(ops[end]) && !rows.has(rowKey(ops[end]))) rows.add(rowKey(ops[end++]));
+        await this.sendTogether(ops.slice(i, end));
+        i = end;
       } else {
-        throw error; // e.g. no internet: PowerSync tries again in a few seconds
+        await this.sendOne(ops[i]);
+        i++;
+      }
+    }
+    await transaction.complete(); // tell PowerSync these changes are safe online
+  }
+
+  // New rows, many per request. If Supabase refuses a batch because of one
+  // bad row, that batch goes again row by row, so only the bad row is skipped.
+  private async sendNewRows(changes: Change[]) {
+    const byTable = new Map<string, Change[]>();
+    for (const change of changes) byTable.set(change.table, [...(byTable.get(change.table) ?? []), change]);
+    const tables = [...byTable.keys()].sort((a, b) => order(a) - order(b));
+    for (const table of tables) {
+      for (const batch of batches(byTable.get(table)!)) {
+        if (batch.length === 1) {
+          await this.sendOne(batch[0]);
+          continue;
+        }
+        // ignoreDuplicates: rows already online (sent before the connection
+        // dropped) are left as they are, like the one-by-one insert does.
+        const { error } = await supabase!
+          .from(table)
+          .upsert(batch.map(rowOf), { onConflict: 'id', ignoreDuplicates: true, defaultToNull: false });
+        if (!error) continue;
+        if (!refusedForGood(error)) throw error; // e.g. no internet: PowerSync tries again soon
+        for (const change of batch) await this.sendOne(change);
       }
     }
   }
+
+  // Edits to different rows, PARALLEL at a time. An edit sets the same
+  // values when it is sent again, so after a failure all of them are tried
+  // again later, in the same order.
+  private async sendTogether(changes: Change[]) {
+    let next = 0;
+    let failure: unknown = null;
+    const worker = async () => {
+      while (next < changes.length) {
+        const change = changes[next++];
+        try {
+          await this.sendOne(change);
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, changes.length) }, worker));
+    if (failure) throw failure;
+  }
+
+  // One change. A change Supabase will never take is skipped and shown on
+  // the More tab; anything else (no internet) is thrown, to try again later.
+  private async sendOne(change: Change) {
+    const data = rowOf(change);
+    const realShop = shopId();
+    let result;
+    if (change.table === 'shops') {
+      // The shop row already exists online (made when you logged in),
+      // so only its settings are copied up: name, business type, and the
+      // money ones (More → Money and payments).
+      if (change.op === UpdateType.DELETE) return;
+      const patch: Row = {};
+      for (const key of SHOP_SETTINGS) if (data[key] !== undefined) patch[key] = data[key];
+      if (Object.keys(patch).length === 0) return;
+      result = await supabase!.from('shops').update(patch).eq('id', realShop);
+    } else if (change.op === UpdateType.PUT) {
+      result = await supabase!.from(change.table).insert(data);
+      // Already online (we sent it before, then lost the connection): fine.
+      // Only for the row's own id: another "already used" (like a worker's
+      // email that is already in Staff) is a real refusal, shown on More.
+      if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) return;
+    } else if (change.op === UpdateType.PATCH) {
+      result = await supabase!.from(change.table).update(data).eq('id', change.id);
+    } else {
+      result = await supabase!.from(change.table).delete().eq('id', change.id);
+    }
+    if (!result.error) return;
+    if (!(await refusedForGoodNow(result.error))) throw result.error;
+    console.error('Supabase refused this change, so it was skipped:', result.error);
+    rememberRefused(change.table, result.error);
+  }
+}
+
+const isNewRow = (change: Change) => change.op === UpdateType.PUT && change.table !== 'shops';
+const isEdit = (change: Change) => change.op === UpdateType.PATCH && change.table !== 'shops';
+const rowKey = (change: Change) => `${change.table}/${change.id}`;
+const order = (table: string) => {
+  const n = PARENTS_FIRST.indexOf(table);
+  return n === -1 ? PARENTS_FIRST.length : n;
+};
+
+// The row as Supabase gets it. Rows made before going online belong to the
+// phone's own pretend shop: they go up as part of the real online shop.
+function rowOf(change: Change): Row {
+  const data: Row = { ...change.opData };
+  if (data.shop_id === LOCAL_SHOP_ID) data.shop_id = shopId();
+  if (change.op === UpdateType.PUT) data.id = change.id;
+  return data;
+}
+
+// Splits rows into requests of at most BATCH_ROWS rows and about BATCH_BYTES.
+function batches(changes: Change[]): Change[][] {
+  const out: Change[][] = [];
+  let current: Change[] = [];
+  let bytes = 0;
+  for (const change of changes) {
+    const size = JSON.stringify(change.opData ?? {}).length;
+    if (current.length > 0 && (current.length >= BATCH_ROWS || bytes + size > BATCH_BYTES)) {
+      out.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(change);
+    bytes += size;
+  }
+  if (current.length > 0) out.push(current);
+  return out;
+}
+
+type DbError = { code?: string; message?: string; details?: string };
+const refusedForGood = (error: DbError) => NEVER_WORKS.some((pattern) => pattern.test(error.code ?? ''));
+
+// Like refusedForGood, but "not allowed" (42501) while the shop is waiting for
+// approval or its month ended is not the change's fault: it is kept on the
+// phone and goes up once the shop is switched on again, instead of being lost.
+async function refusedForGoodNow(error: DbError) {
+  if (error.code === '42501') {
+    // Couldn't ask (no internet, login trouble): keep it and try again later.
+    if (!(await refreshAccess())) return false;
+    if (currentAccess().kind !== 'active') return false;
+  }
+  return refusedForGood(error);
 }

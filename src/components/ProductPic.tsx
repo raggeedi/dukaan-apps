@@ -4,7 +4,7 @@ import { shownEmoji } from '../lib/emoji';
 export function ProductPic({ product, className = 'product-emoji' }: { product: { emoji?: string | null; photo?: string | null }; className?: string }) {
   return (
     <span className={className}>
-      {product.photo ? <img src={product.photo} alt="" className="product-photo" /> : shownEmoji(product.emoji ?? '📦')}
+      {product.photo?.startsWith('data:image/') ? <img src={product.photo} alt="" className="product-photo" /> : shownEmoji(product.emoji ?? '📦')}
     </span>
   );
 }

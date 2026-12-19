@@ -4,7 +4,7 @@ import { onlineConfigured, missingSettings } from '../sync/supabase';
 import { currentEmail, linkProblem, logIn, logOut, loginWorks, whenStarted } from '../sync/account';
 import { clock, formatTime, sameDay } from '../lib/dates';
 import { onlineRole } from '../db/database';
-import { clearRefusedChanges, refusedChanges } from '../sync/connector';
+import { clearRefusedChanges, lastUploadError, refusedChanges } from '../sync/connector';
 import { errorText, t, tn } from '../i18n/i18n';
 import { Wordmark } from './Wordmark';
 import { usePendingChanges } from '../sync/usePendingChanges';
@@ -132,6 +132,12 @@ export function OnlineSync() {
         {pending > 0 && (
           <p className="sheet-note">
             {tn(pending, '1 change on this phone is not online yet.', '{n} changes on this phone are not online yet.')}
+          </p>
+        )}
+        {/* Changes that keep failing to go up: say why (send a photo of it to support). */}
+        {pending > 0 && lastUploadError && !noInternet && (
+          <p className="sheet-note c-neg">
+            {t('Last try failed:')} {lastUploadError}
           </p>
         )}
         {problem && works && <p className="sheet-note c-neg">{t('Problem:')} {problem}</p>}

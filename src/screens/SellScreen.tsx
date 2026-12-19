@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
@@ -188,7 +189,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     <div className="screen">
       <header className="sell-header">
         <h1>{shops[0]?.name ?? t('My Shop')}</h1>
-        <p>{t('Selling as {name}', { name: staff?.name ?? t('Owner') })}</p>
+        <p>{t('Selling as {name}', { name: staff?.name ? staffName(staff.name) : t('Owner') })}</p>
         <div className="today">
           <div>
             <small>{t('Sales today')}</small>

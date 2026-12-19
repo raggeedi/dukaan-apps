@@ -1,4 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
+import { staffName } from '../lib/staffName';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
@@ -326,7 +327,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
             {byStaff.map((s) => (
               <div className="method-row" key={s.staff_id ?? 'unknown'}>
                 <span>
-                  {s.name ?? t('Unknown')}
+                  {s.name ? staffName(s.name) : t('Unknown')}
                   <small className="row-sub">
                     {tn(s.count, '{n} sale', '{n} sales')}
                   </small>
@@ -367,7 +368,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                   {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
                   {r.book_change > 0 ? ` · ${t('on credit')}` : ''}
                   {r.items && <SaleItems items={r.items} />}
-                  {r.staff_name && <span className="by-staff">{t('by {name}', { name: r.staff_name })}</span>}
+                  {r.staff_name && <span className="by-staff">{t('by {name}', { name: staffName(r.staff_name) })}</span>}
                 </small>
               </span>
               <strong className={r.book_change > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>

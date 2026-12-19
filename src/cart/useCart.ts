@@ -12,21 +12,39 @@ export const stepFor = (product: Product) => (product.unit === 'kg' ? 0.25 : isM
 // A "hook" is a reusable piece of React state plus the functions that change it.
 // The cart lives only in memory: it is cleared when the sale is finished.
 export function useCart() {
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const [lines, setLines] = useState<CartLine[]>(savedCart);
+
+  // Kept for this browser tab too: the app reloads by itself when a new
+  // version is installed, and that must not empty a sale being rung up.
+  useEffect(() => {
+    try {
+      if (lines.length) sessionStorage.setItem(CART_KEY, JSON.stringify(lines));
+      else sessionStorage.removeItem(CART_KEY);
+    } catch {
+      // full (big photos) or not allowed: the cart just isn't kept
+    }
+  }, [lines]);
 
   // The cart stays while other tabs are open, and meanwhile the owner may
   // change a price (or the shop's money, which changes every price) or delete
   // a product. Keep each line's product as it is in the database now, so the
   // sale is never saved with an old price.
   const ids = JSON.stringify(lines.map((line) => line.product.id));
-  const { data: fresh } = useQuery<Product>('SELECT * FROM products WHERE id IN (SELECT value FROM json_each(?))', [ids]);
+  // One row per product asked for (`asked`), with its columns empty when it
+  // is gone, so "gone" can be told apart from "not read yet".
+  const { data: fresh } = useQuery<Product & { asked: string }>(
+    'SELECT w.value AS asked, p.* FROM json_each(?) w LEFT JOIN products p ON p.id = w.value',
+    [ids],
+  );
   useEffect(() => {
     setLines((current) => {
       let changed = false;
       const next = current.flatMap((line) => {
-        const row = fresh.find((p) => p.id === line.product.id);
-        if (!row) return [line]; // not read yet
-        if (row.archived_at) {
+        const answer = fresh.find((row) => row.asked === line.product.id);
+        if (!answer) return [line]; // not read yet
+        const { asked: _asked, ...row } = answer;
+        if (!row.id || row.archived_at) {
+          // Deleted, or not in this shop (a cart kept from before a log out).
           changed = true;
           return [];
         }
@@ -91,6 +109,16 @@ export function useCart() {
 }
 
 export type Cart = ReturnType<typeof useCart>;
+
+const CART_KEY = 'dukaan.cart';
+function savedCart(): CartLine[] {
+  try {
+    const lines = JSON.parse(sessionStorage.getItem(CART_KEY) ?? '[]') as CartLine[];
+    return Array.isArray(lines) ? lines.filter((l) => l?.product?.id && l.qty > 0) : [];
+  } catch {
+    return [];
+  }
+}
 
 // The columns a cart line uses.
 const sameProduct = (a: Product, b: Product) =>
