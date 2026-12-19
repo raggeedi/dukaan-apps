@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { adminAction, adminSetPassword, adminShops, REMIND_DAYS, type AdminShop } from '../access/access';
 import { formatDay } from '../lib/dates';
 import { errorText, t, tn } from '../i18n/i18n';
@@ -24,9 +24,13 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
     load();
   }, []);
 
+  // One action at a time: a double tap on "Paid · +1 month" added two months.
+  const acting = useRef(false);
   async function act(action: 'approve' | 'reject' | 'add_month' | 'lock', shop: AdminShop) {
+    if (acting.current) return;
     if (action === 'lock' && !confirm(t('Lock {name} now?', { name: shop.name }))) return;
     if (action === 'reject' && !confirm(t('Say no to {name}?', { name: shop.name }))) return;
+    acting.current = true;
     setBusyId(shop.shop_id);
     try {
       await adminAction(action, shop.shop_id);
@@ -34,6 +38,7 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setError(errorText((e as Error).message));
     }
+    acting.current = false;
     setBusyId('');
   }
 
