@@ -145,7 +145,8 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
   // A client may pay less (you demand the rest). A walk-in must pay in full.
-  const paymentReady = rateReady && (paidBy !== 'cash' || (cashGiven !== '' && (difference >= 0 || isClient)));
+  // Nothing left to pay (the client's money covers it): no cash to type.
+  const paymentReady = rateReady && (paidBy !== 'cash' || toPay === 0 || (cashGiven !== '' && (difference >= 0 || isClient)));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.

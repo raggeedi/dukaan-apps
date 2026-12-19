@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { archiveProduct, createProduct, updateProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
-import { BarcodeScanner } from './BarcodeScanner';
+import { BarcodeScanner } from './LazyBarcodeScanner';
 import { PicturePicker } from './PicturePicker';
 import { CategoryPicker } from './CategoryPicker';
 import { ProductPic } from './ProductPic';

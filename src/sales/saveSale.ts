@@ -2,6 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
+import { saleMoney } from './saleMoney';
 
 export type SaleInput = {
   lines: CartLine[];
@@ -35,19 +36,8 @@ export type SaleInput = {
 // writeTransaction means all of them are saved, or none if something fails.
 export async function saveSale(sale: SaleInput) {
   if (sale.lines.length === 0) throw new Error('A sale needs at least one product.');
-  const isClient = sale.customerId !== null;
-  // What the buyer has to hand over now, after using any money we hold for them.
-  const toPay = sale.total - sale.clientCredit;
-  const given = sale.paidBy === 'cash' && sale.cashGiven !== null ? sale.cashGiven : toPay;
-  const extra = Math.max(0, given - toPay);
+  const { change, bookChange } = saleMoney(sale);
 
-  // Change: a walk-in always gets it; a client only if they don't keep it in the book.
-  const change = sale.paidBy === 'cash' && extra > 0 && !(isClient && sale.keepExtra) ? extra : 0;
-  // Money that really stays in the drawer for this sale.
-  const kept = given - change;
-  // The change to the client's book (walk-ins have no book):
-  // positive = you demand it from them, negative = they demand it from you.
-  const bookChange = isClient ? sale.total - kept : 0;
 
   const saleId = await db.writeTransaction(async (tx) => {
     const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
@@ -89,3 +79,4 @@ export async function saveSale(sale: SaleInput) {
 
   return { change, bookChange, saleId };
 }
+

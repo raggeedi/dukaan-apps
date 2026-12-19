@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { lineTotal, measureNice, qtyForMoney, roundQty, stockText } from './units';
+
+describe('weights and lengths', () => {
+  it('keeps 4 decimals, like the online database', () => {
+    expect(roundQty(0.1 + 0.2)).toBe(0.3);
+    expect(roundQty(1 / 3)).toBe(0.3333);
+  });
+
+  it('money typed for a weight gives back the same money', () => {
+    // "1,000 of maize" at 3,000 a kg
+    const qty = qtyForMoney(1000, 3000);
+    expect(qty).toBe(0.3333);
+    expect(lineTotal(qty, 3000)).toBe(1000);
+    // $1.00 of rice at $4.80 a kg (480 cents)
+    expect(lineTotal(qtyForMoney(100, 480), 480)).toBe(100);
+    expect(qtyForMoney(1000, 0)).toBe(0); // no price: nothing, not Infinity
+  });
+
+  it('writes amounts the easy way', () => {
+    expect(measureNice(0.5, 'kg')).toBe('½ kg');
+    expect(measureNice(2.25, 'kg')).toBe('2¼ kg');
+    expect(stockText(24.5, 'kg')).toBe('24.5 kg');
+    expect(stockText(12, 'piece')).toBe('12');
+  });
+});

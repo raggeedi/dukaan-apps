@@ -13,7 +13,7 @@ import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet'
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
-import { BarcodeScanner } from '../components/BarcodeScanner';
+import { BarcodeScanner } from '../components/LazyBarcodeScanner';
 import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
