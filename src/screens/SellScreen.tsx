@@ -22,7 +22,7 @@ import { WeighSheet } from '../components/WeighSheet';
 import { isMeasured } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
-import { addMissingDemoPhotos, todayKey } from '../restaurant/restaurantActions';
+import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
@@ -47,9 +47,13 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     if (cartEmpty) setPanel('none');
   }, [cartEmpty]);
   const { staff, isOwner } = useSession();
-  // Sample dishes from before the food photos get their photo.
+  // Sample dishes from before the food photos get their photo, and dishes
+  // with a food photo that has since been replaced get the new one.
   useEffect(() => {
-    if (restaurant && isOwner) addMissingDemoPhotos().catch(() => {});
+    if (!isOwner) return;
+    swapReplacedPhotos()
+      .then(() => (restaurant ? addMissingDemoPhotos() : undefined))
+      .catch(() => {});
   }, [restaurant, isOwner]);
   const { data: shops } = useQuery<Shop>(
     // The current shop first (right after logging in, the phone's old shop row
