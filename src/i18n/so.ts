@@ -649,4 +649,8 @@ export const SO = {
   "The scanner could not be opened. Connect to the internet once, then try again.": "Sawir-qaadaha lama furi karin. Hal mar internet ku xir, kadibna isku day mar kale.",
   "The app could not open its data on this phone.": "App-ku ma furi karin xogtiisa telefoonkan.",
   "The phone may be out of storage. Free some space (photos, videos, other apps), then open the app again.": "Telefoonka kaydkiisu wuu buuxsami karaa. Banee meel (sawirro, muuqaallo, app-yo kale), kadibna mar kale fur app-ka.",
+  "The password must have 6 or more letters or numbers.": "Furaha sirta ah waa inuu lahaadaa 6 xaraf ama tiro ama ka badan.",
+  "Too many emails were sent. Wait a few minutes, then try again.": "Iimaylo badan ayaa la diray. Sug dhowr daqiiqo, kadibna isku day mar kale.",
+  "Check the email address: it looks wrong.": "Hubi ciwaanka iimaylka: wuxuu u muuqdaa mid khaldan.",
+  "Too many tries. Wait a minute, then try again.": "Isku day badan. Sug daqiiqad, kadibna isku day mar kale.",
 } as const;
