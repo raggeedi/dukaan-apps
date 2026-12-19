@@ -2,6 +2,7 @@ import { UpdateType, type AbstractPowerSyncDatabase, type CrudEntry, type PowerS
 import { supabase, POWERSYNC_URL } from './supabase';
 import { LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
+import { t } from '../i18n/i18n';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -78,6 +79,11 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     // Changes come in "transactions": a sale and its items go up together.
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) return;
+    // The login ended (it could not be renewed): requests would go up as
+    // "nobody", be refused, and the changes skipped for good. Keep them on
+    // the phone instead; they go up after logging in again.
+    const { data } = await supabase!.auth.getSession();
+    if (!data.session) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
 
     const ops = transaction.crud;
     for (let i = 0; i < ops.length; ) {
@@ -223,7 +229,8 @@ const refusedForGood = (error: DbError) => NEVER_WORKS.some((pattern) => pattern
 // phone and goes up once the shop is switched on again, instead of being lost.
 async function refusedForGoodNow(error: DbError) {
   if (error.code === '42501') {
-    await refreshAccess();
+    // Couldn't ask (no internet, login trouble): keep it and try again later.
+    if (!(await refreshAccess())) return false;
     if (currentAccess().kind !== 'active') return false;
   }
   return refusedForGood(error);

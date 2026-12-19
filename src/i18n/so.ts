@@ -653,4 +653,6 @@ export const SO = {
   "Too many emails were sent. Wait a few minutes, then try again.": "Iimaylo badan ayaa la diray. Sug dhowr daqiiqo, kadibna isku day mar kale.",
   "Check the email address: it looks wrong.": "Hubi ciwaanka iimaylka: wuxuu u muuqdaa mid khaldan.",
   "Too many tries. Wait a minute, then try again.": "Isku day badan. Sug daqiiqad, kadibna isku day mar kale.",
+  "The login has ended. Log in again on the More tab to send these changes.": "Galitaankii wuu dhammaaday. Mar kale ku gal tabka Kale si aad isbeddelladan u dirto.",
+  "Too many wrong PINs. Wait {n} seconds, then try again.": "PIN khaldan oo badan. Sug {n} ilbiriqsi, kadibna isku day mar kale.",
 } as const;
