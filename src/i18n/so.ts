@@ -640,4 +640,5 @@ export const SO = {
   "This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.": "Galitaankan weli dukaan kuma jiro. Shaqaalaha: weydii milkiilaha dukaanka inuu iimaylkan ku daro Kale → Shaqaalaha, kadibna gal. Milkiilayaasha: taabo Samee akoon oo qor dukaankaaga.",
   "Remove {name}? They can no longer use the app. Their past sales keep their name.": "Ma saaraysaa {name}? Mar dambe ma isticmaali karaan app-ka. Iibkoodii hore magacooda ayuu sii wadanayaa.",
   "The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.": "Milkiilaha dukaanka ayaa galitaankan ka saaray dukaanka. Haddii ay khalad tahay, weydii inuu iimaylkaaga mar kale ku daro.",
+  "Another worker already has this email.": "Shaqaale kale ayaa horay u haysta iimaylkan.",
 } as const;
