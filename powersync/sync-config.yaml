@@ -31,7 +31,7 @@ streams:
     auto_subscribe: true
     queries:
       - SELECT id, name, currency, business_type, country, extra_currencies, rates, pay_methods, categories, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
-      - SELECT id, shop_id, name, role, email, user_id, created_at FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, name, role, email, user_id, removed_at, created_at FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT id, shop_id, name, unit, barcode, price, category, emoji, photo, low_stock_at, sold_out_on, archived_at, created_at FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM customers WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')

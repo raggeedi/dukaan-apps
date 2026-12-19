@@ -638,4 +638,6 @@ export const SO = {
   "1 change on this phone is not online yet.": "1 isbeddel oo telefoonkan ku jira weli internetka ma gelin.",
   "{n} changes on this phone are not online yet.": "{n} isbeddel oo telefoonkan ku jira weli internetka ma gelin.",
   "This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.": "Galitaankan weli dukaan kuma jiro. Shaqaalaha: weydii milkiilaha dukaanka inuu iimaylkan ku daro Kale → Shaqaalaha, kadibna gal. Milkiilayaasha: taabo Samee akoon oo qor dukaankaaga.",
+  "Remove {name}? They can no longer use the app. Their past sales keep their name.": "Ma saaraysaa {name}? Mar dambe ma isticmaali karaan app-ka. Iibkoodii hore magacooda ayuu sii wadanayaa.",
+  "The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.": "Milkiilaha dukaanka ayaa galitaankan ka saaray dukaanka. Haddii ay khalad tahay, weydii inuu iimaylkaaga mar kale ku daro.",
 } as const;

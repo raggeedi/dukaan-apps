@@ -221,7 +221,7 @@ function ShopSummary() {
 // "Owner, Amina"
 function StaffSummary() {
   const { data } = useQuery<{ names: string | null }>(
-    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff ORDER BY role DESC, name)",
+    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name)",
   );
   return <>{data[0]?.names ?? '…'}</>;
 }
@@ -281,7 +281,7 @@ function ShopSettings() {
 
 // ---- Staff and PINs ----
 function StaffSettings() {
-  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff ORDER BY role DESC, name');
+  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
@@ -349,7 +349,13 @@ function StaffSettings() {
                 {s.pin_hash ? 'PIN' : t('Set PIN')}
               </button>
               {s.role !== 'owner' && (
-                <button className="link-button danger" onClick={() => removeStaff(s.id)}>
+                <button
+                  className="link-button danger"
+                  onClick={() => {
+                    const ask = t('Remove {name}? They can no longer use the app. Their past sales keep their name.', { name: s.name ?? '' });
+                    if (window.confirm(ask)) removeStaff(s.id);
+                  }}
+                >
                   {t('Remove')}
                 </button>
               )}

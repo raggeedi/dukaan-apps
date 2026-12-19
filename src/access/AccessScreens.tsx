@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { checkAccessAgain, currentEmail, logIn, logOutWhileWaiting, sendPasswordEmail, setNewPassword } from '../sync/account';
+import {
+  checkAccessAgain,
+  currentEmail,
+  logIn,
+  logOutWhileWaiting,
+  sendPasswordEmail,
+  setNewPassword,
+  forgetLogoutNote,
+  logoutNote as savedLogoutNote,
+} from '../sync/account';
 import { linkError } from '../sync/supabase';
 import { formatDay } from '../lib/dates';
 import { REMIND_DAYS, isAdmin, type Access } from './access';
@@ -24,7 +33,9 @@ const BUSINESS_TYPES = [
 
 // ---------- 1. First time opening the app ----------
 export function WelcomeScreen() {
-  const [mode, setMode] = useState<'new' | 'login'>(linkError ? 'login' : 'new');
+  // The phone logged itself out (the owner removed this worker): say why.
+  const [logoutNote] = useState(savedLogoutNote);
+  const [mode, setMode] = useState<'new' | 'login'>(linkError || logoutNote ? 'login' : 'new');
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
   // Shop or restaurant: decides which screens the app shows.
@@ -35,10 +46,11 @@ export function WelcomeScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   // An old "new password" link opens the app with an error: say so.
-  const [message, setMessage] = useState(linkError ? `${linkError}. ${t('Tap "Forgot password?" again.')}` : '');
+  const [message, setMessage] = useState(linkError ? `${linkError}. ${t('Tap "Forgot password?" again.')}` : logoutNote);
   const [good, setGood] = useState(false); // the message is good news, not an error
 
   async function submit(newAccount: boolean, withShop: boolean) {
+    forgetLogoutNote(); // shown until they log in again
     setBusy(true);
     setMessage('');
     setGood(false);
