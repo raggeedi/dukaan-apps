@@ -641,4 +641,5 @@ export const SO = {
   "Remove {name}? They can no longer use the app. Their past sales keep their name.": "Ma saaraysaa {name}? Mar dambe ma isticmaali karaan app-ka. Iibkoodii hore magacooda ayuu sii wadanayaa.",
   "The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.": "Milkiilaha dukaanka ayaa galitaankan ka saaray dukaanka. Haddii ay khalad tahay, weydii inuu iimaylkaaga mar kale ku daro.",
   "Another worker already has this email.": "Shaqaale kale ayaa horay u haysta iimaylkan.",
+  "Last try failed:": "Isku daygii u dambeeyay wuu fashilmay:",
 } as const;
