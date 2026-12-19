@@ -44,6 +44,7 @@ const PARENTS_FIRST = [
 ];
 const BATCH_ROWS = 200;
 const BATCH_BYTES = 1_000_000; // product photos are big: keep each request under ~1 MB
+const PARALLEL = 8; // edits sent at the same time
 
 type Change = CrudEntry;
 
@@ -85,6 +86,14 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         while (end < ops.length && isNewRow(ops[end])) end++;
         await this.sendNewRows(ops.slice(i, end));
         i = end;
+      } else if (isEdit(ops[i])) {
+        // A run of edits, each to a different row (changing the shop's money
+        // edits every price and sale): sent several at a time.
+        let end = i;
+        const rows = new Set<string>();
+        while (end < ops.length && isEdit(ops[end]) && !rows.has(rowKey(ops[end]))) rows.add(rowKey(ops[end++]));
+        await this.sendTogether(ops.slice(i, end));
+        i = end;
       } else {
         await this.sendOne(ops[i]);
         i++;
@@ -115,6 +124,26 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         for (const change of batch) await this.sendOne(change);
       }
     }
+  }
+
+  // Edits to different rows, PARALLEL at a time. An edit sets the same
+  // values when it is sent again, so after a failure all of them are tried
+  // again later, in the same order.
+  private async sendTogether(changes: Change[]) {
+    let next = 0;
+    let failure: unknown = null;
+    const worker = async () => {
+      while (next < changes.length) {
+        const change = changes[next++];
+        try {
+          await this.sendOne(change);
+        } catch (error) {
+          failure ??= error;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, changes.length) }, worker));
+    if (failure) throw failure;
   }
 
   // One change. A change Supabase will never take is skipped and shown on
@@ -151,6 +180,8 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
 }
 
 const isNewRow = (change: Change) => change.op === UpdateType.PUT && change.table !== 'shops';
+const isEdit = (change: Change) => change.op === UpdateType.PATCH && change.table !== 'shops';
+const rowKey = (change: Change) => `${change.table}/${change.id}`;
 const order = (table: string) => {
   const n = PARENTS_FIRST.indexOf(table);
   return n === -1 ? PARENTS_FIRST.length : n;
