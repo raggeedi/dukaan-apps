@@ -34,6 +34,7 @@ export type SaleInput = {
 //        -  the client paid more and left it: they demand it from you.
 // writeTransaction means all of them are saved, or none if something fails.
 export async function saveSale(sale: SaleInput) {
+  if (sale.lines.length === 0) throw new Error('A sale needs at least one product.');
   const isClient = sale.customerId !== null;
   // What the buyer has to hand over now, after using any money we hold for them.
   const toPay = sale.total - sale.clientCredit;

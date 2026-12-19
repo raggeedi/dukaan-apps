@@ -1,4 +1,9 @@
 import { db, shopId, markDemoCleared } from '../db/database';
+
+// The shop row this phone uses now. On the first phone of an online shop the
+// old offline row is still there next to the online one, and can be out of
+// date (another phone changed the money), so always pick the current shop.
+const CURRENT_SHOP = 'FROM shops ORDER BY id = ? DESC LIMIT 1';
 import { hashPin } from '../lib/pin';
 import { decimalsOf } from '../lib/money';
 import { readJson } from '../lib/shopMoney';
@@ -28,7 +33,7 @@ export async function saveMoneySettings(m: MoneySettings) {
   await db.writeTransaction(async (tx) => {
     // The money the amounts are in now, read inside the transaction, so two
     // saves close together can't both scale the same amounts.
-    const old = await tx.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
+    const old = await tx.getOptional<{ currency: string | null }>(`SELECT currency ${CURRENT_SHOP}`, [shopId()]);
     const oldCode = old?.currency ?? 'UGX';
     const shift = decimalsOf(m.currency) - decimalsOf(oldCode);
     await tx.execute(
@@ -85,7 +90,7 @@ async function scaleAllMoney(tx: Tx, factor: number, rateFactor: number) {
 // another money (e.g. 5,500 shown as $5,500.00 is really 5,500 UGX). Changes
 // them, and the old sales, to the shop's money at today's rate: $1.49.
 export async function fixPricesFromMoney(from: string, perDollar: Record<string, number>) {
-  const shop = await db.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
+  const shop = await db.getOptional<{ currency: string | null }>(`SELECT currency ${CURRENT_SHOP}`, [shopId()]);
   const to = shop?.currency ?? 'UGX';
   const rateFrom = from === 'USD' ? 1 : perDollar[from];
   const rateTo = to === 'USD' ? 1 : perDollar[to];
@@ -96,14 +101,14 @@ export async function fixPricesFromMoney(from: string, perDollar: Record<string,
 
 // Saves today's rate(s) typed at checkout: { SOS: 26000 } means $1 = 26,000.
 export async function saveRates(rates: Record<string, number>) {
-  const shop = await db.getOptional<{ rates: string | null }>('SELECT rates FROM shops LIMIT 1');
+  const shop = await db.getOptional<{ rates: string | null }>(`SELECT rates ${CURRENT_SHOP}`, [shopId()]);
   const all = { ...readJson<Record<string, number>>(shop?.rates, {}), ...rates };
   await db.execute('UPDATE shops SET rates = ?', [JSON.stringify(all)]);
 }
 
 // Adds a category of the shop's own (e.g. "Bakhuur") to the list.
 export async function addShopCategory(name: string) {
-  const shop = await db.getOptional<{ categories: string | null }>('SELECT categories FROM shops LIMIT 1');
+  const shop = await db.getOptional<{ categories: string | null }>(`SELECT categories ${CURRENT_SHOP}`, [shopId()]);
   const list = readJson<string[]>(shop?.categories, []);
   if (list.includes(name)) return;
   await db.execute('UPDATE shops SET categories = ?', [JSON.stringify([...list, name])]);
