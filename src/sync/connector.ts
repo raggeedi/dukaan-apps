@@ -6,7 +6,9 @@ import { currentAccess, refreshAccess } from '../access/access';
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
 // Such a change is skipped, so it does not block every change after it.
-const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/];
+// PGRST204: a column the online database doesn't have yet (an SQL file in
+// supabase/migrations was not run). Skipped too, so sales keep going up.
+const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/, /^PGRST204$/];
 
 // The shop row's columns a phone may change (see uploadData below).
 const SHOP_SETTINGS = ['name', 'currency', 'business_type', 'country', 'extra_currencies', 'rates', 'pay_methods', 'categories'];

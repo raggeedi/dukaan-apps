@@ -8,7 +8,7 @@ import { t } from '../i18n/i18n';
 // Pick who is using the app, then type their PIN (if they have one).
 export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
   const { staff: current, switchTo } = useSession();
-  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff ORDER BY role DESC, name');
+  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
   const [chosen, setChosen] = useState<Staff | null>(null);
   const [pin, setPin] = useState('');
   const [wrong, setWrong] = useState(false);

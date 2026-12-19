@@ -137,8 +137,13 @@ export async function setStaffPin(staffId: string, pin: string) {
   await db.execute('UPDATE staff SET pin_hash = ? WHERE id = ?', [pinHash, staffId]);
 }
 
+// Removing a worker hides them and takes away their PIN and login, but keeps
+// the row, so their name stays on the sales, credit and stock they did.
 export async function removeStaff(staffId: string) {
-  await db.execute("DELETE FROM staff WHERE id = ? AND role <> 'owner'", [staffId]);
+  await db.execute(
+    "UPDATE staff SET removed_at = datetime('now'), email = NULL, pin_hash = NULL WHERE id = ? AND role <> 'owner'",
+    [staffId],
+  );
 }
 
 // Deletes everything made for the demo: sales, clients, the credit book,

@@ -70,6 +70,13 @@ async function runSync() {
     // A login with no shop (see NoShopYet): log it out, so the Welcome screen
     // shows again instead of a phone stuck half logged in.
     if (error instanceof NoShopYet) await supabase.auth.signOut();
+    // The owner removed this worker: the shop's data has already left this
+    // phone, so it showed an empty "My Shop". Go back to the Welcome screen
+    // and say why, unless changes still wait to go up (then Log out on the
+    // More tab asks first).
+    if (error instanceof NotMemberAnymore && (await db.getUploadQueueStats()).count === 0) {
+      await clearLogin(t('The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.'));
+    }
     return;
   }
   // A shop waiting for approval keeps its changes on the phone for now.
@@ -129,6 +136,9 @@ export async function logIn(
 // A login that is not in any shop yet, and no new shop was typed: a worker
 // whose owner hasn't added their email yet. No empty shop is made for them.
 class NoShopYet extends Error {}
+
+// The login was in this shop, but no longer is (the owner removed the worker).
+class NotMemberAnymore extends Error {}
 
 // After logging in: link this phone to the shop and start syncing.
 async function finishLogin(userId: string) {
@@ -253,7 +263,7 @@ async function refreshRole(userId: string) {
     .eq('user_id', userId)
     .maybeSingle();
   if (error) return; // probably offline: keep the saved role
-  if (!data) throw new Error(t('You are no longer a member of this shop. Ask the owner, or log out.'));
+  if (!data) throw new NotMemberAnymore(t('You are no longer a member of this shop. Ask the owner, or log out.'));
   setOnlineLogin(data.role, userId);
 }
 
@@ -277,6 +287,12 @@ export async function logOut() {
   ) {
     return;
   }
+  await clearLogin();
+}
+
+// Empties this phone and logs out. `note` is shown on the Welcome screen.
+async function clearLogin(note = '') {
+  if (note) localStorage.setItem(LOGOUT_NOTE_KEY, note);
   await db.disconnectAndClear();
   await supabase?.auth.signOut();
   setShopId(null);
@@ -289,6 +305,11 @@ export async function logOut() {
   markDemoCleared();
   location.reload(); // start again as a fresh, offline phone
 }
+
+// Why the phone was logged out by itself, shown once on the Welcome screen.
+const LOGOUT_NOTE_KEY = 'dukaan.logoutNote';
+export const logoutNote = () => localStorage.getItem(LOGOUT_NOTE_KEY) ?? '';
+export const forgetLogoutNote = () => localStorage.removeItem(LOGOUT_NOTE_KEY);
 
 // Log out while the shop is still waiting for approval. Nothing has gone
 // online yet, so this phone's data is kept (logOut above would delete it).

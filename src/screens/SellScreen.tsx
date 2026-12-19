@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
-import { useCart } from '../cart/useCart';
+import type { Cart } from '../cart/useCart';
 import { formatMoney, formatShort } from '../lib/money';
 import { periodStart } from '../lib/dates';
 import { ProductCard } from '../components/ProductCard';
@@ -27,7 +27,9 @@ import { PriceCheck } from '../settings/PriceCheck';
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
 // money right away, from a walk-in or from a client who can owe.
-export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
+// The cart is kept by App, so it stays while the cashier looks at another tab
+// (a client's credit, the stock) in the middle of a sale.
+export function SellScreen({ cart, restaurant = false }: { cart: Cart; restaurant?: boolean }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   // Which panel is open: none, the cart, or the checkout (payment) step.
@@ -37,7 +39,6 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   const [adding, setAdding] = useState(false); // the New product form is open
   // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
-  const cart = useCart();
   // The last line taken out of the cart: close the cart, so an empty sale
   // can't be paid.
   const cartEmpty = cart.lines.length === 0;

@@ -82,6 +82,15 @@ export function reminderText(shopName: string, clientName: string, balance: numb
 export async function sendCreditReminder(customerId: string) {
   // Open the new tab right away (inside the tap), or some phones block it.
   const tab = window.open('', '_blank');
+  try {
+    await openReminder(customerId, tab);
+  } catch (error) {
+    tab?.close(); // don't leave an empty tab behind
+    throw error;
+  }
+}
+
+async function openReminder(customerId: string, tab: Window | null) {
   const client = await db.get<{ name: string; phone: string }>('SELECT name, phone FROM customers WHERE id = ?', [
     customerId,
   ]);

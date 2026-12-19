@@ -169,6 +169,9 @@ const staff = new Table({
   email: column.text,
   // Their login, filled in online when they first log in.
   user_id: column.text,
+  // Set when the owner removes the worker: they leave every list and lose
+  // their login, but their name stays on the sales they made.
+  removed_at: column.text,
   created_at: column.text,
 });
 

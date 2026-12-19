@@ -221,7 +221,7 @@ function ShopSummary() {
 // "Owner, Amina"
 function StaffSummary() {
   const { data } = useQuery<{ names: string | null }>(
-    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff ORDER BY role DESC, name)",
+    "SELECT group_concat(name, ', ') AS names FROM (SELECT name FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name)",
   );
   return <>{data[0]?.names ?? '…'}</>;
 }
@@ -281,7 +281,7 @@ function ShopSettings() {
 
 // ---- Staff and PINs ----
 function StaffSettings() {
-  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff ORDER BY role DESC, name');
+  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
@@ -307,6 +307,10 @@ function StaffSettings() {
   }
 
   const looksLikeEmail = (v: string) => v.trim() === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
+  // Two workers can't have the same email (online refuses the second one).
+  const emailTaken = (v: string, exceptId = '') =>
+    v.trim() !== '' && everyone.some((s) => s.id !== exceptId && s.email?.toLowerCase() === v.trim().toLowerCase());
+  const takenNote = <p className="form-warning">{t('Another worker already has this email.')}</p>;
 
   async function savePin() {
     if (!pinFor) return;
@@ -349,7 +353,13 @@ function StaffSettings() {
                 {s.pin_hash ? 'PIN' : t('Set PIN')}
               </button>
               {s.role !== 'owner' && (
-                <button className="link-button danger" onClick={() => removeStaff(s.id)}>
+                <button
+                  className="link-button danger"
+                  onClick={() => {
+                    const ask = t('Remove {name}? They can no longer use the app. Their past sales keep their name.', { name: s.name ?? '' });
+                    if (window.confirm(ask)) removeStaff(s.id);
+                  }}
+                >
                   {t('Remove')}
                 </button>
               )}
@@ -382,11 +392,16 @@ function StaffSettings() {
               onChange={(e) => setNewEmail(e.target.value)}
               autoFocus
             />
-            <button className="secondary-button" disabled={!looksLikeEmail(newEmail)} onClick={saveEmail}>
+            <button
+              className="secondary-button"
+              disabled={!looksLikeEmail(newEmail) || emailTaken(newEmail, emailFor.id)}
+              onClick={saveEmail}
+            >
               {t('Save')}
             </button>
           </div>
         )}
+        {emailFor && emailTaken(newEmail, emailFor.id) && takenNote}
 
         <p className="sheet-note">{t('Add a cashier (PIN of 4 to 6 numbers):')}</p>
         <div className="count-row inline-form">
@@ -401,7 +416,7 @@ function StaffSettings() {
           />
           <button
             className="secondary-button"
-            disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email) || adding.busy}
+            disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email) || emailTaken(email) || adding.busy}
             onClick={add}
           >
             {t('Add')}
@@ -415,6 +430,7 @@ function StaffSettings() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
+        {emailTaken(email) && takenNote}
         <p className="sheet-note">
           {t(
             'With an email, the worker can use their own phone: they open the app, go to More → Online backup and make an account with that same email. They join this shop as a cashier. This needs Online backup turned on here. Removing them here takes their access away.',

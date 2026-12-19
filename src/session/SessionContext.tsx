@@ -21,7 +21,7 @@ const SessionContext = createContext<Session>({ staff: null, isOwner: true, work
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [staffId, setStaffId] = useState(() => localStorage.getItem(STAFF_KEY) ?? '');
-  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff ORDER BY role DESC, name');
+  const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
 
   // A worker logged in on their own phone is always themselves, as a cashier.
   const workerPhone = onlineRole() === 'cashier';
