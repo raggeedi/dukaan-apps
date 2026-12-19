@@ -483,6 +483,8 @@ export const SO = {
   "Measured what is left?": "Ma cabbirtay inta hartay?",
   "Country": "Waddanka",
   "Delete product": "Tirtir alaabta",
+  "Delete dish": "Tirtir cuntada",
+  "Old bills and reports keep this dish’s name.": "Biilasha hore iyo warbixinnada waxay hayaan magaca cuntadan.",
   "Dollar": "Doolar",
   "Edit": "Wax ka beddel",
   "Edit product": "Wax ka beddel alaabta",

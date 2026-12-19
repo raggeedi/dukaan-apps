@@ -9,6 +9,7 @@ import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
 import { isMeasured } from '../lib/units';
+import { archiveProduct } from '../stock/stockActions';
 import { fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 
 // Dish groups offered on the form. Groups already used show too.
@@ -122,6 +123,15 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   const profit = toMinor(price) - toMinor(cost);
 
   const saving = useBusy(); // a double tap must not add the dish twice
+  // Delete asks once more ("Yes, delete …") before the dish goes. Old bills
+  // and reports keep its name.
+  const [sureDelete, setSureDelete] = useState(false);
+  async function remove() {
+    if (!dish) return;
+    if (!sureDelete) return setSureDelete(true);
+    await archiveProduct(dish.id);
+    onClose();
+  }
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!canSave) return;
@@ -217,6 +227,14 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
           {t('Save')}
         </button>
+        {dish && (
+          <>
+            <button type="button" className={sureDelete ? 'danger-button' : 'danger-link'} onClick={remove}>
+              🗑️ {sureDelete ? t('Yes, delete {name}', { name: dish.name }) : t('Delete dish')}
+            </button>
+            <p className="sheet-note center">{t('Old bills and reports keep this dish’s name.')}</p>
+          </>
+        )}
       </form>
     </div>
   );

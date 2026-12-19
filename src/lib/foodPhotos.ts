@@ -12,8 +12,6 @@ import hilib_ari from '../assets/food/hilib-ari.jpg';
 import hilib_basal from '../assets/food/hilib-basal.jpg';
 import hilib_geel from '../assets/food/hilib-geel.jpg';
 import suqaar from '../assets/food/suqaar.jpg';
-import maraq from '../assets/food/maraq.jpg';
-import khudaar from '../assets/food/khudaar.jpg';
 import digir from '../assets/food/digir.jpg';
 import kalluun from '../assets/food/kalluun.jpg';
 import moos from '../assets/food/moos.jpg';
@@ -62,8 +60,6 @@ export const FOOD_PHOTOS: FoodPhoto[] = [
   { id: 'hilib-geel', label: 'Camel meat', url: hilib_geel },
   { id: 'beer', label: 'Liver', url: beer },
   { id: 'suqaar', label: 'Suqaar', url: suqaar },
-  { id: 'maraq', label: 'Meat stew', url: maraq },
-  { id: 'khudaar', label: 'Vegetable stew', url: khudaar },
   { id: 'digir', label: 'Beans', url: digir },
   { id: 'misir', label: 'Misir', url: misir },
   { id: 'cadas', label: 'Lentils', url: cadas },
