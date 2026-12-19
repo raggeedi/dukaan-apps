@@ -300,6 +300,7 @@ async function clearLogin(note = '') {
   localStorage.removeItem(EMAIL_KEY);
   clearAccess();
   clearRefusedChanges(); // old "not saved online" messages belong to the old login
+  sessionStorage.removeItem('dukaan.cart'); // a sale being rung up in the old shop
   // Don't fill the emptied phone with demo sales again: that made it look
   // as if the shop's data was still here after logging out.
   markDemoCleared();
