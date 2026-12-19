@@ -67,6 +67,9 @@ async function runSync() {
     linkProblem = '';
   } catch (error) {
     linkProblem = (error as Error).message;
+    // A login with no shop (see NoShopYet): log it out, so the Welcome screen
+    // shows again instead of a phone stuck half logged in.
+    if (error instanceof NoShopYet) await supabase.auth.signOut();
     return;
   }
   // A shop waiting for approval keeps its changes on the phone for now.
@@ -100,17 +103,32 @@ export async function logIn(
 ): Promise<LoginResult> {
   const auth = supabase!.auth;
   if (newShop) localStorage.setItem(NEW_SHOP_KEY, JSON.stringify(newShop));
-  const { data, error } = newAccount
+  let { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
+  // Making a shop with a login that already exists (e.g. made as a worker, or
+  // on another phone before confirming the email): log in with it instead.
+  if (error && newShop && /already registered/i.test(error.message)) {
+    ({ data, error } = await auth.signInWithPassword({ email, password }));
+  }
   if (error) throw error;
   // New accounts must click the link in their email first.
   if (!data.session) return 'check-email';
   localStorage.setItem(EMAIL_KEY, email);
 
-  await finishLogin(data.session.user.id);
+  try {
+    await finishLogin(data.session.user.id);
+  } catch (problem) {
+    // This login has no shop to open: don't leave the phone half logged in.
+    if (problem instanceof NoShopYet) await auth.signOut();
+    throw problem;
+  }
   return 'ok';
 }
+
+// A login that is not in any shop yet, and no new shop was typed: a worker
+// whose owner hasn't added their email yet. No empty shop is made for them.
+class NoShopYet extends Error {}
 
 // After logging in: link this phone to the shop and start syncing.
 async function finishLogin(userId: string) {
@@ -152,6 +170,13 @@ async function linkShop(userId: string) {
     const { data: invited, error: inviteError } = await supabase!.rpc('join_shop_by_invite');
     if (inviteError) throw inviteError;
     joinShopId = invited as string | null;
+  }
+  // Nothing to join and no shop typed on this phone: making an empty "My Shop"
+  // here left workers stuck in a shop of their own, waiting for approval.
+  if (!joinShopId && !pendingNewShop()) {
+    throw new NoShopYet(
+      t('This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.'),
+    );
   }
 
   if (joinShopId && joinShopId === shopId()) {

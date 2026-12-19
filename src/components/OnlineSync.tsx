@@ -7,6 +7,7 @@ import { onlineRole } from '../db/database';
 import { clearRefusedChanges, refusedChanges } from '../sync/connector';
 import { errorText, t, tn } from '../i18n/i18n';
 import { Wordmark } from './Wordmark';
+import { usePendingChanges } from '../sync/usePendingChanges';
 
 // How long the connection may be down before the card calls it a problem.
 const LONG_DOWN_MS = 2 * 60_000;
@@ -15,6 +16,7 @@ const LONG_DOWN_MS = 2 * 60_000;
 // and share it between phones. Without logging in, the app works offline only.
 export function OnlineSync() {
   const status = useStatus(); // PowerSync's live sync status
+  const pending = usePendingChanges(); // changes on this phone not online yet
   const [email, setEmail] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [works, setWorks] = useState(true); // false when the login on this phone has ended
@@ -78,15 +80,19 @@ export function OnlineSync() {
     // Down for a short time with internet on: just reconnecting, not a problem.
     const longDown = downSince !== null && Date.now() - downSince > LONG_DOWN_MS;
     const noInternet = !navigator.onLine;
-    const [badge, badgeClass] = !status.connected
-      ? noInternet || longDown
-        ? [t('Offline'), 'off']
-        : [t('Connecting…'), 'busy']
-      : status.dataFlowStatus.uploading
-        ? [t('Sending…'), 'busy']
-        : status.dataFlowStatus.downloading
-          ? [t('Getting…'), 'busy']
-          : [`✓ ${t('Up to date')}`, 'ok'];
+    // No internet on the phone: offline, even if PowerSync hasn't noticed yet.
+    // "Up to date" only when nothing made here is still waiting to go up.
+    const [badge, badgeClass] = noInternet
+      ? [t('Offline'), 'off']
+      : !status.connected
+        ? longDown
+          ? [t('Offline'), 'off']
+          : [t('Connecting…'), 'busy']
+        : status.dataFlowStatus.uploading || pending > 0
+          ? [t('Sending…'), 'busy']
+          : status.dataFlowStatus.downloading
+            ? [t('Getting…'), 'busy']
+            : [`✓ ${t('Up to date')}`, 'ok'];
     // If PowerSync could not connect or send, show why, to help fix setup.
     const syncError = (status.dataFlowStatus.downloadError ?? status.dataFlowStatus.uploadError)?.message;
     const problem = problemText || (longDown && !noInternet ? syncError : undefined);
@@ -120,8 +126,13 @@ export function OnlineSync() {
             <strong>{onlineRole() === 'cashier' ? t('Cashier') : t('Owner')}</strong>
           </div>
         </div>
-        {!status.connected && (noInternet || longDown) && (
+        {(noInternet || (!status.connected && longDown)) && (
           <p className="sheet-note">{t('No connection. Changes are saved on the phone and go up when there is internet.')}</p>
+        )}
+        {pending > 0 && (
+          <p className="sheet-note">
+            {tn(pending, '1 change on this phone is not online yet.', '{n} changes on this phone are not online yet.')}
+          </p>
         )}
         {problem && works && <p className="sheet-note c-neg">{t('Problem:')} {problem}</p>}
         {!works && (

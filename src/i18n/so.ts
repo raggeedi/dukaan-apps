@@ -634,4 +634,7 @@ export const SO = {
   "Somaliland shilling": "Shilinka Somaliland",
   "Bank card": "Kaar bangi",
   "The sale was not saved. Try again.": "Iibka lama kaydin. Isku day mar kale.",
+  "1 change on this phone is not online yet.": "1 isbeddel oo telefoonkan ku jira weli internetka ma gelin.",
+  "{n} changes on this phone are not online yet.": "{n} isbeddel oo telefoonkan ku jira weli internetka ma gelin.",
+  "This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.": "Galitaankan weli dukaan kuma jiro. Shaqaalaha: weydii milkiilaha dukaanka inuu iimaylkan ku daro Kale → Shaqaalaha, kadibna gal. Milkiilayaasha: taabo Samee akoon oo qor dukaankaaga.",
 } as const;
