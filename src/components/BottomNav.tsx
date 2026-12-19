@@ -38,9 +38,10 @@ const restaurantTabs = [
   tabs[4], // More
 ];
 
-type Props = { active: string; onChange: (id: string) => void; restaurant?: boolean };
+// cartCount: items in the sale being rung up, shown on Sell from other tabs.
+type Props = { active: string; onChange: (id: string) => void; restaurant?: boolean; cartCount?: number };
 
-export function BottomNav({ active, onChange, restaurant = false }: Props) {
+export function BottomNav({ active, onChange, restaurant = false, cartCount = 0 }: Props) {
   return (
     <nav className="bottom-nav">
       {(restaurant ? restaurantTabs : tabs).map((tab) => (
@@ -49,6 +50,9 @@ export function BottomNav({ active, onChange, restaurant = false }: Props) {
           className={tab.id === active ? 'nav-tab active' : 'nav-tab'}
           onClick={() => onChange(tab.id)}
         >
+          {tab.id === 'sell' && active !== 'sell' && cartCount > 0 && (
+            <span className="nav-badge">{Math.round(cartCount)}</span>
+          )}
           <svg
             viewBox="0 0 24 24"
             fill="none"

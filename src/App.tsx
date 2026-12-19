@@ -5,6 +5,7 @@ import type { Shop } from './db/schema';
 import { applyShopSettings } from './lib/shopMoney';
 import { BottomNav } from './components/BottomNav';
 import { SellScreen } from './screens/SellScreen';
+import { useCart } from './cart/useCart';
 import { StockScreen } from './screens/StockScreen';
 import { CreditScreen } from './screens/CreditScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -31,6 +32,9 @@ const ONLINE_MS = 30 * 60_000;
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
   const [tab, setTab] = useState('sell');
+  // The sale being rung up: kept here, so it is still there after a look at
+  // another tab.
+  const cart = useCart();
   // A newer version is online: a bar on top offers it (see lib/appUpdate.ts).
   const newVersion = useNewVersion();
   const updateBar = newVersion && (
@@ -116,12 +120,12 @@ export function App() {
     <div className="app">
       {updateBar}
       {shown === 'menu' && <MenuScreen />}
-      {shown === 'sell' && <SellScreen restaurant={restaurant} />}
+      {shown === 'sell' && <SellScreen cart={cart} restaurant={restaurant} />}
       {shown === 'stock' && <StockScreen />}
       {shown === 'credit' && <CreditScreen />}
       {shown === 'report' && <ReportScreen restaurant={restaurant} />}
       {shown === 'more' && <MoreScreen restaurant={restaurant} />}
-      <BottomNav active={shown} onChange={setTab} restaurant={restaurant} />
+      <BottomNav active={shown} onChange={setTab} restaurant={restaurant} cartCount={cart.itemCount} />
     </div>
   );
 }

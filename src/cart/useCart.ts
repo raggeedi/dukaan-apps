@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import { isMeasured, lineTotal, roundQty } from '../lib/units';
 
@@ -12,6 +13,30 @@ export const stepFor = (product: Product) => (product.unit === 'kg' ? 0.25 : isM
 // The cart lives only in memory: it is cleared when the sale is finished.
 export function useCart() {
   const [lines, setLines] = useState<CartLine[]>([]);
+
+  // The cart stays while other tabs are open, and meanwhile the owner may
+  // change a price (or the shop's money, which changes every price) or delete
+  // a product. Keep each line's product as it is in the database now, so the
+  // sale is never saved with an old price.
+  const ids = JSON.stringify(lines.map((line) => line.product.id));
+  const { data: fresh } = useQuery<Product>('SELECT * FROM products WHERE id IN (SELECT value FROM json_each(?))', [ids]);
+  useEffect(() => {
+    setLines((current) => {
+      let changed = false;
+      const next = current.flatMap((line) => {
+        const row = fresh.find((p) => p.id === line.product.id);
+        if (!row) return [line]; // not read yet
+        if (row.archived_at) {
+          changed = true;
+          return [];
+        }
+        if (sameProduct(row, line.product)) return [line];
+        changed = true;
+        return [{ ...line, product: { ...line.product, ...row } }];
+      });
+      return changed ? next : current;
+    });
+  }, [fresh]);
 
   // Adds one piece, or `qty` kg for a kg product (picked on the How much panel).
   function add(product: Product, qty = stepFor(product)) {
@@ -64,3 +89,10 @@ export function useCart() {
 
   return { lines, add, setQty, removeOne, clear, itemCount, total, qtyOf };
 }
+
+export type Cart = ReturnType<typeof useCart>;
+
+// The columns a cart line uses.
+const sameProduct = (a: Product, b: Product) =>
+  a.price === b.price && a.cost_price === b.cost_price && a.name === b.name && a.unit === b.unit &&
+  a.emoji === b.emoji && a.photo === b.photo;
