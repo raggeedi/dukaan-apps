@@ -5,6 +5,7 @@ import { formatTime } from '../lib/dates';
 import { PayMethodPicker } from '../components/PayMethodPicker';
 import { useSession } from '../session/SessionContext';
 import { t, tn, tWord } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 import { addExpense, removeExpense } from './restaurantActions';
 
 type Props = { start: string; end: string };
@@ -104,10 +105,12 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
   const [paidBy, setPaidBy] = useState('cash');
   const quick = [t('Gas / charcoal'), t('Market (meat, rice, vegetables)'), t('Staff pay'), t('Rent'), t('Water / power')];
 
-  async function save() {
-    await addExpense(toMinor(amount), note, paidBy);
-    onClose();
-  }
+  const saving = useBusy(); // a double tap must not write the expense twice
+  const save = () =>
+    saving.run(async () => {
+      await addExpense(toMinor(amount), note, paidBy);
+      onClose();
+    });
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -134,7 +137,7 @@ function ExpenseSheet({ onClose }: { onClose: () => void }) {
           <input inputMode={moneyInputMode()} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} autoFocus />
         </label>
         <PayMethodPicker value={paidBy} onPick={setPaidBy} />
-        <button className="primary-button" disabled={!(toMinor(amount) > 0)} onClick={save}>
+        <button className="primary-button" disabled={!(toMinor(amount) > 0) || saving.busy} onClick={save}>
           {t('Save')}
         </button>
       </div>

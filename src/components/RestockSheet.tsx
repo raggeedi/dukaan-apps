@@ -6,6 +6,7 @@ import { SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units
 import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
 import { ProductPic } from './ProductPic';
 import { t, type Text } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 
 type Props = { product: ProductWithStock; onClose: () => void; onEdit?: () => void };
 
@@ -45,26 +46,35 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
     if (kg && product.cost_price != null) setSackCost(fromMinor(product.cost_price * kg));
   }
 
-  async function addDelivery() {
-    await addStockMove(product.id, arrivedQty, 'restock');
-    onClose();
-  }
+  // One save at a time: a double tap must not add the delivery twice.
+  const saving = useBusy();
 
-  async function fixCount() {
-    // We never overwrite the old number. We add the difference instead:
-    // app says 10, shelf has 8, so we add a row of -2.
-    const difference = roundQty(Number(counted) || 0) - product.on_hand;
-    await addStockMove(product.id, measured ? difference : Math.round(difference), 'adjust');
-    onClose();
-  }
+  const addDelivery = () =>
+    saving.run(async () => {
+      await addStockMove(product.id, arrivedQty, 'restock');
+      onClose();
+    });
+
+  // What was typed as the real count, or null when it isn't a number (0 or more).
+  const countedQty = counted.trim() !== '' && Number(counted) >= 0 ? Number(counted) : null;
+  const fixCount = () =>
+    saving.run(async () => {
+      if (countedQty === null) return;
+      // We never overwrite the old number. We add the difference instead:
+      // app says 10, shelf has 8, so we add a row of -2.
+      const difference = roundQty(countedQty) - product.on_hand;
+      await addStockMove(product.id, measured ? difference : Math.round(difference), 'adjust');
+      onClose();
+    });
 
   // The price is always saved for 1 kg (or 1 piece). A sack price is shared out:
   // $28 for a 50 kg kiish = $0.56 a kg.
   const costPerUnit = sack ? Math.round(toMinor(sackCost) / sack.kg) : toMinor(cost);
-  async function saveCost() {
-    await setCostPrice(product.id, costPerUnit);
-    onClose();
-  }
+  const saveCost = () =>
+    saving.run(async () => {
+      await setCostPrice(product.id, costPerUnit);
+      onClose();
+    });
 
   const askCount: Text = product.unit === 'kg' ? 'Weighed what is left?' : measured ? 'Measured what is left?' : 'Counted the shelf?';
   const countHint: Text =
@@ -130,7 +140,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
             {arrivedCount} × {sack.kg} kg = <b>{measureText(arrivedQty)}</b>
           </p>
         )}
-        <button className="primary-button" disabled={arrivedQty <= 0} onClick={addDelivery}>
+        <button className="primary-button" disabled={arrivedQty <= 0 || saving.busy} onClick={addDelivery}>
           {sack
             ? t('Add {sacks} kiish ({qty}) to stock', { sacks: arrivedCount, qty: measureText(arrivedQty) })
             : t('Add {qty} to stock', { qty: show(arrivedQty) })}
@@ -146,7 +156,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
             value={counted}
             onChange={(e) => setCounted(e.target.value)}
           />
-          <button className="secondary-button" disabled={counted === ''} onClick={fixCount}>
+          <button className="secondary-button" disabled={countedQty === null || saving.busy} onClick={fixCount}>
             {product.unit === 'kg' ? t('Set weight') : t('Set count')}
           </button>
         </div>
@@ -168,7 +178,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
                 value={sack ? sackCost : cost}
                 onChange={(e) => (sack ? setSackCost(e.target.value) : setCost(e.target.value))}
               />
-              <button className="secondary-button" disabled={(sack ? sackCost : cost) === ''} onClick={saveCost}>
+              <button className="secondary-button" disabled={(sack ? sackCost : cost) === '' || saving.busy} onClick={saveCost}>
                 {t('Save')}
               </button>
             </div>

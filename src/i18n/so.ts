@@ -630,4 +630,5 @@ export const SO = {
   "Somali shilling": "Shilinka Soomaaliyeed",
   "Somaliland shilling": "Shilinka Somaliland",
   "Bank card": "Kaar bangi",
+  "The sale was not saved. Try again.": "Iibka lama kaydin. Isku day mar kale.",
 } as const;

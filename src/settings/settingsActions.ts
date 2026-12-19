@@ -25,9 +25,12 @@ export type MoneySettings = {
 // keep it the same number on screen: 5,000 stays 5,000 and $6.50 stays 6.50
 // (or the owner changes them at today's rate). Old sales change the same way.
 export async function saveMoneySettings(m: MoneySettings) {
-  const old = await db.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
-  const shift = decimalsOf(m.currency) - decimalsOf(old?.currency ?? 'UGX');
   await db.writeTransaction(async (tx) => {
+    // The money the amounts are in now, read inside the transaction, so two
+    // saves close together can't both scale the same amounts.
+    const old = await tx.getOptional<{ currency: string | null }>('SELECT currency FROM shops LIMIT 1');
+    const oldCode = old?.currency ?? 'UGX';
+    const shift = decimalsOf(m.currency) - decimalsOf(oldCode);
     await tx.execute(
       'UPDATE shops SET country = ?, currency = ?, extra_currencies = ?, rates = ?, pay_methods = ?',
       [m.country, m.currency, JSON.stringify(m.extras), JSON.stringify(m.rates), JSON.stringify(m.methods)],
@@ -38,12 +41,17 @@ export async function saveMoneySettings(m: MoneySettings) {
     // → $5,500.00 (only the cents are added).
     let factor = 10 ** shift;
     let rateFactor = 1; // the money itself, without the cents
-    if (m.convertFrom) {
+    // Only when the amounts really are still in that money: a second save
+    // (the screen not redrawn yet) must not change them again.
+    if (m.convertFrom && m.convertFrom.code === oldCode && oldCode !== m.currency) {
       const { code, perDollar } = m.convertFrom;
       const from = code === 'USD' ? 1 : perDollar[code];
       const to = m.currency === 'USD' ? 1 : perDollar[m.currency];
-      rateFactor = to / from;
-      factor = rateFactor * 10 ** shift;
+      // Never scale by a missing rate: that would turn every amount into nothing.
+      if (from > 0 && to > 0) {
+        rateFactor = to / from;
+        factor = rateFactor * 10 ** shift;
+      }
     }
     if (factor !== 1) await scaleAllMoney(tx, factor, rateFactor);
   });

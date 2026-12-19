@@ -17,6 +17,7 @@ import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { t } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 
 type Props = { customerId: string; onClose: () => void };
 
@@ -45,10 +46,14 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // Paying "All" in other money can come out a cent off after rounding.
   const value = Math.abs(converted - balance) <= 1 && foreign ? balance : converted;
 
+  // A double tap must not record the payment twice.
+  const saving = useBusy();
   async function savePayment() {
     if (value <= 0) return;
-    await recordRepayment(customerId, value, paidBy);
-    setAmount('');
+    await saving.run(async () => {
+      await recordRepayment(customerId, value, paidBy);
+      setAmount('');
+    });
   }
 
   return (
@@ -118,7 +123,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
               </div>
             )}
             <PayMethodPicker value={paidBy} onPick={setPaidBy} style={{ marginTop: 10 }} />
-            <button className="primary-button" disabled={value <= 0} onClick={savePayment}>
+            <button className="primary-button" disabled={value <= 0 || saving.busy} onClick={savePayment}>
               {t('Save payment')}
               {value > 0 ? ` · ${formatMoney(value)}` : ''}
             </button>

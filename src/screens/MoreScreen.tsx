@@ -16,6 +16,7 @@ import {
   setStaffPin,
 } from '../settings/settingsActions';
 import { t } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
@@ -289,12 +290,14 @@ function StaffSettings() {
   const [emailFor, setEmailFor] = useState<Staff | null>(null);
   const [newEmail, setNewEmail] = useState('');
 
-  async function add() {
-    await addStaff(name.trim(), 'cashier', pin, email);
-    setName('');
-    setPin('');
-    setEmail('');
-  }
+  const adding = useBusy(); // a double tap must not add the worker twice
+  const add = () =>
+    adding.run(async () => {
+      await addStaff(name.trim(), 'cashier', pin, email);
+      setName('');
+      setPin('');
+      setEmail('');
+    });
 
   async function saveEmail() {
     if (!emailFor) return;
@@ -398,7 +401,7 @@ function StaffSettings() {
           />
           <button
             className="secondary-button"
-            disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email)}
+            disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email) || adding.busy}
             onClick={add}
           >
             {t('Add')}

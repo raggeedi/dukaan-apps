@@ -140,12 +140,21 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
-    const { change, bookChange } = await saveSale({
-      lines: cart.lines,
-      total: cart.total,
-      ...choice,
-      noStock: restaurant,
-    });
+    // If that fails, the cart and the checkout stay open so nothing is lost.
+    let saved: Awaited<ReturnType<typeof saveSale>>;
+    try {
+      saved = await saveSale({
+        lines: cart.lines,
+        total: cart.total,
+        ...choice,
+        noStock: restaurant,
+      });
+    } catch (error) {
+      console.error('The sale could not be saved:', error);
+      showMessage(t('The sale was not saved. Try again.'));
+      return;
+    }
+    const { change, bookChange } = saved;
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
     const newInBook = bookChange - choice.clientCredit;

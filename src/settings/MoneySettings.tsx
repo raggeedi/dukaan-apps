@@ -9,6 +9,7 @@ import { readJson } from '../lib/shopMoney';
 import { fixPricesFromMoney, saveMoneySettings } from './settingsActions';
 import { Flag, MoneySign } from '../components/MoneySign';
 import { t, tWord } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 
 // The money's name in the phone's language: "US dollar" / "Doolarka Mareykanka".
 const moneyName = (code: string) => tWord(CURRENCY_INFO[code]?.name ?? code);
@@ -113,7 +114,10 @@ export function MoneySettings() {
   const perDollarTyped = Object.fromEntries([oldCurrency, currency].filter((c) => c !== 'USD').map((c) => [c, typedRate(c)]));
   const { data: sample } = useQuery<{ name: string; price: number }>('SELECT name, price FROM products WHERE archived_at IS NULL AND price > 0 ORDER BY name LIMIT 1');
 
-  async function save() {
+  // Changing the money changes every saved amount: it must run once only.
+  const saving = useBusy();
+  const save = () => saving.run(saveNow);
+  async function saveNow() {
     const cleanRates: Record<string, number> = {};
     for (const code of [...needRate, ...convertRateCodes]) {
       const n = Number(String(rates[code] ?? '').replace(/,/g, ''));
@@ -251,7 +255,7 @@ export function MoneySettings() {
       })}
       <p className="sheet-note">{t('Turn off what your shop does not take. Cash is always on.')}</p>
 
-      <button type="button" className="secondary-button" onClick={save} disabled={changingMoney && convertPrices && !canConvert}>
+      <button type="button" className="secondary-button" onClick={save} disabled={(changingMoney && convertPrices && !canConvert) || saving.busy}>
         {saved ? t('Saved ✓') : t('Save')}
       </button>
     </div>
@@ -287,13 +291,16 @@ export function FixPrices({
   const ready = from !== '' && rateOf(from) > 0 && rateOf(currency) > 0;
   const factor = ready ? rateOf(currency) / rateOf(from) : 0;
 
-  async function fix() {
-    if (!ready) return;
-    await fixPricesFromMoney(from, Object.fromEntries(codes.map((c) => [c, rateOf(c)])));
-    setDone(true);
-    setOpen(false);
-    onClose?.(true);
-  }
+  // Every price and old sale is multiplied: a double tap must not do it twice.
+  const fixing = useBusy();
+  const fix = () =>
+    fixing.run(async () => {
+      if (!ready) return;
+      await fixPricesFromMoney(from, Object.fromEntries(codes.map((c) => [c, rateOf(c)])));
+      setDone(true);
+      setOpen(false);
+      onClose?.(true);
+    });
 
   if (!open)
     return (
@@ -348,7 +355,7 @@ export function FixPrices({
         >
           {t('Cancel')}
         </button>
-        <button type="button" className="secondary-button" disabled={!ready} onClick={fix}>
+        <button type="button" className="secondary-button" disabled={!ready || fixing.busy} onClick={fix}>
           {t('Change all prices')}
         </button>
       </div>
