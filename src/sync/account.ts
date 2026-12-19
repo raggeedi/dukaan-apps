@@ -67,6 +67,9 @@ async function runSync() {
     linkProblem = '';
   } catch (error) {
     linkProblem = (error as Error).message;
+    // A login with no shop (see NoShopYet): log it out, so the Welcome screen
+    // shows again instead of a phone stuck half logged in.
+    if (error instanceof NoShopYet) await supabase.auth.signOut();
     return;
   }
   // A shop waiting for approval keeps its changes on the phone for now.
@@ -100,16 +103,32 @@ export async function logIn(
 ): Promise<LoginResult> {
   const auth = supabase!.auth;
   if (newShop) localStorage.setItem(NEW_SHOP_KEY, JSON.stringify(newShop));
-  const { data, error } = newAccount
+  let { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
+  // Making a shop with a login that already exists (e.g. made as a worker, or
+  // on another phone before confirming the email): log in with it instead.
+  if (error && newShop && /already registered/i.test(error.message)) {
+    ({ data, error } = await auth.signInWithPassword({ email, password }));
+  }
   if (error) throw error;
   // New accounts must click the link in their email first.
   if (!data.session) return 'check-email';
+  localStorage.setItem(EMAIL_KEY, email);
 
-  await finishLogin(data.session.user.id);
+  try {
+    await finishLogin(data.session.user.id);
+  } catch (problem) {
+    // This login has no shop to open: don't leave the phone half logged in.
+    if (problem instanceof NoShopYet) await auth.signOut();
+    throw problem;
+  }
   return 'ok';
 }
+
+// A login that is not in any shop yet, and no new shop was typed: a worker
+// whose owner hasn't added their email yet. No empty shop is made for them.
+class NoShopYet extends Error {}
 
 // After logging in: link this phone to the shop and start syncing.
 async function finishLogin(userId: string) {
@@ -152,8 +171,19 @@ async function linkShop(userId: string) {
     if (inviteError) throw inviteError;
     joinShopId = invited as string | null;
   }
+  // Nothing to join and no shop typed on this phone: making an empty "My Shop"
+  // here left workers stuck in a shop of their own, waiting for approval.
+  if (!joinShopId && !pendingNewShop()) {
+    throw new NoShopYet(
+      t('This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.'),
+    );
+  }
 
-  if (joinShopId) {
+  if (joinShopId && joinShopId === shopId()) {
+    // Logging in again on a phone that is already linked to this shop (its
+    // login had ended). Keep everything on the phone: changes not yet online
+    // go up once syncing starts again.
+  } else if (joinShopId) {
     // This account already has an online shop (made on another phone, or the
     // owner's shop for a worker). This phone's own data is replaced by it.
     await db.disconnectAndClear();
@@ -251,6 +281,7 @@ export async function logOut() {
   await supabase?.auth.signOut();
   setShopId(null);
   setOnlineLogin(null, null);
+  localStorage.removeItem(EMAIL_KEY);
   clearAccess();
   clearRefusedChanges(); // old "not saved online" messages belong to the old login
   // Don't fill the emptied phone with demo sales again: that made it look
@@ -265,13 +296,47 @@ export async function logOutWhileWaiting() {
   await supabase?.auth.signOut();
   setShopId(null);
   setOnlineLogin(null, null);
+  localStorage.removeItem(EMAIL_KEY);
   clearAccess();
   location.reload();
 }
 
+// The email of the login on this phone, saved so the More tab can still show
+// it (and Log out) when the login itself has ended or can't be checked.
+const EMAIL_KEY = 'dukaan.email';
+
+// The email Supabase saved with its last login on this phone, if any.
+function savedSessionEmail(): string | null {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !/^sb-.*-auth-token$/.test(key)) continue;
+    try {
+      const email = JSON.parse(localStorage.getItem(key) ?? 'null')?.user?.email;
+      if (email) return email;
+    } catch {
+      // not readable: try the next one
+    }
+  }
+  return null;
+}
+
 // Is someone logged in on this phone? (null when not)
+// A phone that is linked to an online shop counts as logged in even when its
+// login has ended (or can't be renewed right now, e.g. on a weak network), so
+// the More tab still shows the account and Log out, not the login form.
 export async function currentEmail(): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user.email ?? null;
+  const email = (await supabase.auth.getSession()).data.session?.user.email;
+  if (email) {
+    localStorage.setItem(EMAIL_KEY, email);
+    return email;
+  }
+  if (!isOnlineShop()) return null;
+  return localStorage.getItem(EMAIL_KEY) ?? savedSessionEmail() ?? '';
+}
+
+// Is the login on this phone still working? (false when it has ended)
+export async function loginWorks(): Promise<boolean> {
+  if (!supabase) return false;
+  return Boolean((await supabase.auth.getSession()).data.session);
 }

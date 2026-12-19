@@ -6,6 +6,7 @@ import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import { useSession } from '../session/SessionContext';
 import { t, tWord } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
 import { isMeasured } from '../lib/units';
 import { fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
@@ -120,9 +121,13 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   const canSave = name.trim() !== '' && toMinor(price) > 0;
   const profit = toMinor(price) - toMinor(cost);
 
+  const saving = useBusy(); // a double tap must not add the dish twice
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!canSave) return;
+    await saving.run(() => saveAndClose());
+  }
+  async function saveAndClose() {
     await saveDish({
       id: dish?.id,
       name: name.trim(),
@@ -209,7 +214,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
             </button>
           ))}
         </div>
-        <button className="primary-button" type="submit" disabled={!canSave}>
+        <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
           {t('Save')}
         </button>
       </form>

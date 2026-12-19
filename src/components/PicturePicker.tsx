@@ -1,6 +1,6 @@
 import { shownEmoji } from '../lib/emoji';
 import { FoodPhotoGrid } from './FoodPhotos';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { t, type Text } from '../i18n/i18n';
 
 // Pictures to choose from, in groups. Any emoji works; these are the common ones.
@@ -40,11 +40,19 @@ type Props = {
 // "Choose a picture": take a photo of the item, or tap an emoji.
 export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }: Props) {
   const fileBox = useRef<HTMLInputElement>(null);
+  const [photoError, setPhotoError] = useState(false);
 
   async function gotFile(file: File | undefined) {
     if (!file) return;
-    onPhoto(await smallPhoto(file));
-    onClose();
+    try {
+      onPhoto(await smallPhoto(file));
+      onClose();
+    } catch {
+      // Some photo kinds (e.g. HEIC on older phones) can't be opened here.
+      setPhotoError(true);
+    } finally {
+      if (fileBox.current) fileBox.current.value = ''; // the same photo can be picked again
+    }
   }
 
   return (
@@ -62,6 +70,7 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
         <button type="button" className="photo-button" onClick={() => fileBox.current?.click()}>
           📷 {hasPhoto ? t('Take a new photo') : t('Take a photo')}
         </button>
+        {photoError && <p className="form-warning">{t('Could not open this photo. Try another one, or pick a picture below.')}</p>}
         <h3>{t('Food photos')}</h3>
         <FoodPhotoGrid
           onPick={(d) => {

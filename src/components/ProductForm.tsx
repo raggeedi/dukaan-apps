@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { archiveProduct, createProduct, updateProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
-import { BarcodeScanner } from './BarcodeScanner';
+import { BarcodeScanner } from './LazyBarcodeScanner';
 import { PicturePicker } from './PicturePicker';
 import { CategoryPicker } from './CategoryPicker';
 import { ProductPic } from './ProductPic';
@@ -11,6 +11,7 @@ import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
 import { fromMinor, moneyInputMode, toMinor } from '../lib/money';
 import { t, type Text } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 
 type Props = {
   onClose: () => void;
@@ -64,9 +65,16 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
   // The Save button only works once the two required boxes are filled.
   const canSave = name.trim() !== '' && toMinor(price) > 0;
 
+  // One save at a time: a double tap must not add the product twice.
+  const saving = useBusy();
+
   async function save(e: React.FormEvent) {
     e.preventDefault(); // Stop the browser reloading the page on submit.
     if (!canSave) return;
+    await saving.run(() => saveNow());
+  }
+
+  async function saveNow() {
     // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
     const amount = (text: string) => (measured ? Number(text) || 0 : Math.round(Number(text) || 0));
     const details = {
@@ -195,7 +203,7 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
           </label>
         )}
 
-        <button className="primary-button" type="submit" disabled={!canSave}>
+        <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
           {editing ? t('Save changes') : t('Save product')}
         </button>
 

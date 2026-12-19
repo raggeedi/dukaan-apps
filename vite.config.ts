@@ -34,6 +34,12 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,wasm}'],
         // Skip the encrypted-database (mc-) variants we don't use.
         globIgnores: ['**/mc-*'],
+        // The app uses PowerSync's default IndexedDB storage, which runs on the
+        // async SQLite engine. The other engine (1.1 MB, for OPFS storage) is
+        // never loaded, so don't make every phone download it on first open.
+        manifestTransforms: [
+          async (entries) => ({ manifest: entries.filter((e) => !/(^|\/)wa-sqlite-(?!async)[^/]*\.wasm$/.test(e.url)), warnings: [] }),
+        ],
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
       },
       manifest: {

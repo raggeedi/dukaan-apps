@@ -10,6 +10,7 @@ import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
 import { addCustomer } from '../customers/customerActions';
 import { t } from '../i18n/i18n';
+import { useBusy } from '../lib/useBusy';
 
 export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
@@ -43,7 +44,8 @@ type Props = {
   // A known client (a restaurant order for a regular): picked already.
   initialCustomerId?: string | null;
   backLabel?: string; // words on the back link (default: Back to cart)
-  onConfirm: (choice: CheckoutChoice) => void;
+  // Saves the sale. While it runs, Confirm can't be tapped again.
+  onConfirm: (choice: CheckoutChoice) => Promise<void> | void;
   onBack: () => void;
 };
 
@@ -77,6 +79,9 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [cashGiven, setCashGiven] = useState('');
   // When a client pays extra: keep it in the book (true) or give change (false).
   const [keepExtra, setKeepExtra] = useState(true);
+  // A double tap on Confirm must not save the sale twice.
+  const saving = useBusy();
+  const addingSave = useBusy();
 
   // Clients whose name or phone matches the search box.
   const { data: clients } = useQuery<Customer>(
@@ -140,7 +145,8 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
   // A client may pay less (you demand the rest). A walk-in must pay in full.
-  const paymentReady = rateReady && (paidBy !== 'cash' || (cashGiven !== '' && (difference >= 0 || isClient)));
+  // Nothing left to pay (the client's money covers it): no cash to type.
+  const paymentReady = rateReady && (paidBy !== 'cash' || toPay === 0 || (cashGiven !== '' && (difference >= 0 || isClient)));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
 
   // Words on the Confirm button.
@@ -151,22 +157,28 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
   async function saveNewClient() {
     if (newName.trim() === '') return;
-    const id = await addCustomer(newName.trim(), newPhone.trim());
-    setCustomerId(id); // Select the new client straight away.
-    setAddingClient(false);
-    setNewName('');
-    setNewPhone('');
-    setSearch('');
+    await addingSave.run(async () => {
+      const id = await addCustomer(newName.trim(), newPhone.trim());
+      setCustomerId(id); // Select the new client straight away.
+      setAddingClient(false);
+      setNewName('');
+      setNewPhone('');
+      setSearch('');
+    });
   }
 
   function confirm() {
+    void saving.run(saveSaleNow);
+  }
+
+  async function saveSaleNow() {
     // Save a rate the owner typed or changed, for the next sales too.
     const changed = Object.fromEntries(rateCodes.filter((c) => rates[c] !== ratesPerDollar()[c]).map((c) => [c, rates[c]]));
     if (isOwner && Object.keys(changed).length > 0) {
       setRatesPerDollar(changed);
       void saveRates(changed);
     }
-    onConfirm({
+    await onConfirm({
       customerId: buyer === 'client' ? customerId : null,
       paidBy,
       cashGiven: paidBy === 'cash' ? givenMain : null,
@@ -242,7 +254,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
               <button className="link-button" onClick={() => setAddingClient(false)}>
                 {t('Cancel')}
               </button>
-              <button className="secondary-button" disabled={newName.trim() === ''} onClick={saveNewClient}>
+              <button className="secondary-button" disabled={newName.trim() === '' || addingSave.busy} onClick={saveNewClient}>
                 {t('Save client')}
               </button>
             </div>
@@ -392,8 +404,8 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
           </>
         )}
 
-        <button className="primary-button" disabled={!buyerReady || !paymentReady} onClick={confirm}>
-          {confirmLabel}
+        <button className="primary-button" disabled={!buyerReady || !paymentReady || saving.busy} onClick={confirm}>
+          {saving.busy ? t('Saving…') : confirmLabel}
         </button>
       </div>
     </div>

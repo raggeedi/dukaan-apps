@@ -66,7 +66,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
           <span>{t('Total')}</span>
           <strong>{formatMoney(total)}</strong>
         </div>
-        <button className="primary-button" onClick={onFinish}>
+        <button className="primary-button" disabled={lines.length === 0} onClick={onFinish}>
           {t('Next: payment')}
         </button>
       </div>

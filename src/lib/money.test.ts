@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { convert, formatMoney, formatShort, fromMinor, setCurrency, toMinor } from './money';
+
+describe('money', () => {
+  it('shows shillings without cents and dollars with cents', () => {
+    expect(formatMoney(5500, 'UGX')).toBe('UGX 5,500');
+    expect(formatMoney(650, 'USD')).toBe('$6.50');
+    expect(formatMoney(-650, 'USD')).toBe('-$6.50');
+    expect(formatMoney(12000, 'SLSH')).toBe('Sh.SL 12,000');
+  });
+
+  it('turns typed text into saved whole numbers and back', () => {
+    expect(toMinor('6.50', 'USD')).toBe(650);
+    expect(toMinor('1,250', 'UGX')).toBe(1250);
+    expect(toMinor('0.1', 'USD') + toMinor('0.2', 'USD')).toBe(30); // no 0.30000000000000004
+    expect(toMinor('abc', 'USD')).toBe(0);
+    expect(fromMinor(650, 'USD')).toBe('6.50');
+    expect(fromMinor(5500, 'UGX')).toBe('5500');
+    expect(fromMinor(null, 'UGX')).toBe('');
+  });
+
+  it('changes money at the rate "how many for $1"', () => {
+    const rates = { SLSH: 8500, UGX: 3700 };
+    expect(convert(165, 'USD', 'SLSH', rates)).toBe(14025); // $1.65 = 14,025 Sh.SL
+    expect(convert(20000, 'SLSH', 'USD', rates)).toBe(235); // 20,000 Sh.SL = $2.35
+    expect(convert(5500, 'UGX', 'USD', rates)).toBe(149); // 5,500 UGX = $1.49
+    expect(convert(100, 'USD', 'SOS', rates)).toBe(0); // no rate: 0, never a wrong number
+  });
+
+  it('shortens big numbers for the small boxes', () => {
+    setCurrency('UGX');
+    expect(formatShort(186000)).toBe('UGX 186k');
+    expect(formatShort(1240000)).toBe('UGX 1.24M');
+    setCurrency('USD');
+    expect(formatShort(650)).toBe('$6.50');
+    expect(formatShort(18600)).toBe('$186');
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
@@ -13,7 +13,7 @@ import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet'
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
-import { BarcodeScanner } from '../components/BarcodeScanner';
+import { BarcodeScanner } from '../components/LazyBarcodeScanner';
 import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
@@ -38,6 +38,12 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
   const cart = useCart();
+  // The last line taken out of the cart: close the cart, so an empty sale
+  // can't be paid.
+  const cartEmpty = cart.lines.length === 0;
+  useEffect(() => {
+    if (cartEmpty) setPanel('none');
+  }, [cartEmpty]);
   const { staff, isOwner } = useSession();
   // Sample dishes from before the food photos get their photo.
   useEffect(() => {
@@ -97,9 +103,12 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
   const soldOutDay = todayKey();
 
   // Shows a short message at the bottom for a few seconds.
+  // (A new message restarts the clock, so the old one can't hide it early.)
+  const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   function showMessage(text: string) {
     setMessage(text);
-    setTimeout(() => setMessage(''), 3500);
+    clearTimeout(messageTimer.current);
+    messageTimer.current = setTimeout(() => setMessage(''), 3500);
   }
 
   // Called when the camera reads a barcode: find that product and put it in the cart.
@@ -140,12 +149,21 @@ export function SellScreen({ restaurant = false }: { restaurant?: boolean }) {
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
-    const { change, bookChange } = await saveSale({
-      lines: cart.lines,
-      total: cart.total,
-      ...choice,
-      noStock: restaurant,
-    });
+    // If that fails, the cart and the checkout stay open so nothing is lost.
+    let saved: Awaited<ReturnType<typeof saveSale>>;
+    try {
+      saved = await saveSale({
+        lines: cart.lines,
+        total: cart.total,
+        ...choice,
+        noStock: restaurant,
+      });
+    } catch (error) {
+      console.error('The sale could not be saved:', error);
+      showMessage(t('The sale was not saved. Try again.'));
+      return;
+    }
+    const { change, bookChange } = saved;
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
     const newInBook = bookChange - choice.clientCredit;
