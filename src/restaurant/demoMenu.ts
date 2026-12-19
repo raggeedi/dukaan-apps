@@ -27,19 +27,18 @@ const d = (name: string, price: number, cost: number, category: string, emoji: s
   photo: PHOTO_OF[name],
 });
 
-// Which ready-made photo each sample dish shows (Muufo has none: emoji).
+// Which ready-made photo each sample dish shows (Muufo and Ukun have none: emoji).
 const PHOTO_OF: Record<string, string> = {
   Bariis: 'bariis',
   Baasto: 'baasto',
   'Hilib ari': 'hilib-ari',
-  'Hilib geel': 'hilib-basal',
+  'Hilib geel': 'hilib-geel',
   Digaag: 'digaag',
   Kalluun: 'kalluun',
   Suqaar: 'suqaar',
   Baradho: 'baradho',
   Sabaayad: 'chapati',
   Canjeero: 'canjeero',
-  Ukun: 'eggs',
   Sambuus: 'sambuus',
   Moos: 'moos',
   Salaar: 'salad',

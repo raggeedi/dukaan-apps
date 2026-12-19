@@ -1,6 +1,6 @@
 import { currentStaffId, db, demoWasCleared, shopId } from '../db/database';
 import { DEMO_MENU, demoDishPhotos } from './demoMenu';
-import { REPLACED_PHOTOS, foodPhotoById, foodPhotoData, photoHash } from '../lib/foodPhotos';
+import { DISH_PHOTO_MOVES, REPLACED_PHOTOS, foodPhotoById, foodPhotoData, photoHash } from '../lib/foodPhotos';
 import { demoAmount } from '../lib/shopMoney';
 
 // Everything Restaurant mode writes: the business type, the menu, "sold out
@@ -121,11 +121,13 @@ let replacedChecked = false;
 export async function swapReplacedPhotos() {
   if (replacedChecked) return;
   replacedChecked = true;
-  const rows = await db.getAll<{ id: string; photo: string }>("SELECT id, photo FROM products WHERE photo LIKE 'data:image/jpeg;base64,%'");
+  const rows = await db.getAll<{ id: string; name: string; photo: string }>("SELECT id, name, photo FROM products WHERE photo LIKE 'data:image/jpeg;base64,%'");
   const swaps: { id: string; photo: string }[] = [];
   const fresh: Record<string, string> = {};
   for (const row of rows) {
-    const newId = REPLACED_PHOTOS[await photoHash(row.photo)];
+    const hash = await photoHash(row.photo);
+    const move = DISH_PHOTO_MOVES.find((m) => m.dish === row.name && m.from.includes(hash));
+    const newId = move?.to ?? REPLACED_PHOTOS[hash];
     const photo = newId && foodPhotoById(newId);
     if (!photo) continue;
     fresh[newId] ??= await foodPhotoData(photo.url);

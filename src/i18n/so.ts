@@ -593,6 +593,7 @@ export const SO = {
   "Hibiscus juice": "Cabitaan karkadeh",
   "Rice": "Bariis",
   "Meat": "Hilib",
+  "Camel meat": "Hilib geel",
   "Macaroni": "Makaroni",
   "Canjeero mayay": "Canjeero mayay",
   "Fadiirad": "Fadiirad",
