@@ -8,6 +8,7 @@ import { useSession } from '../session/SessionContext';
 import { t, tn, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { addExpense, removeExpense } from './restaurantActions';
+import { OrdersReport, useFoodLost } from './PayLater';
 
 type Props = { start: string; end: string };
 
@@ -35,7 +36,9 @@ export function RestaurantReport({ start, end }: Props) {
   const sales = totals[0]?.sales ?? 0;
   const food = totals[0]?.food ?? 0;
   const spent = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const profit = sales - food - spent;
+  // Food cooked for an order that was then cancelled or taken off.
+  const lost = useFoodLost(start, end);
+  const profit = sales - food - spent - lost;
 
   return (
     <>
@@ -54,12 +57,20 @@ export function RestaurantReport({ start, end }: Props) {
             <span>{t('Money spent (gas, market, staff)')}</span>
             <strong className="c-neg">− {moneyNumber(spent)}</strong>
           </div>
+          {lost > 0 && (
+            <div className="math-line">
+              <span>{t('Food cooked but not paid for')}</span>
+              <strong className="c-neg">− {moneyNumber(lost)}</strong>
+            </div>
+          )}
           <div className="math-line total">
             <span>{t('Profit')}</span>
             <strong className={profit < 0 ? 'c-neg' : 'c-pos'}>{formatMoney(profit)}</strong>
           </div>
         </div>
       )}
+
+      {isOwner && <OrdersReport start={start} end={end} />}
 
       <div className="card">
         <h3 className="card-title">

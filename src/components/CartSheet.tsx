@@ -13,11 +13,12 @@ type Props = {
   onRemoveLine: (line: CartLine) => void; // × takes the whole line out
   onFinish: () => void;
   onClose: () => void;
+  finishLabel?: string; // words on the big button (default: Next: payment)
 };
 
 // The panel that slides up from the bottom and lists what is in the cart.
 // For kg products − and + change by ¼ kg, and tapping the weight lets you type it.
-export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRemoveLine, onFinish, onClose }: Props) {
+export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRemoveLine, onFinish, onClose, finishLabel }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       {/* stopPropagation: a tap inside the sheet should not close it */}
@@ -67,7 +68,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
           <strong>{formatMoney(total)}</strong>
         </div>
         <button className="primary-button" disabled={lines.length === 0} onClick={onFinish}>
-          {t('Next: payment')}
+          {finishLabel ?? t('Next: payment')}
         </button>
       </div>
     </div>

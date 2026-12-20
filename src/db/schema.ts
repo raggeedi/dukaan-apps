@@ -184,13 +184,14 @@ const restaurant_tables = new Table({
   created_at: column.text,
 });
 
-// An open order: at a table, a takeaway or a delivery. Paying the bill saves
-// a normal sale (sale_id) and closes the order.
+// An open order: the customer pays later, when the food has come. Paying the
+// bill saves a normal sale (sale_id) and closes the order.
 const orders = new Table(
   {
     shop_id: column.text,
     number: column.integer, // "#14", counted per day
     kind: column.text, // 'table', 'takeaway' or 'delivery'
+    label: column.text, // who it is for: a table number ("4") or a few words ("blue shirt")
     table_id: column.text,
     customer_id: column.text,
     customer_name: column.text,
@@ -199,6 +200,7 @@ const orders = new Table(
     rider: column.text, // delivery only: the boda rider
     delivery_fee: column.integer,
     status: column.text, // 'open', 'paid' or 'cancelled'
+    cancel_note: column.text, // why the whole order was cancelled ("waited too long")
     bill_asked_at: column.text,
     out_at: column.text, // the delivery left with the rider
     sale_id: column.text,
@@ -209,19 +211,23 @@ const orders = new Table(
   { indexes: { status: ['status'] } },
 );
 
-// The dishes of an order. sent_at empty = not sent to the kitchen yet.
-// The kitchen sets ready_at; the waiter sets served_at.
+// The dishes of an order. A dish taken off before paying is kept, crossed
+// out: removed_at, removed_reason ('changed', 'left', 'mistake' or 'cooked')
+// and removed_by (staff id), so the owner sees it on the Report.
 const order_items = new Table(
   {
     shop_id: column.text,
     order_id: column.text,
     product_id: column.text,
-    qty: column.integer,
+    qty: column.real, // pieces, or ¼, ½, ¾ plate
     unit_price: column.integer,
     note: column.text,
     sent_at: column.text,
     ready_at: column.text,
     served_at: column.text,
+    removed_at: column.text,
+    removed_reason: column.text,
+    removed_by: column.text,
     staff_id: column.text,
     created_at: column.text,
   },

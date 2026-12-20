@@ -24,10 +24,15 @@ import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
+import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
+import { OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
+import { lineTotal } from '../lib/units';
+import type { CartLine } from '../cart/useCart';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
-// money right away, from a walk-in or from a client who can owe.
+// money right away, from a walk-in or from a client who can owe. Or saves the
+// order to be paid later, when the food has come (restaurant/PayLater.tsx).
 // The cart is kept by App, so it stays while the cashier looks at another tab
 // (a client's credit, the stock) in the middle of a sale.
 export function SellScreen({ cart, restaurant = false }: { cart: Cart; restaurant?: boolean }) {
@@ -40,6 +45,18 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const [adding, setAdding] = useState(false); // the New product form is open
   // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
+  // Pay later (restaurant): the Waiting to pay list or one order instead of
+  // the menu, the "who is it for" sheet, an order being paid, and the order
+  // that "Add more dishes" is adding to.
+  const [orderView, setOrderView] = useState<null | 'list' | { id: string }>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [payingOrder, setPayingOrder] = useState<{ id: string; lines: CartLine[]; total: number } | null>(null);
+  const [addingTo, setAddingTo] = useState<{ id: string; name: string } | null>(null);
+  // A new page (the list, an order, the menu for adding) starts at the top.
+  const page = orderView === null ? (addingTo ? `add-${addingTo.id}` : 'menu') : orderView === 'list' ? 'list' : orderView.id;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
   // The last line taken out of the cart: close the cart, so an empty sale
   // can't be paid.
   const cartEmpty = cart.lines.length === 0;
@@ -169,11 +186,17 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       showMessage(t('The sale was not saved. Try again.'));
       return;
     }
-    const { change, bookChange } = saved;
+    showMessage(saleMessage(saved, choice, cart.total));
+    cart.clear();
+    setPanel('none');
+  }
+
+  // "Sale saved · Give change 1,500": what to tell the waiter after paying.
+  function saleMessage({ change, bookChange }: { change: number; bookChange: number }, choice: CheckoutChoice, total: number) {
     // What is new in the book after this sale (money the client already had
     // with us and used up now is not news).
     const newInBook = bookChange - choice.clientCredit;
-    showMessage(
+    return (
       newInBook > 0
         ? t('Sale saved · You demand {money}', { money: formatMoney(newInBook) })
         : newInBook < 0
@@ -183,10 +206,101 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
                 // Paid in other money: the change is given in that money too.
                 money: choice.paidChange != null && choice.paidCurrency ? formatMoney(choice.paidChange, choice.paidCurrency) : formatMoney(change),
               })
-            : t('Sale of {money} saved', { money: formatMoney(cart.total) }),
+            : t('Sale of {money} saved', { money: formatMoney(total) })
     );
+  }
+
+  // Pay on an order waiting to pay: its dishes at the prices they were ordered at.
+  async function startPaying(id: string) {
+    const lines = await orderCartLines(id);
+    if (!lines.length) return;
+    setPayingOrder({ id, lines, total: lines.reduce((sum, l) => sum + lineTotal(l.qty, l.product.price ?? 0), 0) });
+  }
+
+  async function payOrder(choice: CheckoutChoice) {
+    if (!payingOrder) return;
+    try {
+      const saved = await saveSale({
+        lines: payingOrder.lines,
+        total: payingOrder.total,
+        ...choice,
+        noStock: true,
+        alsoSave: closeAsPaid(payingOrder.id),
+      });
+      showMessage(saleMessage(saved, choice, payingOrder.total));
+      setPayingOrder(null);
+      setOrderView('list');
+    } catch (error) {
+      if (error instanceof OrderClosedError) {
+        showMessage(t('This order is already paid or cancelled.'));
+        setPayingOrder(null);
+        setOrderView('list');
+        return;
+      }
+      console.error('The bill could not be saved:', error);
+      showMessage(t('The sale was not saved. Try again.'));
+    }
+  }
+
+  // "Add more dishes" on an order: the menu opens, and the cart goes into
+  // that order instead of being paid.
+  function startAdding(order: { id: string; name: string }) {
+    if (cart.lines.length) {
+      showMessage(t('Pay or empty the cart first.'));
+      return;
+    }
+    setAddingTo(order);
+    setOrderView(null);
+  }
+
+  async function finishAdding() {
+    if (!addingTo) return;
+    try {
+      await addToOrder(addingTo.id, cart.lines);
+    } catch (error) {
+      showMessage(error instanceof OrderClosedError ? t('This order is already paid or cancelled.') : t('The change was not saved. Try again.'));
+      if (error instanceof OrderClosedError) setAddingTo(null);
+      return;
+    }
     cart.clear();
-    setPanel('none');
+    setOrderView({ id: addingTo.id });
+    setAddingTo(null);
+  }
+
+  const payingSheet = payingOrder && (
+    <CheckoutSheet
+      total={payingOrder.total}
+      backLabel={t('Back to order')}
+      onConfirm={payOrder}
+      onBack={() => setPayingOrder(null)}
+    />
+  );
+  const toast = message && <div className="toast">{message}</div>;
+
+  if (restaurant && orderView === 'list') {
+    return (
+      <>
+        <WaitingList onBack={() => setOrderView(null)} onOpen={(id) => setOrderView({ id })} onPay={startPaying} />
+        {payingSheet}
+        {toast}
+      </>
+    );
+  }
+  if (restaurant && orderView && orderView !== 'list') {
+    return (
+      <>
+        <OrderScreen
+          key={orderView.id}
+          orderId={orderView.id}
+          onBack={() => setOrderView('list')}
+          onAddMore={startAdding}
+          onPay={startPaying}
+          onMessage={showMessage}
+        />
+        {payingSheet}
+        {toast}
+      </>
+    );
   }
 
   return (
@@ -232,6 +346,24 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       </header>
       <RenewReminder access={currentAccess()} />
       {isOwner && <PriceCheck />}
+      {restaurant && !addingTo && (
+        <WaitingStrip onOpenList={() => setOrderView('list')} onOpenOrder={(id) => setOrderView({ id })} />
+      )}
+      {addingTo && (
+        <div className="adding-banner">
+          <span>{t('Adding to {name}: tap the dishes', { name: addingTo.name })}</span>
+          <button
+            className="link-button"
+            onClick={() => {
+              cart.clear();
+              setOrderView({ id: addingTo.id });
+              setAddingTo(null);
+            }}
+          >
+            {t('Cancel')}
+          </button>
+        </div>
+      )}
 
       <div className="chips page-chips">
         {categories.map((c) => (
@@ -267,14 +399,43 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         )}
       </div>
 
-      {/* The blue bar only shows when something is in the cart. */}
-      {cart.itemCount > 0 && (
+      {/* The blue bar only shows when something is in the cart.
+          A restaurant gets two buttons: pay now, or save and pay later. */}
+      {cart.itemCount > 0 && restaurant ? (
+        <div className="cart-bar two">
+          <button className="cart-bar-sum" onClick={() => setPanel('cart')}>
+            <Money amount={cart.total} size={16} />
+            <small>{tn(cart.itemCount, '{n} item', '{n} items')}</small>
+          </button>
+          {addingTo ? (
+            <button className="cart-bar-main" onClick={finishAdding}>{t('Add to {name}', { name: addingTo.name })}</button>
+          ) : (
+            <>
+              <button className="cart-bar-alt" onClick={() => setPanel('cart')}>{t('Pay now')}</button>
+              <button className="cart-bar-main" onClick={() => setSavingOrder(true)}>{t('Save, pay later')}</button>
+            </>
+          )}
+        </div>
+      ) : cart.itemCount > 0 && (
         <button className="cart-bar" onClick={() => setPanel('cart')}>
           <span>
             {tn(cart.itemCount, '{n} item', '{n} items')} · <Money amount={cart.total} size={16} />
           </span>
           <em>{t('Pay')}</em>
         </button>
+      )}
+
+      {savingOrder && (
+        <SaveOrderSheet
+          lines={cart.lines}
+          total={cart.total}
+          onClose={() => setSavingOrder(false)}
+          onSaved={(name) => {
+            cart.clear();
+            setSavingOrder(false);
+            showMessage(t('{name} saved · pay when the food has come', { name }));
+          }}
+        />
       )}
 
       {panel === 'cart' && (
@@ -285,7 +446,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
           onRemoveLine={(line) => cart.setQty(line.product, 0)}
           onTapWeight={(line) => setWeighing({ product: line.product, editing: true })}
-          onFinish={() => setPanel('checkout')}
+          onFinish={() => (addingTo ? finishAdding() : setPanel('checkout'))}
+          finishLabel={addingTo ? t('Add to {name}', { name: addingTo.name }) : undefined}
           onClose={() => setPanel('none')}
         />
       )}
@@ -320,7 +482,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
 
       {scanning && <BarcodeScanner onFound={gotBarcode} onClose={() => setScanning(false)} />}
 
-      {message && <div className="toast">{message}</div>}
+      {toast}
     </div>
   );
 }
