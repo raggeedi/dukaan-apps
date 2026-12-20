@@ -26,7 +26,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
-import { OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
+import { OrderChangedError, OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
 import { lineTotal } from '../lib/units';
 import type { CartLine } from '../cart/useCart';
 import { reportError } from '../lib/errorReports';
@@ -228,7 +228,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         total: payingOrder.total,
         ...choice,
         noStock: true,
-        alsoSave: closeAsPaid(payingOrder.id),
+        alsoSave: closeAsPaid(payingOrder.id, payingOrder.total),
       });
       showMessage(saleMessage(saved, choice, payingOrder.total));
       setPayingOrder(null);
@@ -238,6 +238,12 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         showMessage(t('This order is already paid or cancelled.'));
         setPayingOrder(null);
         setOrderView('list');
+        return;
+      }
+      if (error instanceof OrderChangedError) {
+        showMessage(t('This order was changed on another phone. Check it and pay again.'));
+        setOrderView({ id: payingOrder.id });
+        setPayingOrder(null);
         return;
       }
       console.error('The bill could not be saved:', error);

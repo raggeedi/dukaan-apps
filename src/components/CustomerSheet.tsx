@@ -9,7 +9,7 @@ import { PayMethodPicker } from './PayMethodPicker';
 import {
   entryLabel,
   groupByDay,
-  HISTORY_SQL,
+  historySql,
   sendCreditReminder,
   type HistoryEntry,
 } from '../customers/creditReminder';
@@ -30,7 +30,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // update the moment a payment is saved.
   const { data: people } = useQuery<Customer>('SELECT * FROM customers WHERE id = ?', [customerId]);
   // Every book entry, newest first, with what was bought (see creditReminder.ts).
-  const { data: entries } = useQuery<HistoryEntry>(HISTORY_SQL, [customerId]);
+  const { data: entries } = useQuery<HistoryEntry>(historySql(), [customerId]);
   const client = people[0];
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
   // Paid back in other money (Sh.So in a dollar shop): typed in that money,

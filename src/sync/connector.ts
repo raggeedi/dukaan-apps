@@ -188,7 +188,12 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
 }
 
 const isNewRow = (change: Change) => change.op === UpdateType.PUT && change.table !== 'shops';
-const isEdit = (change: Change) => change.op === UpdateType.PATCH && change.table !== 'shops';
+// An edit to an order (paid, cancelled) is sent on its own, after every
+// change before it: cancelling crosses out the order's dishes first, then
+// closes the order. Sent at the same time, the order could be closed online
+// first, and the database then refuses the dishes ("This order is closed"),
+// so the cancelled order kept its dishes and the food lost was missing.
+const isEdit = (change: Change) => change.op === UpdateType.PATCH && change.table !== 'shops' && change.table !== 'orders';
 const rowKey = (change: Change) => `${change.table}/${change.id}`;
 const order = (table: string) => {
   const n = PARENTS_FIRST.indexOf(table);

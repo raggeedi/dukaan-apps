@@ -49,3 +49,13 @@ export function foodName(name: string | null): string {
   const k = key(name);
   return (getLang() === 'so' ? TO_SO.get(k) : TO_EN.get(k)) ?? name;
 }
+
+// The same as foodName, inside an SQL query: `column` (like "p.name") reads in
+// the app's language. Build the query each time it runs (not once when the
+// app starts), so it follows a change of language.
+export function foodNameSql(column: string) {
+  const map = getLang() === 'so' ? TO_SO : TO_EN;
+  const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
+  const whens = [...map].map(([from, to]) => `WHEN ${q(from)} THEN ${q(to)}`).join(' ');
+  return `(CASE lower(trim(${column})) ${whens} ELSE ${column} END)`;
+}

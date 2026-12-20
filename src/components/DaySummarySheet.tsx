@@ -11,6 +11,7 @@ import { methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
+import { foodName } from '../lib/foodNames';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -89,7 +90,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
       for (const s of byStaff) lines.push(`${s.name ? staffName(s.name) : t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
     }
     if (items.length > 0) {
-      const top = items.slice(0, 5).map((i) => `${i.name} ${qtyNice(i.qty, i.unit)}`);
+      const top = items.slice(0, 5).map((i) => `${foodName(i.name)} ${qtyNice(i.qty, i.unit)}`);
       const more = items.length > 5 ? ` ${t('+{n} more', { n: items.length - 5 })}` : '';
       lines.push('', `${t('Items')}: ${top.join(', ')}${more}`);
     }
@@ -171,7 +172,7 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
         {items.map((i) => (
           <div className="history-row" key={i.product_id}>
             <span>
-              {shownEmoji(i.emoji)} {i.name}
+              {shownEmoji(i.emoji)} {foodName(i.name)}
             </span>
             <strong>{qtyNice(i.qty, i.unit)}</strong>
           </div>

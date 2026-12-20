@@ -231,7 +231,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         {dish && (
           <>
             <button type="button" className={sureDelete ? 'danger-button' : 'danger-link'} onClick={remove}>
-              🗑️ {sureDelete ? t('Yes, delete {name}', { name: dish.name }) : t('Delete dish')}
+              🗑️ {sureDelete ? t('Yes, delete {name}', { name: foodName(dish.name) }) : t('Delete dish')}
             </button>
             <p className="sheet-note center">{t('Old bills and reports keep this dish’s name.')}</p>
           </>
