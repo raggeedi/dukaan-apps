@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { foodName } from '../lib/foodNames';
 import type { Product } from '../db/schema';
 import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 import { MoneySign } from './MoneySign';
@@ -61,7 +62,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2 className="with-pic">
-            <ProductPic product={product} className="product-emoji tiny" /> {product.name}
+            <ProductPic product={product} className="product-emoji tiny" /> {foodName(product.name)}
           </h2>
           <button className="link-button" onClick={onClose}>
             {t('Cancel')}
