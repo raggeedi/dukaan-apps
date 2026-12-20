@@ -1,4 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
+import { foodName } from '../lib/foodNames';
 import { FoodPhotoGrid } from '../components/FoodPhotos';
 import { ProductPic } from '../components/ProductPic';
 import { useState } from 'react';
@@ -66,7 +67,7 @@ export function MenuScreen() {
               <button className="menu-row-main" onClick={() => isOwner && setEditing(d)} disabled={!isOwner}>
                 <ProductPic product={d} className="product-emoji small" />
                 <span className="order-row-text">
-                  <strong>{d.name}</strong>
+                  <strong>{foodName(d.name)}</strong>
                   {out ? (
                     <small className="c-neg">{t('Sold out today')}</small>
                   ) : (

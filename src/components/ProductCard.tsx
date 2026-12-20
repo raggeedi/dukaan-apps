@@ -1,4 +1,5 @@
 import type { Product } from '../db/schema';
+import { foodName } from '../lib/foodNames';
 import { Money } from './MoneySign';
 import { ProductPic } from './ProductPic';
 import { isMeasured, qtyNice, roundQty, stockText, unitWord } from '../lib/units';
@@ -27,7 +28,7 @@ export function ProductCard({ product, inCart, onTap, restaurant = false, soldOu
       {soldOut && <span className="sold-out-tag">{t('Sold out')}</span>}
       {inCart > 0 && <span className="in-cart-badge">{qtyNice(inCart, product.unit)}</span>}
       <ProductPic product={product} />
-      <span className="product-name">{product.name}</span>
+      <span className="product-name">{foodName(product.name)}</span>
       {/* The price sits on a coloured label so it is easy to spot. */}
       <span className="product-price">
         <Money amount={product.price ?? 0} size={14} />

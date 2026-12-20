@@ -1,4 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
+import { foodName } from '../lib/foodNames';
 import type { CartLine } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
 import { isMeasured, isPlateMode, measureNice, lineTotal, unitWord } from '../lib/units';
@@ -35,12 +36,12 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
               <button
                 className="remove-line"
                 onClick={() => onRemoveLine(line)}
-                aria-label={t('Remove {name} from the cart', { name: line.product.name })}
+                aria-label={t('Remove {name} from the cart', { name: foodName(line.product.name) })}
               >
                 ×
               </button>
               <span className="cart-line-name">
-                {line.product.photo ? <img className="inline-photo" src={line.product.photo} alt="" /> : shownEmoji(line.product.emoji)} {line.product.name}
+                {line.product.photo ? <img className="inline-photo" src={line.product.photo} alt="" /> : shownEmoji(line.product.emoji)} {foodName(line.product.name)}
                 {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
                 {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord(1, line.product.unit)}</small>}
               </span>

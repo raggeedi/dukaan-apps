@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { foodName } from '../lib/foodNames';
 import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
@@ -146,7 +147,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       setWeighing({ product, editing: false });
     } else if (product) {
       cart.add(product);
-      showMessage(t('Added {name}', { name: product.name }));
+      showMessage(t('Added {name}', { name: foodName(product.name) }));
     } else {
       setSearch(code); // the grid will show "No products found"
       showMessage(t('No product has barcode {code}. Tap + New product to add it.', { code }));
@@ -158,7 +159,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // add more. How many is changed in the cart, with − and +.
   function tapProduct(p: Product) {
     if (cart.qtyOf(p.id) > 0) {
-      showMessage(t('{name} is already in the cart. Use + there for more.', { name: p.name }));
+      showMessage(t('{name} is already in the cart. Use + there for more.', { name: foodName(p.name) }));
       return;
     }
     if (isMeasured(p)) setWeighing({ product: p, editing: false });
