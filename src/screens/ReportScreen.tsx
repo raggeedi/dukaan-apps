@@ -11,6 +11,7 @@ import { useSession } from '../session/SessionContext';
 import { itemLabelSql, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
+import { foodName } from '../lib/foodNames';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -347,7 +348,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
           {top.map((seller) => (
             <div className="method-row" key={seller.product_id}>
               <span>
-                {shownEmoji(seller.emoji)} {seller.name}
+                {shownEmoji(seller.emoji)} {foodName(seller.name)}
               </span>
               <div className="bar">
                 <div className="bar-fill top" style={{ width: `${(seller.amount / topMax) * 100}%` }} />

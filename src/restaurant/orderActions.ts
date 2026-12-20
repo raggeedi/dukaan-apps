@@ -2,7 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { Product } from '../db/schema';
-import { roundQty } from '../lib/units';
+import { lineTotal, roundQty } from '../lib/units';
 
 // Pay later: a restaurant customer often pays only when the food has come.
 // The waiter saves the order with who it is for ("4" for table 4, or "blue
@@ -162,8 +162,16 @@ export async function orderCartLines(orderId: string): Promise<CartLine[]> {
 }
 
 // Saved with the sale, in the same transaction: the order is paid.
-export const closeAsPaid = (orderId: string) => async (tx: Transaction, saleId: string) => {
+// `total` is what the checkout showed. If another waiter's change arrived
+// while the checkout was open (a dish added or taken off on their phone),
+// the bill is not saved: the waiter sees the order again and pays the new total.
+export const closeAsPaid = (orderId: string, total: number) => async (tx: Transaction, saleId: string) => {
   await mustBeOpen(tx, orderId);
+  const live = await tx.getAll<{ qty: number; unit_price: number }>(
+    'SELECT qty, unit_price FROM order_items WHERE order_id = ? AND removed_at IS NULL',
+    [orderId],
+  );
+  if (live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0) !== total) throw new OrderChangedError();
   await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);
 };
 
@@ -177,6 +185,12 @@ async function mustBeOpen(tx: Transaction, orderId: string) {
 export class OrderClosedError extends Error {
   constructor() {
     super('This order is already paid or cancelled.');
+  }
+}
+
+export class OrderChangedError extends Error {
+  constructor() {
+    super('This order was changed on another phone.');
   }
 }
 

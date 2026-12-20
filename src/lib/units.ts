@@ -1,4 +1,5 @@
 import { t } from '../i18n/i18n';
+import { foodNameSql } from './foodNames';
 
 // How a product is sold:
 //   'piece' bread, soap, a whole rug: whole numbers
@@ -68,15 +69,23 @@ export function stockText(qty: number, unit: string | null | undefined) {
   return isMeasuredUnit(unit) ? measureText(qty, unit) : String(Math.round(qty));
 }
 
-// SQL that writes one sale line as "2× Bread", "0.5 kg Maize", "4 yard Carpet".
+// SQL that writes one sale line as "2× Bread", "½ kg Maize", "4 yards Carpet",
+// or in a restaurant "1½ plates Rice", with a dish's name in the app's language.
 // Use it inside a query that joins sale_items AS i with products AS p.
-// (A function, so a restaurant gets "0.5 plate" instead of "0.5 kg".)
+// (A function, so it follows plate mode and the language when the query is built.)
 const sqlText = (s: string) => s.replace(/'/g, "''");
+// "½", "1½", "0.333": the same easy-to-read amounts as measureNice.
+const NICE_QTY_SQL = `(CASE round(i.qty - CAST(i.qty AS INTEGER), 4)
+    WHEN 0.25 THEN (CASE WHEN i.qty >= 1 THEN CAST(CAST(i.qty AS INTEGER) AS TEXT) ELSE '' END) || '¼'
+    WHEN 0.5 THEN (CASE WHEN i.qty >= 1 THEN CAST(CAST(i.qty AS INTEGER) AS TEXT) ELSE '' END) || '½'
+    WHEN 0.75 THEN (CASE WHEN i.qty >= 1 THEN CAST(CAST(i.qty AS INTEGER) AS TEXT) ELSE '' END) || '¾'
+    ELSE printf('%g', round(i.qty, 3)) END)`;
+const unitWordSql = (unit: string) =>
+  `(CASE WHEN i.qty > 1 THEN '${sqlText(unitWord(2, unit))}' ELSE '${sqlText(unitWord(1, unit))}' END)`;
 export const itemLabelSql = () =>
-  `(CASE WHEN p.unit = 'kg' THEN printf('%g ${sqlText(unitWord())} ', round(i.qty, 3))
-         WHEN p.unit = 'metre' THEN printf('%g m ', round(i.qty, 3))
-         WHEN p.unit = 'yard' THEN printf('%g ${sqlText(t('yard'))} ', round(i.qty, 3))
-         ELSE printf('%d× ', i.qty) END || p.name)`;
+  `(CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN ${NICE_QTY_SQL} || ' ' ||
+           (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' ELSE ${unitWordSql('yard')} END) || ' '
+         ELSE printf('%d× ', i.qty) END || ${foodNameSql('p.name')})`;
 
 // ---- Sacks ----
 // Flour, rice and sugar arrive in sacks. A kiish is 50 kg, half a kiish 25 kg.

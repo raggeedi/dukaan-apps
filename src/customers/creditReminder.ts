@@ -17,7 +17,9 @@ export type HistoryEntry = {
 };
 
 // The query for that history, newest first. Used by the client page too.
-export const HISTORY_SQL = `
+// A function, so the words follow the language and "plate" in a restaurant
+// (made once when the app opened, a restaurant's history said "0.5 kg Rice").
+export const historySql = () => `
   SELECT e.id, e.amount, e.paid_by, e.sale_id, e.created_at,
          (SELECT group_concat(${itemLabelSql()}, ', ')
           FROM sale_items i JOIN products p ON p.id = i.product_id
@@ -98,7 +100,7 @@ async function openReminder(customerId: string, tab: Window | null) {
     'SELECT name, currency, country FROM shops ORDER BY id = ? DESC LIMIT 1',
     [shopId()],
   );
-  const entries = await db.getAll<HistoryEntry>(HISTORY_SQL, [customerId]);
+  const entries = await db.getAll<HistoryEntry>(historySql(), [customerId]);
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
   const text = reminderText(shop?.name ?? t('My Shop'), client.name, balance, entries);
   const url = `https://wa.me/${whatsAppNumber(client.phone, shop ?? undefined)}?text=${encodeURIComponent(text)}`;

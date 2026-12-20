@@ -717,6 +717,7 @@ export const SO = {
   "The change was not saved. Try again.": "Isbeddelka lama kaydin. Isku day mar kale.",
   "The customer pays when the food has arrived.": "Macmiilku wuxuu bixinayaa marka cuntadu u timaado.",
   "The order was not saved. Try again.": "Dalabka lama kaydin. Isku day mar kale.",
+  "This order was changed on another phone. Check it and pay again.": "Dalabkan waxaa lagu beddelay telefoon kale. Eeg oo mar kale lacagta qaado.",
   "This order is already paid or cancelled.": "Dalabkan horay ayaa loo bixiyay ama waa la joojiyay.",
   "To pay": "In la bixiyo",
   "Undo": "Celi",
