@@ -1,0 +1,6 @@
+{
+  // Type-checks the test code that is not part of the app (npm run typecheck:tests).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["e2e", "supabase/tests", "playwright.config.ts", "vitest.config.ts", "vitest.db.config.ts"]
+}

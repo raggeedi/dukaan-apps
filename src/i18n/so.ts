@@ -744,4 +744,13 @@ export const SO = {
   "{n} order": "{n} dalab",
   "{n} orders": "{n} dalab",
   "{n} removed": "{n} laga saaray",
+  "Problems from phones": "Dhibaatooyinka telefoonada",
+  "Errors the shops’ phones sent in the last 7 days. Send a screenshot of one to Claude to fix it.": "Khaladaadka ay telefoonada dukaamadu soo direen 7-dii maalmood ee la soo dhaafay. Sawir mid ka mid ah u dir Claude si uu u hagaajiyo.",
+  "No problems in the last 7 days.": "Dhibaato ma jirin 7-dii maalmood ee la soo dhaafay.",
+  "Not logged in": "Lama gelin",
+  "1 time": "1 mar",
+  "{n} times": "{n} jeer",
+  "App version": "Nooca app-ka",
+  "Screen": "Shaashad",
+  "Refresh": "Cusboonaysii",
 } as const;

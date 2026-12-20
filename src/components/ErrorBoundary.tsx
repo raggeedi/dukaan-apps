@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { t } from '../i18n/i18n';
+import { reportError } from '../lib/errorReports';
 
 type Props = { children: ReactNode; fallback?: (reload: () => void) => ReactNode };
 
@@ -15,6 +16,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
 
   componentDidCatch(error: unknown) {
     console.error('A screen crashed:', error);
+    reportError(error, 'crash');
   }
 
   render() {

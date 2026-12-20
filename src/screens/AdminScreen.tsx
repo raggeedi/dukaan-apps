@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { adminAction, adminSetPassword, adminShops, REMIND_DAYS, type AdminShop } from '../access/access';
+import { adminAction, adminAppErrors, adminSetPassword, adminShops, REMIND_DAYS, type AdminShop, type AppError } from '../access/access';
 import { formatDay } from '../lib/dates';
 import { errorText, t, tn } from '../i18n/i18n';
 
@@ -88,6 +88,7 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
         {shops && shops.length === 0 && <p className="empty">{t('No shops yet.')}</p>}
 
         <NewPasswordCard />
+        <AppErrorsCard />
 
         {waiting.length > 0 && <h3>⏳ {t('Waiting for approval')}</h3>}
         {waiting.map((s) => (
@@ -213,6 +214,87 @@ function NewPasswordCard() {
       {message && <p className={good ? 'good-text' : 'error-text'}>{message}</p>}
       <button className="primary-button" disabled={!email.includes('@') || password.length < 6 || busy} onClick={save}>
         {busy ? t('Saving…') : t('Set password')}
+      </button>
+      <button className="link-button" onClick={() => setOpen(false)}>
+        {t('Close')}
+      </button>
+    </div>
+  );
+}
+
+// "Problems from phones": errors the shops' phones sent in the last 7 days
+// (a screen that crashed, a change Supabase refused...). The same error is
+// shown once, with how many times and in which shops it happened.
+// Code: src/lib/errorReports.ts.
+type ErrorGroup = { message: string; kind: string; times: number; shops: Set<string>; last: string; versions: Set<string>; sample: AppError };
+
+function AppErrorsCard() {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<AppError[] | null>(null);
+  const [error, setError] = useState('');
+  const [shown, setShown] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      setList(await adminAppErrors(7));
+    } catch (e) {
+      setError(errorText((e as Error).message));
+    }
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  const groups = new Map<string, ErrorGroup>();
+  for (const e of list ?? []) {
+    const key = `${e.kind}|${e.message}`;
+    const g = groups.get(key) ?? { message: e.message, kind: e.kind, times: 0, shops: new Set(), last: e.created_at, versions: new Set(), sample: e };
+    g.times += e.times;
+    g.shops.add(e.shop_name ?? t('Not logged in'));
+    if (e.app_version) g.versions.add(e.app_version);
+    groups.set(key, g);
+  }
+  const sorted = [...groups.values()].sort((a, b) => b.last.localeCompare(a.last));
+  const total = sorted.reduce((n, g) => n + g.times, 0);
+
+  if (!open) {
+    return (
+      <button className="outline-button" onClick={() => setOpen(true)}>
+        🐞 {t('Problems from phones')} {list ? `· ${total}` : ''}
+      </button>
+    );
+  }
+  return (
+    <div className="card settings-card form">
+      <strong className="login-title">🐞 {t('Problems from phones')}</strong>
+      <p className="sheet-note">{t('Errors the shops’ phones sent in the last 7 days. Send a screenshot of one to Claude to fix it.')}</p>
+      {error && <p className="error-text">{error}</p>}
+      {list && sorted.length === 0 && <p className="good-text">✅ {t('No problems in the last 7 days.')}</p>}
+      {sorted.map((g) => {
+        const key = `${g.kind}|${g.message}`;
+        return (
+          <button key={key} className="client-row app-error" onClick={() => setShown(shown === key ? '' : key)}>
+            <strong>{g.message}</strong>
+            <span>
+              {tn(g.times, '1 time', '{n} times')} · {[...g.shops].join(', ')} · {formatDay(new Date(g.last))} · {g.kind}
+            </span>
+            {shown === key && (
+              <pre className="app-error-detail">
+                {[
+                  `${t('App version')}: ${[...g.versions].join(', ') || '?'}`,
+                  `${t('Screen')}: ${g.sample.page ?? '?'}`,
+                  `${t('Phone')}: ${g.sample.user_agent ?? '?'}`,
+                  '',
+                  g.sample.stack ?? '',
+                ].join('\n')}
+              </pre>
+            )}
+          </button>
+        );
+      })}
+      <button className="link-button" onClick={load}>
+        {t('Refresh')}
       </button>
       <button className="link-button" onClick={() => setOpen(false)}>
         {t('Close')}

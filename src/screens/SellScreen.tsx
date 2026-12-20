@@ -29,6 +29,7 @@ import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../resta
 import { OrderChangedError, OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
 import { lineTotal } from '../lib/units';
 import type { CartLine } from '../cart/useCart';
+import { reportError } from '../lib/errorReports';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
@@ -184,6 +185,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       });
     } catch (error) {
       console.error('The sale could not be saved:', error);
+      reportError(error, 'error', 'Save sale');
       showMessage(t('The sale was not saved. Try again.'));
       return;
     }
@@ -245,6 +247,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         return;
       }
       console.error('The bill could not be saved:', error);
+      reportError(error, 'error', 'Pay order');
       showMessage(t('The sale was not saved. Try again.'));
     }
   }

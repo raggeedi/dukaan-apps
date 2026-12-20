@@ -26,6 +26,7 @@ import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { setRegistration } from './lib/appUpdate';
+import { reportError, startErrorReports } from './lib/errorReports';
 
 // Keep the app up to date. The service worker saves the app on the phone so it
 // opens offline, but a phone keeps the old copy for as long as the app stays
@@ -45,6 +46,9 @@ registerSW({
     setInterval(check, 30 * 60_000);
   },
 });
+
+// Send a report when something goes wrong on this phone (see lib/errorReports.ts).
+startErrorReports();
 
 // This is the first code that runs when the app opens.
 async function start() {
@@ -91,6 +95,7 @@ async function start() {
 // window that doesn't allow it), say so instead of showing a blank page.
 start().catch((error) => {
   console.error('The app could not start:', error);
+  reportError(error, 'start');
   const root = document.getElementById('root')!;
   root.innerHTML = '';
   const box = document.createElement('div');
