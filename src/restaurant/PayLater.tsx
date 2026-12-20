@@ -24,6 +24,7 @@ import {
   type OrderLine,
   type RemoveReason,
 } from './orderActions';
+import { reportError } from '../lib/errorReports';
 
 // The screens of "pay later" (see orderActions.ts): the strip on the Sell
 // screen, the sheet that saves an order, the Waiting to pay list, one order
@@ -150,6 +151,7 @@ export function SaveOrderSheet({
         onSaved(orderName({ label, number: null }));
       } catch (e) {
         console.error('The order could not be saved:', e);
+        reportError(e, 'error', 'Save order');
         setError(t('The order was not saved. Try again.'));
       }
     });
@@ -319,6 +321,7 @@ export function OrderScreen({
         if (e instanceof OrderClosedError) onMessage(t('This order is already paid or cancelled.'));
         else {
           console.error('The order could not be changed:', e);
+          reportError(e, 'error', 'Change order');
           onMessage(t('The change was not saved. Try again.'));
         }
       }

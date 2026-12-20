@@ -3,6 +3,7 @@ import { supabase, POWERSYNC_URL } from './supabase';
 import { LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
 import { t } from '../i18n/i18n';
+import { reportError } from '../lib/errorReports';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -181,6 +182,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (!result.error) return;
     if (!(await refusedForGoodNow(result.error))) throw result.error;
     console.error('Supabase refused this change, so it was skipped:', result.error);
+    reportError(result.error, 'sync', `${change.table} ${change.op}`);
     rememberRefused(change.table, result.error);
   }
 }
