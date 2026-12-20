@@ -219,3 +219,36 @@ It works the way a Somali restaurant works: the client orders, the waiter takes 
 - **Demo data:** More → **Restaurant demo** → **Fill with demo data** adds a menu sold by the plate, two waiters (nobody can log in as them), regular clients, two weeks of bills (some on credit) and money spent. It works on a real online restaurant too: the phone remembers every row it added, and **Remove demo data** deletes exactly those rows. Code: `src/restaurant/demoRestaurant.ts`.
 - Code: `src/restaurant/`. Dishes are rows in `products`; paid bills are rows in `sales`.
 - **Online shops:** run `supabase/migrations/20261228000000_restaurant_mode.sql` once in the Supabase SQL editor, and paste `powersync/sync-config.yaml` into PowerSync (Sync Streams → Validate → Deploy). Already done if Restaurant mode was set up before; the tables and orders tables it made are no longer used.
+
+## Automatic tests
+
+Every pull request runs three sets of tests in GitHub Actions (`.github/workflows/tests.yml`).
+A red ✗ on the PR means something broke: open **Details** to see which test and why.
+Don't merge a PR with a red ✗.
+
+| Command | What it checks | Where the tests are |
+| --- | --- | --- |
+| `npm test` | Money, weight and sale maths, error reports | `src/**/*.test.ts` |
+| `npm run test:db` | The online database on a real Postgres: every security rule (other shops, workers, locked shops, admin), pay-later orders, error reports, and that the phone, PowerSync and Supabase have the same tables and columns | `supabase/tests/` |
+| `npm run test:e2e` | A real browser on a phone-sized screen taps through the app: sell (cash, MoMo, by weight), credit, stock and barcode, pay-later orders, cashier PIN, offline, Somali, error reports | `e2e/` |
+
+- `npm run test:db` needs Postgres. On a computer with Docker:
+  `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17`
+  (or set `DATABASE_URL`). It makes its own `dukaan_test` database each run.
+- `npm run test:e2e` needs Playwright's browser once: `npx playwright install chromium`.
+- **When you add a feature, add a test for it** in the same PR. When a migration adds a table, the
+  database tests already check it has Row Level Security and that the phone's columns exist online.
+
+## Error reports from phones
+
+When something goes wrong on a phone in a shop, the phone sends a short report to our own Supabase
+(free, no other service). The admin sees them on the admin page → **🐞 Problems from phones**:
+what went wrong, how many times, in which shops, the app version, and the code line.
+
+- Sent: a screen that crashed, the app failing to start, a change Supabase refused, a sale or order
+  that could not be saved, and any other error nobody caught. Nothing personal is sent.
+- Offline phones keep up to 30 reports and send them when they get internet. The same error is sent
+  once with a count.
+- Code: `src/lib/errorReports.ts`; admin list: `src/screens/AdminScreen.tsx`.
+- **Online shops:** run `supabase/migrations/20270106000000_error_reports.sql` once in the Supabase
+  SQL editor. Until then, phones keep their reports and send them after it is run.

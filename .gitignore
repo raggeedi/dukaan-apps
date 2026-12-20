@@ -2,3 +2,7 @@ node_modules
 dist
 .env
 .env.local
+dist-e2e
+dist-e2e-online
+test-results
+playwright-report

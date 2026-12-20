@@ -142,3 +142,25 @@ export async function adminSetPassword(email: string, password: string) {
   const { error } = await supabase!.rpc('admin_set_password', { p_email: email.trim(), p_password: password });
   if (error) throw error;
 }
+
+// One error report from a phone (admin page → Problems from phones).
+export type AppError = {
+  id: string;
+  created_at: string;
+  happened_at: string | null;
+  shop_id: string | null;
+  shop_name: string | null;
+  kind: string;
+  message: string;
+  stack: string | null;
+  app_version: string | null;
+  page: string | null;
+  user_agent: string | null;
+  times: number;
+};
+
+export async function adminAppErrors(days = 7): Promise<AppError[]> {
+  const { data, error } = await supabase!.rpc('admin_app_errors', { p_days: days });
+  if (error) throw error;
+  return data as AppError[];
+}
