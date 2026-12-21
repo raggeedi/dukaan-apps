@@ -14,6 +14,10 @@ export type HistoryEntry = {
   sale_id: string | null;
   created_at: string;
   items: string | null; // "2× Bread, 0.5 kg Maize" (only for sales)
+  // Only for sales: the whole bill, what really came in then, and how.
+  bill: number | null;
+  paid_then: number | null;
+  sale_paid_by: string | null;
 };
 
 // The query for that history, newest first. Used by the client page too.
@@ -21,10 +25,12 @@ export type HistoryEntry = {
 // (made once when the app opened, a restaurant's history said "0.5 kg Rice").
 export const historySql = () => `
   SELECT e.id, e.amount, e.paid_by, e.sale_id, e.created_at,
+         s.total AS bill, s.total - COALESCE(s.book_change, 0) AS paid_then, s.paid_by AS sale_paid_by,
          (SELECT group_concat(${itemLabelSql()}, ', ')
           FROM sale_items i JOIN products p ON p.id = i.product_id
           WHERE i.sale_id = e.sale_id) AS items
   FROM credit_entries e
+  LEFT JOIN sales s ON s.id = e.sale_id
   WHERE e.customer_id = ?
   ORDER BY datetime(e.created_at) DESC`;
 
@@ -37,6 +43,30 @@ export function groupByDay(entries: HistoryEntry[]) {
     days[days.length - 1].entries.push(e);
   }
   return days;
+}
+
+// What was left in the book after each entry: entries come newest first, so
+// it is the sum of that entry and every older one. Same order as entries.
+export function leftAfter(entries: HistoryEntry[]) {
+  const left: number[] = new Array(entries.length);
+  let sum = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    sum += entries[i].amount ?? 0;
+    left[i] = sum;
+  }
+  return left;
+}
+
+// A sale bought on credit where the client paid part then: "Bill $36.90 ·
+// you paid $20.00 cash · left $16.90". Empty when they paid nothing then.
+export function partPaidText(e: HistoryEntry) {
+  if (!e.sale_id || e.amount <= 0 || e.bill == null || !e.paid_then || e.paid_then <= 0) return '';
+  return t('Bill {bill} · you paid {paid} {method} · left {left}', {
+    bill: formatMoney(e.bill),
+    paid: formatMoney(e.paid_then),
+    method: methodName(e.sale_paid_by),
+    left: formatMoney(e.amount),
+  });
 }
 
 // Plain words for one entry, used on the page and in the message.
@@ -67,6 +97,7 @@ export function reminderText(shopName: string, clientName: string, balance: numb
       const money = formatMoney(Math.abs(e.amount));
       const bought = e.items ? `${e.items} → ` : '';
       if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
+      else if (e.amount > 0 && partPaidText(e)) lines.push(e.items ? `${e.items}\n${partPaidText(e)}` : partPaidText(e));
       else if (e.amount > 0) lines.push(bought + t('on credit {money}', { money }));
       else lines.push(bought + t('you paid {money} extra', { money }));
     }

@@ -2,21 +2,23 @@ import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
 import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor } from '../lib/money';
-import type { PaymentMethod } from '../lib/payments';
+import { methodInfo, type PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
 import { saveRates } from '../settings/settingsActions';
 import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
 import { addCustomer } from '../customers/customerActions';
-import { t } from '../i18n/i18n';
+import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
 
 export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
   paidBy: PaymentMethod;
-  cashGiven: number | null; // in the shop's money, even when paid in other money
+  // In the shop's money, even when paid in other money. Cash: what was handed
+  // over. Phone money: the part that came (null = the whole amount came).
+  cashGiven: number | null;
   clientCredit: number; // money we hold for this client, used up on this sale
   keepExtra: boolean; // client overpaid: keep the extra in the book
   // Paid in other money (e.g. Sh.SL in a dollar shop): which, how much, and the rate.
@@ -80,6 +82,10 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   }
   // The cash typed on the keypad, as shown ("12.50" or "85000"), in payCur.
   const [cashGiven, setCashGiven] = useState('');
+  // Phone money (Zaad, eDahab ...): did the whole amount come, or only part?
+  // For a part, the amount that came as typed ("20" or "20.50"), in payCur.
+  const [partOnly, setPartOnly] = useState(false);
+  const [partSent, setPartSent] = useState('');
   // When a client pays extra: keep it in the book (true) or give change (false).
   const [keepExtra, setKeepExtra] = useState(true);
   // A double tap on Confirm must not save the sale twice.
@@ -113,8 +119,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const rateCodes = foreign ? [main, payCur].filter((c) => c !== 'USD') : [];
   const rateReady = rateCodes.every((c) => rates[c] > 0);
   const due = foreign ? (rateReady ? convert(toPay, main, payCur, rates) : 0) : toPay;
-  // Difference = cash handed over minus what they must pay now (in payCur).
-  const given = toMinor(cashGiven, payCur);
+  // What they hand over now, in payCur: the cash typed, the part that came by
+  // phone, or (phone money in full) exactly what they must pay.
+  const partTyped = paidBy !== 'cash' && partOnly;
+  const given = paidBy === 'cash' ? toMinor(cashGiven, payCur) : partTyped ? toMinor(partSent, payCur) : due;
+  // Difference = what they hand over minus what they must pay now (in payCur).
   const difference = given - due;
   // The same cash in the shop's money, for the sale and the book. Paying the
   // exact amount is exactly the total (no rounding left over).
@@ -132,6 +141,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   function pickCurrency(code: string) {
     setPayCur(code);
     setCashGiven('');
+    setPartSent('');
   }
 
   // The big keypad: each key adds digits to the cash given, ⌫ removes one.
@@ -152,12 +162,18 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const buyerReady = buyer === 'walkin' || customerId !== null;
   // A client may pay less (you demand the rest). A walk-in must pay in full.
   // Nothing left to pay (the client's money covers it): no cash to type.
-  const paymentReady = rateReady && (paidBy !== 'cash' || toPay === 0 || (cashGiven !== '' && (difference >= 0 || isClient)));
+  // Phone money: a part must be typed, be less than the bill, and only a client can owe.
+  const partReady = !partTyped || (partSent !== '' && difference < 0 && isClient);
+  const paymentReady =
+    rateReady && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
+  const partEntered = partTyped && partSent !== '';
+  // The way they paid, in words: "Cash", "Zaad".
+  const methodName = tWord(methodInfo(paidBy)?.label ?? '');
 
   // Words on the Confirm button.
   let confirmLabel = rateReady ? t('Confirm payment · {money}', { money: show(due) }) : t('Confirm payment');
-  if (cashEntered && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
+  if ((cashEntered || partEntered) && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
     confirmLabel = t('Confirm · Client demands {money}', { money: show(difference) });
 
@@ -187,11 +203,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
     await onConfirm({
       customerId: buyer === 'client' ? customerId : null,
       paidBy,
-      cashGiven: paidBy === 'cash' ? givenMain : null,
+      cashGiven: paidBy === 'cash' || partTyped ? givenMain : null,
       clientCredit,
       keepExtra,
       paidCurrency: foreign ? payCur : null,
-      paidAmount: foreign ? (paidBy === 'cash' ? given : due) : null,
+      paidAmount: foreign ? given : null,
       paidChange: foreign && paidBy === 'cash' && difference > 0 && !(isClient && keepExtra) ? difference : null,
       // "1 of the shop's money = this many of the other": $1 = 8,500 Sh.SL.
       // Worked out from the rates, not by changing 1 of the money: Sh.So 1 is $0.00.
@@ -341,6 +357,37 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         <h3>{t('How are they paying?')}</h3>
         <PayMethodPicker value={paidBy} onPick={setPaidBy} />
 
+        {/* ---- 4. Phone money: the whole amount, or only part (the rest goes in the book) ---- */}
+        {paidBy !== 'cash' && rateReady && toPay > 0 && (
+          <>
+            <h3>{t('How much came by {method}?', { method: methodName })}</h3>
+            <div className="segmented">
+              <button className={!partOnly ? 'active' : ''} onClick={() => setPartOnly(false)}>
+                {t('All {money}', { money: show(due) })}
+              </button>
+              <button className={partOnly ? 'active' : ''} onClick={() => setPartOnly(true)}>
+                {t('Only part')}
+              </button>
+            </div>
+            {partOnly && (
+              <>
+                <label className="cash-display part-sent">
+                  <small>{t('Amount they sent')}</small>
+                  <input
+                    inputMode={decimalsOf(payCur) ? 'decimal' : 'numeric'}
+                    placeholder="0"
+                    value={partSent}
+                    onChange={(e) => setPartSent(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
+                    autoFocus
+                  />
+                </label>
+                <p className="hint">{t('Check the {method} message on your phone, then type what came.', { method: methodName })}</p>
+                {partEntered && difference >= 0 && <p className="form-warning">{t('That is the whole bill. Choose All.')}</p>}
+              </>
+            )}
+          </>
+        )}
+
         {/* ---- 4. Cash given and change (cash only) ---- */}
         {paidBy === 'cash' && rateReady && (
           <>
@@ -396,18 +443,43 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
               )
             )}
 
-            {/* Paid less. Client: you demand the rest. Walk-in: not allowed. */}
-            {cashEntered && difference < 0 && (
-              <div className={isClient ? 'change-box credit' : 'change-box short'}>
-                <span>{isClient ? t('You demand') : t('Still short')}</span>
+            {/* Paid less. Walk-in: not allowed. (A client: the box below.) */}
+            {cashEntered && difference < 0 && !isClient && (
+              <>
+                <div className="change-box short">
+                  <span>{t('Still short')}</span>
+                  <strong>
+                    <Money amount={-difference} code={payCur} size={22} />
+                  </strong>
+                </div>
+                <p className="sheet-note">{t('Choose a client to demand the rest later.')}</p>
+              </>
+            )}
+          </>
+        )}
+
+        {partEntered && difference < 0 && !isClient && (
+          <p className="form-warning">{t('Choose a client to demand the rest later.')}</p>
+        )}
+
+        {/* A client paid only part: what came now, and what you demand from them. */}
+        {(cashEntered || partEntered) && difference < 0 && isClient && (
+          <>
+            <div className="paid-split">
+              <div className="paid-now">
+                <span>{t('Paid now · {method}', { method: methodName })}</span>
                 <strong>
-                  <Money amount={-difference} code={payCur} size={22} />
+                  <Money amount={given} code={payCur} size={20} />
                 </strong>
               </div>
-            )}
-            {cashEntered && difference < 0 && !isClient && (
-              <p className="sheet-note">{t('Choose a client to demand the rest later.')}</p>
-            )}
+              <div className="still-owed">
+                <span>{t('You demand')}</span>
+                <strong>
+                  <Money amount={-difference} code={payCur} size={20} />
+                </strong>
+              </div>
+            </div>
+            <p className="hint">{t('Saved in the client’s book with the date and time.')}</p>
           </>
         )}
 

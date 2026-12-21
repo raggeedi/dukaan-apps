@@ -373,7 +373,13 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                 <strong>{r.customer_name ?? t('Walk-in')}</strong>
                 <small>
                   {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
-                  {r.book_change > 0 ? ` · ${t('on credit')}` : ''}
+                  {/* On credit: how much came in then, and how much is owed. */}
+                  {r.book_change > 0 && r.book_change < r.total && (
+                    <span className="c-amb part-paid">
+                      {t('paid {paid} · owes {owes}', { paid: formatMoney(r.total - r.book_change), owes: formatMoney(r.book_change) })}
+                    </span>
+                  )}
+                  {r.book_change > 0 && r.book_change >= r.total ? ` · ${t('on credit')}` : ''}
                   {r.items && <SaleItems items={r.items} />}
                   {r.staff_name && <span className="by-staff">{t('by {name}', { name: staffName(r.staff_name) })}</span>}
                 </small>
