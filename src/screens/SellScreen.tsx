@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { foodName } from '../lib/foodNames';
+import { foodName, foodNameSql } from '../lib/foodNames';
 import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
@@ -92,11 +92,12 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const { data: products, isLoading } = useQuery<SellProduct>(
     `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
      FROM products p
-     WHERE (p.name LIKE ? OR p.barcode = ?)
+     WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?)
        AND (? = 'All' OR p.category = ?)
        AND p.archived_at IS NULL
      ORDER BY p.name`,
-    [`%${search}%`, search, category, category],
+    // The name as shown too: "Digir" finds Beans when the app is in Somali.
+    [`%${search}%`, `%${search}%`, search, category, category],
   );
 
   // The "Today" card in the header: sales today, cash taken today, and how

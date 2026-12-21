@@ -7,6 +7,7 @@ import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
 import { ProductPic } from './ProductPic';
 import { t, type Text } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
+import { foodName } from '../lib/foodNames';
 
 type Props = { product: ProductWithStock; onClose: () => void; onEdit?: () => void };
 
@@ -84,7 +85,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2 className="with-pic">
-            <ProductPic product={product} className="product-emoji tiny" /> {product.name}
+            <ProductPic product={product} className="product-emoji tiny" /> {foodName(product.name)}
           </h2>
           <div className="header-actions">
             {isOwner && onEdit && (
