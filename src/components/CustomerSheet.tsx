@@ -4,19 +4,20 @@ import type { Customer } from '../db/schema';
 import { convert, currencyCode, currencySign, formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
 import { otherCurrencies, ratesPerDollar } from '../lib/shopMoney';
 import { Money, MoneySign } from './MoneySign';
-import type { PaymentMethod } from '../lib/payments';
+import { methodInfo, type PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import {
   entryLabel,
   groupByDay,
   historySql,
+  leftAfter,
   sendCreditReminder,
   type HistoryEntry,
 } from '../customers/creditReminder';
 import { recordRepayment } from '../customers/customerActions';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { t } from '../i18n/i18n';
+import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 
 type Props = { customerId: string; onClose: () => void };
@@ -33,6 +34,8 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const { data: entries } = useQuery<HistoryEntry>(historySql(), [customerId]);
   const client = people[0];
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
+  // What was left in the book after each entry, by entry id.
+  const left = new Map(leftAfter(entries).map((v, i) => [entries[i].id, v]));
   // Paid back in other money (Sh.So in a dollar shop): typed in that money,
   // saved in the shop's money at today's rate.
   const main = currencyCode();
@@ -137,15 +140,32 @@ export function CustomerSheet({ customerId, onClose }: Props) {
           <div key={d.day}>
             <p className="history-day">{d.day}</p>
             {d.entries.map((e) => (
-              <div className="history-row" key={e.id}>
-                <span>
-                  <strong>{entryLabel(e)}</strong>
-                  <small>{e.items ?? formatTime(e.created_at)}</small>
-                </span>
-                <span className={e.amount > 0 ? 'amount you-demand' : 'amount paid'}>
-                  {e.amount > 0 ? '+' : '−'}
-                  {formatMoney(Math.abs(e.amount))}
-                </span>
+              <div className="history-entry" key={e.id}>
+                <div className="history-row">
+                  <span>
+                    <strong>
+                      {entryLabel(e)} · {formatTime(e.created_at)}
+                    </strong>
+                    {e.items && <small>{e.items}</small>}
+                  </span>
+                  <span className={e.amount > 0 ? 'amount you-demand' : 'amount paid'}>
+                    {e.amount > 0 ? '+' : '−'}
+                    {formatMoney(Math.abs(e.amount))}
+                  </span>
+                </div>
+                {/* A sale: the whole bill, what they paid then and how, and what they owe. */}
+                {e.sale_id && e.bill != null && (
+                  <div className="bill-pills">
+                    <span>{t('Bill {money}', { money: formatMoney(e.bill) })}</span>
+                    {(e.paid_then ?? 0) > 0 && (
+                      <span className="paid">
+                        {t('Paid {money}', { money: formatMoney(e.paid_then ?? 0) })} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
+                      </span>
+                    )}
+                    {e.amount > 0 && <span className="owes">{t('Owes {money}', { money: formatMoney(e.amount) })}</span>}
+                  </div>
+                )}
+                <small className="left-after">{t('Left after this: {money}', { money: formatMoney(left.get(e.id) ?? 0) })}</small>
               </div>
             ))}
           </div>

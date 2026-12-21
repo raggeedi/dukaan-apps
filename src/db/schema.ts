@@ -83,7 +83,9 @@ const sales = new Table(
     paid_currency: column.text,
     paid_amount: column.integer,
     paid_rate: column.real,
-    // For cash only: what the buyer handed over, and the change given back.
+    // What the buyer handed over in cash, and the change given back. For phone
+    // money cash_given is the part that came when a client paid only part
+    // (empty = the whole bill came). What really came in is total - book_change.
     cash_given: column.integer,
     change_given: column.integer,
     // How this sale changed the client's book (also saved in credit_entries):
