@@ -163,3 +163,40 @@ test('a client pays only part by phone money: the book shows the bill, what came
   await expect(page.locator('.history-row', { hasText: 'Test Asha' })).toContainText(/paid .*6,000 · owes .*3,000/);
   expect(errors).toEqual([]);
 });
+
+test('the owner gives back money a client left, and fixes their phone', async ({ page }) => {
+  const errors = await openApp(page);
+  await product(page, 'Matchbox').click(); // 200
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: '+ Add new client' }).click();
+  await page.getByPlaceholder('Client name').fill('Test Nuur');
+  await page.getByPlaceholder('Phone (optional)').fill('0700000001');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('button', { name: '5,000', exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · Client demands .*4,800/ }).click();
+  await expect(page.getByText(/Client demands .*4,800/)).toBeVisible();
+
+  await tab(page, 'Credit');
+  await page.locator('.stock-row', { hasText: 'Test Nuur' }).click();
+
+  // Give back 3,000 of the 4,800 in cash.
+  await page.getByPlaceholder('Amount given back').fill('3000');
+  await page.getByRole('button', { name: /Give back · .*3,000/ }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('1,800');
+  await expect(page.locator('.history-entry', { hasText: 'Given back · Cash' })).toContainText('3,000');
+
+  // More than the shop holds can't be given.
+  await page.getByPlaceholder('Amount given back').fill('9000');
+  await expect(page.getByText(/only holds .*1,800/)).toBeVisible();
+
+  // Fix the phone number.
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.getByPlaceholder('Phone (optional)').fill('0700999888');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await expect(page.locator('.sheet')).toContainText('0700999888');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.stock-row', { hasText: 'Test Nuur' })).toContainText('0700999888');
+  expect(errors).toEqual([]);
+});

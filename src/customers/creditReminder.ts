@@ -76,6 +76,7 @@ export const isUsedCredit = (e: HistoryEntry) => !!e.sale_id && e.paid_by === US
 
 // Plain words for one entry, used on the page and in the message.
 export function entryLabel(e: HistoryEntry) {
+  if (!e.sale_id && e.amount > 0) return `${t('Given back')} · ${methodName(e.paid_by)}`;
   if (!e.sale_id) return `${t('Paid')} · ${methodName(e.paid_by)}`;
   if (isUsedCredit(e)) return t('Used the money they left');
   return e.amount > 0 ? t('Bought on credit') : t('Paid extra on a sale');
@@ -102,7 +103,8 @@ export function reminderText(shopName: string, clientName: string, balance: numb
     for (const e of d.entries) {
       const money = formatMoney(Math.abs(e.amount));
       const bought = e.items ? `${e.items} → ` : '';
-      if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
+      if (!e.sale_id && e.amount > 0) lines.push(t('We gave you back {money} ({method})', { money, method: methodName(e.paid_by) }));
+      else if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
       else if (isUsedCredit(e)) lines.push(bought + t('paid with {money} you left with us', { money }));
       else if (e.amount > 0 && partPaidText(e)) lines.push(e.items ? `${e.items}\n${partPaidText(e)}` : partPaidText(e));
       else if (e.amount > 0) lines.push(bought + t('on credit {money}', { money }));

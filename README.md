@@ -93,6 +93,9 @@ row in `credit_entries`, and the balance is the sum of their rows:
   their next purchase automatically. That is saved as its own `+` entry marked
   `paid_by = 'usedcredit'`: it is not new credit, so the Report's "Sold on
   credit", the receipt's "Still to pay" and the client's "Owes" leave it out.
+- The shop can **give that money back**: on the client's page, **Give money back**
+  saves a `+` entry with no sale. The Report counts it as money that left the drawer.
+- The owner can fix a client's name or phone with **✏️ Edit** on the client's page.
 - Walk-in buyers have no book: they pay in full and get their change.
 
 ## How the report works

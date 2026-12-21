@@ -20,3 +20,19 @@ export async function recordRepayment(customerId: string, amount: number, paidBy
     [shopId(), customerId, -amount, paidBy, currentStaffId()],
   );
 }
+
+// Gives back money the shop held for a client (they left extra before).
+// Saved as a + entry with no sale: their balance goes back up towards 0, and
+// the Report counts it as money that went out of the drawer.
+export async function recordGiveBack(customerId: string, amount: number, paidBy: string) {
+  await db.execute(
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+    [shopId(), customerId, amount, paidBy, currentStaffId()],
+  );
+}
+
+// Fixes a client's name or phone (owner only; the online database refuses it from workers).
+export async function updateCustomer(customerId: string, name: string, phone: string) {
+  await db.execute('UPDATE customers SET name = ?, phone = ? WHERE id = ?', [name, phone || null, customerId]);
+}

@@ -15,7 +15,8 @@ import {
   sendCreditReminder,
   type HistoryEntry,
 } from '../customers/creditReminder';
-import { recordRepayment } from '../customers/customerActions';
+import { recordGiveBack, recordRepayment, updateCustomer } from '../customers/customerActions';
+import { useSession } from '../session/SessionContext';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { t, tWord } from '../i18n/i18n';
@@ -53,8 +54,38 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // Paying "All" in other money can come out a cent off after rounding.
   const value = Math.abs(converted - balance) <= 1 && foreign ? balance : converted;
 
+  // Owner only: fix the client's name or phone (a wrong number sends
+  // WhatsApp reminders to someone else).
+  const { isOwner } = useSession();
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  function startEdit() {
+    setEditName(client?.name ?? '');
+    setEditPhone(client?.phone ?? '');
+    setEditing(true);
+  }
+  // Money the shop holds for the client (they left extra), given back to them.
+  const [giveBack, setGiveBack] = useState('');
+  const [giveBy, setGiveBy] = useState<PaymentMethod>('cash');
+  const giveValue = Math.min(toMinor(giveBack), Math.max(0, -balance));
+
   // A double tap must not record the payment twice.
   const saving = useBusy();
+  async function saveEdit() {
+    if (editName.trim() === '') return;
+    await saving.run(async () => {
+      await updateCustomer(customerId, editName.trim(), editPhone.trim());
+      setEditing(false);
+    });
+  }
+  async function saveGiveBack() {
+    if (giveValue <= 0) return;
+    await saving.run(async () => {
+      await recordGiveBack(customerId, giveValue, giveBy);
+      setGiveBack('');
+    });
+  }
   async function savePayment() {
     if (value <= 0) return;
     await saving.run(async () => {
@@ -68,11 +99,33 @@ export function CustomerSheet({ customerId, onClose }: Props) {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>{client?.name}</h2>
-          <button className="link-button" onClick={onClose}>
-            {t('Close')}
-          </button>
+          <div className="header-actions">
+            {isOwner && !editing && (
+              <button className="edit-pill" onClick={startEdit}>
+                ✏️ {t('Edit')}
+              </button>
+            )}
+            <button className="link-button" onClick={onClose}>
+              {t('Close')}
+            </button>
+          </div>
         </div>
-        <p className="sheet-note">{client?.phone ?? t('No phone')}</p>
+        {editing ? (
+          <div className="client-picker">
+            <input placeholder={t('Client name')} value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus />
+            <input placeholder={t('Phone (optional)')} inputMode="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+            <div className="count-row">
+              <button className="link-button" onClick={() => setEditing(false)}>
+                {t('Cancel')}
+              </button>
+              <button className="secondary-button" disabled={editName.trim() === '' || saving.busy} onClick={saveEdit}>
+                {t('Save client')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="sheet-note">{client?.phone ?? t('No phone')}</p>
+        )}
 
         {/* Above 0: you demand money from the client. Below 0: they demand it from you. */}
         <div className={balance > 0 ? 'change-box credit' : balance < 0 ? 'change-box demand' : 'change-box'}>
@@ -84,7 +137,33 @@ export function CustomerSheet({ customerId, onClose }: Props) {
             <WhatsAppIcon size={22} /> {t('Send reminder on WhatsApp')}
           </button>
         )}
-        {balance < 0 && <p className="sheet-note">{t('This is taken off their next purchase automatically.')}</p>}
+        {balance < 0 && (
+          <>
+            <p className="sheet-note">{t('This is taken off their next purchase automatically.')}</p>
+            <h3>{t('Give money back')}</h3>
+            <div className="count-row">
+              <input
+                type="number"
+                inputMode={moneyInputMode()}
+                step="any"
+                placeholder={t('Amount given back')}
+                value={giveBack}
+                onChange={(e) => setGiveBack(e.target.value)}
+              />
+              <button className="secondary-button" onClick={() => setGiveBack(fromMinor(-balance))}>
+                {t('All')}
+              </button>
+            </div>
+            {toMinor(giveBack) > -balance && (
+              <p className="form-warning">{t('The shop only holds {money} for this client.', { money: formatMoney(-balance) })}</p>
+            )}
+            <PayMethodPicker value={giveBy} onPick={setGiveBy} style={{ marginTop: 10 }} />
+            <button className="primary-button" disabled={giveValue <= 0 || saving.busy} onClick={saveGiveBack}>
+              {t('Give back')}
+              {giveValue > 0 ? ` · ${formatMoney(giveValue)}` : ''}
+            </button>
+          </>
+        )}
 
         {balance > 0 && (
           <>
@@ -152,7 +231,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                     </strong>
                     {e.items && <small>{e.items}</small>}
                   </span>
-                  <span className={e.amount > 0 && !isUsedCredit(e) ? 'amount you-demand' : 'amount paid'}>
+                  <span className={e.amount > 0 && !!e.sale_id && !isUsedCredit(e) ? 'amount you-demand' : 'amount paid'}>
                     {e.amount > 0 ? '+' : '−'}
                     {formatMoney(Math.abs(e.amount))}
                   </span>
