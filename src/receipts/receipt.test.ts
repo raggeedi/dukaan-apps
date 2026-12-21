@@ -86,6 +86,12 @@ describe('receipt', () => {
     expect(lines).toContain('Still to pay               $9.80');
   });
 
+  it('shows a part paid by phone money and what is left to pay', () => {
+    const lines = receiptLines(receiptRows(sale({ method: 'Zaad', cashGiven: 1000, change: 0, bookChange: 1980, customerName: 'Asha' })), 58);
+    expect(lines).toContain('Zaad' + ' '.repeat(22) + '$10.00');
+    expect(lines).toContain('Still to pay' + ' '.repeat(14) + '$19.80');
+  });
+
   it('writes a WhatsApp message', () => {
     const text = receiptMessage(sale());
     expect(text).toContain('*Dukaanka Hodan* 🧾');
