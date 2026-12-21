@@ -12,6 +12,8 @@ import { CartSheet } from '../components/CartSheet';
 import { categoryLabel } from '../lib/categories';
 import { Money } from '../components/MoneySign';
 import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
+import { ReceiptSheet } from '../receipts/ReceiptSheet';
+import { useScannerKeys } from '../lib/useScannerKeys';
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
@@ -54,6 +56,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const [savingOrder, setSavingOrder] = useState(false);
   const [payingOrder, setPayingOrder] = useState<{ id: string; lines: CartLine[]; total: number } | null>(null);
   const [addingTo, setAddingTo] = useState<{ id: string; name: string } | null>(null);
+  const [receiptFor, setReceiptFor] = useState<{ saleId: string; how: 'print' | 'whatsapp' } | null>(null);
   // A new page (the list, an order, the menu for adding) starts at the top.
   const page = orderView === null ? (addingTo ? `add-${addingTo.id}` : 'menu') : orderView === 'list' ? 'list' : orderView.id;
   useEffect(() => {
@@ -155,6 +158,24 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     }
   }
 
+  // A barcode scanner on a computer types the code and presses Enter.
+  // Anywhere on the screen: put that product in the cart.
+  useScannerKeys((code) => void gotBarcode(code), !restaurant);
+
+  // Enter in the search box (a scanner typing there, or a typed barcode):
+  // a product with exactly that barcode goes in the cart and the box empties.
+  async function searchEnter(value: string) {
+    const code = value.trim();
+    if (!code || restaurant) return;
+    const hit = await db.getOptional<{ id: string }>('SELECT id FROM products WHERE barcode = ? AND archived_at IS NULL', [code]);
+    if (hit) {
+      setSearch('');
+      await gotBarcode(code);
+    } else if (/^\d{6,}$/.test(code)) {
+      await gotBarcode(code); // says no product has it, and offers + New product
+    }
+  }
+
   // Tapping a tile: a piece product goes straight in, a kg product asks how much.
   // One tap is enough: tapping a product that is already in the cart does not
   // add more. How many is changed in the cart, with − and +.
@@ -192,6 +213,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     showMessage(saleMessage(saved, choice, cart.total));
     cart.clear();
     setPanel('none');
+    if (choice.receipt !== 'none') setReceiptFor({ saleId: saved.saleId, how: choice.receipt });
   }
 
   // "Sale saved · Give change 1,500": what to tell the waiter after paying.
@@ -233,6 +255,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       showMessage(saleMessage(saved, choice, payingOrder.total));
       setPayingOrder(null);
       setOrderView('list');
+      if (choice.receipt !== 'none') setReceiptFor({ saleId: saved.saleId, how: choice.receipt });
     } catch (error) {
       if (error instanceof OrderClosedError) {
         showMessage(t('This order is already paid or cancelled.'));
@@ -285,7 +308,17 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       onBack={() => setPayingOrder(null)}
     />
   );
-  const toast = message && <div className="toast">{message}</div>;
+  // The receipt of the sale just saved, when Print or WhatsApp was picked.
+  const receiptSheet = receiptFor && (
+    <ReceiptSheet saleId={receiptFor.saleId} start={receiptFor.how} onMessage={showMessage} onClose={() => setReceiptFor(null)} />
+  );
+  // (Drawn with the message, which every view of this screen shows.)
+  const toast = (
+    <>
+      {message && <div className="toast">{message}</div>}
+      {receiptSheet}
+    </>
+  );
 
   if (restaurant && orderView === 'list') {
     return (
@@ -346,6 +379,9 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
             placeholder={restaurant ? t('Find a dish') : t('Name or barcode')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void searchEnter(e.currentTarget.value);
+            }}
           />
           {!restaurant && (
             <button className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>

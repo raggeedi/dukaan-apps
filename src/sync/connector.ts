@@ -13,7 +13,7 @@ import { reportError } from '../lib/errorReports';
 const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/, /^PGRST204$/];
 
 // The shop row's columns a phone may change (see uploadData below).
-const SHOP_SETTINGS = ['name', 'currency', 'business_type', 'country', 'extra_currencies', 'rates', 'pay_methods', 'categories'];
+const SHOP_SETTINGS = ['name', 'currency', 'business_type', 'country', 'extra_currencies', 'rates', 'pay_methods', 'categories', 'receipt'];
 
 // Changes Supabase refused, kept on the phone so the More tab can show them
 // (otherwise a refused sale would just quietly never reach the online database).

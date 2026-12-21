@@ -151,6 +151,9 @@ const shops = new Table({
   pay_methods: column.text,
   // Categories the owner added, as JSON: '["Bakhuur"]'.
   categories: column.text,
+  // Receipts (More → Receipts), as JSON: '{"on":true,"printer":true,...}'.
+  // Empty for old rows: receipts off. See src/receipts/receiptSettings.ts.
+  receipt: column.text,
   // 'shop' (Sell, Stock, Credit) or 'restaurant' (Sell, Credit, Menu).
   // Empty for old rows, which are shops.
   business_type: column.text,

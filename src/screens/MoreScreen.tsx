@@ -23,12 +23,13 @@ import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
+import { ReceiptSettingsPanel, ReceiptSummary } from '../receipts/ReceiptSettingsPanel';
 import { PhotoCredits } from '../components/FoodPhotos';
 import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
 
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
-type Row = 'shop' | 'money' | 'staff' | 'demo' | 'restaurantDemo';
+type Row = 'shop' | 'money' | 'staff' | 'receipts' | 'demo' | 'restaurantDemo';
 type Props = { restaurant?: boolean };
 
 export function MoreScreen({ restaurant = false }: Props) {
@@ -106,6 +107,14 @@ export function MoreScreen({ restaurant = false }: Props) {
                   onClick={() => toggle('staff')}
                 />
                 {open === 'staff' && <StaffSettings />}
+                <ShopRow
+                  icon="🧾"
+                  label={t('Receipts')}
+                  value={<ReceiptSummary />}
+                  open={open === 'receipts'}
+                  onClick={() => toggle('receipts')}
+                />
+                {open === 'receipts' && <ReceiptSettingsPanel />}
                 {restaurant && (
                   <>
                     <ShopRow

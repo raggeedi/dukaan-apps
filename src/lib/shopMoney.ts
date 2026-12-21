@@ -2,6 +2,7 @@ import { convert, currencyCode, setCurrency } from './money';
 import { countryById, countryOfShop } from './countries';
 import { setEnabledMethods } from './payments';
 import type { Shop } from '../db/schema';
+import { readReceiptSettings, setReceiptSettings } from '../receipts/receiptSettings';
 
 // The shop's money settings, read once from the shop row by App.tsx so every
 // screen can use them without its own query:
@@ -32,6 +33,7 @@ export function applyShopSettings(shop: Shop | undefined) {
   extras = [...new Set([...saved, ...pair])].filter((c) => c !== shop?.currency);
   perDollar = readJson<Record<string, number>>(shop?.rates, {});
   customCategories = readJson<string[]>(shop?.categories, []);
+  setReceiptSettings(readReceiptSettings(shop?.receipt));
 }
 
 // Other money this shop takes, only those that can be worked out from the

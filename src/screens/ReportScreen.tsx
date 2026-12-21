@@ -12,6 +12,8 @@ import { itemLabelSql, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
+import { ReceiptSheet } from '../receipts/ReceiptSheet';
+import { receiptSettings } from '../receipts/receiptSettings';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -90,6 +92,9 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   // The day picked on the calendar (midnight), and whether the calendar is open.
   const [pickedDay, setPickedDay] = useState(() => dayStart(new Date()));
   const [showCalendar, setShowCalendar] = useState(false);
+  // A past sale's receipt, to send on WhatsApp or print again.
+  const [receiptOf, setReceiptOf] = useState<string | null>(null);
+  const receiptsOn = receiptSettings().on;
   // Cashiers can see sales but not profit.
   const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
@@ -361,6 +366,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         <div className="card">
           <h3 className="card-title">{isDay ? t('Sales that day') : t('Recent sales')}</h3>
           {recent.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
+          {receiptsOn && recent.length > 0 && <p className="hint">{t('Tap 🧾 on a sale to send or print its receipt.')}</p>}
           {recent.map((r) => (
             <div className="history-row" key={r.id}>
               <span>
@@ -373,6 +379,11 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                 </small>
               </span>
               <strong className={r.book_change > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>
+              {receiptsOn && (
+                <button className="receipt-mini" aria-label={t('Receipt')} onClick={() => setReceiptOf(r.id)}>
+                  🧾
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -380,6 +391,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
       {showSummary && (
         <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} onClose={() => setShowSummary(false)} />
       )}
+      {receiptOf && <ReceiptSheet saleId={receiptOf} start="preview" onClose={() => setReceiptOf(null)} />}
       {showCalendar && <CalendarSheet value={pickedDay} onPick={pickDay} onClose={() => setShowCalendar(false)} />}
     </div>
   );
