@@ -23,7 +23,7 @@ export type Receipt = {
   // Paid in other money (Sh.SL in a dollar shop): which, and how much of it.
   paidCurrency: string | null;
   paidAmount: number | null;
-  cashGiven: number | null; // cash handed over (in paidCurrency when set)
+  cashGiven: number | null; // handed over: cash, or a part paid by phone money (in paidCurrency when set)
   change: number; // handed back (in paidCurrency when set)
   bookChange: number; // + you demand it from the client, − the client demands it
 };
@@ -95,7 +95,8 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     paidAmount: foreign ? sale.paid_amount : null,
     // For a sale in other money, cash_given was saved in the shop's money;
     // paid_amount is what was really handed over in the other money.
-    cashGiven: sale.paid_by === 'cash' ? (foreign ? sale.paid_amount : sale.cash_given) : null,
+    // Phone money also saves cash_given when a client paid only part of the bill.
+    cashGiven: sale.paid_by === 'cash' || sale.cash_given != null ? (foreign ? sale.paid_amount : sale.cash_given) : null,
     change: toPaid(sale.change_given ?? 0),
     bookChange: sale.book_change ?? 0,
   };
