@@ -50,7 +50,10 @@ export function useCart() {
         }
         if (sameProduct(row, line.product)) return [line];
         changed = true;
-        return [{ ...line, product: { ...line.product, ...row } }];
+        const product = { ...line.product, ...row };
+        // Changed from kg / yards to pieces: 2.5 in the cart becomes 3 pieces.
+        const qty = isMeasured(product) ? line.qty : Math.max(1, Math.round(line.qty));
+        return [{ ...line, product, qty }];
       });
       return changed ? next : current;
     });

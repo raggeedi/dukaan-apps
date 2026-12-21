@@ -55,11 +55,20 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
   async function gotBarcode(code: string) {
     setScanning(false);
     setBarcode(code);
-    const same = await db.getOptional<{ name: string }>(
-      'SELECT name FROM products WHERE barcode = ? AND id != ? AND archived_at IS NULL',
-      [code, product?.id ?? ''],
-    );
+    await checkBarcode(code);
+  }
+
+  // Warns when another product already has this barcode (scanned or typed).
+  // Returns true when it does.
+  async function checkBarcode(code: string) {
+    const same = code.trim()
+      ? await db.getOptional<{ name: string }>(
+          'SELECT name FROM products WHERE barcode = ? AND id != ? AND archived_at IS NULL',
+          [code.trim(), product?.id ?? ''],
+        )
+      : null;
     setBarcodeNote(same ? t('Careful: {name} already has this barcode.', { name: same.name }) : '');
+    return !!same;
   }
 
   // The Save button only works once the two required boxes are filled.
@@ -75,13 +84,16 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
   }
 
   async function saveNow() {
+    // A barcode another product has: say so first. A second tap saves anyway.
+    if (!barcodeNote && (await checkBarcode(barcode))) return;
     // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
-    const amount = (text: string) => (measured ? Number(text) || 0 : Math.round(Number(text) || 0));
+    // Never below 0: a "-" typed by mistake must not make stock or prices negative.
+    const amount = (text: string) => Math.max(0, measured ? Number(text) || 0 : Math.round(Number(text) || 0));
     const details = {
       name: name.trim(),
       unit,
       price: toMinor(price),
-      costPrice: costPrice === '' ? null : toMinor(costPrice),
+      costPrice: costPrice === '' ? null : Math.max(0, toMinor(costPrice)),
       category,
       emoji: emoji.trim(),
       photo,
@@ -178,7 +190,23 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
         <label>
           {t('Barcode')}
           <div className="input-with-button">
-            <input value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder={t('optional')} />
+            <input
+              value={barcode}
+              onChange={(e) => {
+                setBarcode(e.target.value);
+                setBarcodeNote('');
+              }}
+              onBlur={(e) => void checkBarcode(e.target.value)}
+              // A USB scanner types the code and presses Enter: that must
+              // not save a half-filled form.
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void checkBarcode(e.currentTarget.value);
+                }
+              }}
+              placeholder={t('optional')}
+            />
             <button type="button" className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
               📷
             </button>

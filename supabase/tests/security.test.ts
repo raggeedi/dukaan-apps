@@ -159,6 +159,25 @@ describe('a cashier (worker logged in on their own phone)', () => {
     expect(row.staff_id).toBe(cashierStaffA);
   });
 
+  it("can save a sale that uses up a client's own money (two book entries, one marked)", async () => {
+    const sale = id();
+    await as(cashierA, `insert into sales (id, shop_id, customer_id, total, paid_by, cash_given, book_change) values ($1, $2, $3, 5500, 'cash', 2000, 3500)`, [
+      sale,
+      shopA,
+      customerA,
+    ]);
+    // The paid_by word must match src/sales/saleMoney.ts USED_CREDIT.
+    await as(cashierA, `insert into credit_entries (id, shop_id, customer_id, amount, sale_id, paid_by) values ($1, $2, $3, 1000, $4, 'usedcredit')`, [
+      id(),
+      shopA,
+      customerA,
+      sale,
+    ]);
+    await as(cashierA, `insert into credit_entries (id, shop_id, customer_id, amount, sale_id) values ($1, $2, $3, 2500, $4)`, [id(), shopA, customerA, sale]);
+    const rows = await as<{ n: string }>(ownerA, 'select count(*) as n from credit_entries where sale_id = $1', [sale]);
+    expect(Number(rows[0].n)).toBe(2);
+  });
+
   it('cannot write a fake buying price into a sale', async () => {
     const sale = id();
     const item = id();

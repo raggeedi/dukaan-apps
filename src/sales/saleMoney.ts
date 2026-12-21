@@ -27,3 +27,27 @@ export function saleMoney(sale: SaleMoneyInput) {
   const bookChange = isClient ? sale.total - kept : 0;
   return { change, kept, bookChange };
 }
+
+// A client's own money (left with the shop on an earlier sale) used up on a
+// sale is saved in the book as its own entry, marked with this word in
+// `paid_by`. It is not new credit: the client owes nothing for it. Reports,
+// receipts and the client's history leave it out of "Sold on credit" / "Owes".
+export const USED_CREDIT = 'usedcredit';
+
+// The book entries one sale makes: the client's money used up (marked), and
+// what is new in the book: + they owe it, − they left extra with the shop.
+// Together they add up to bookChange, so the balance is the same as before.
+export function bookEntries(bookChange: number, clientCredit: number) {
+  const used = Math.max(0, clientCredit);
+  const entries: { amount: number; paidBy: string | null }[] = [];
+  if (used > 0) entries.push({ amount: used, paidBy: USED_CREDIT });
+  if (bookChange - used !== 0) entries.push({ amount: bookChange - used, paidBy: null });
+  return entries;
+}
+
+// SQL: how much of sale `s` is new credit (the client owes it), leaving out
+// the client's own money used up on it. Old sales have no marked entry, so
+// for them it is book_change, as before.
+export const owedSql = (s = 's') =>
+  `(COALESCE(${s}.book_change, 0) - COALESCE((SELECT SUM(u.amount) FROM credit_entries u
+     WHERE u.sale_id = ${s}.id AND u.paid_by = '${USED_CREDIT}'), 0))`;

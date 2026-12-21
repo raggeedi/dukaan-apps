@@ -13,6 +13,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
+import { owedSql } from '../sales/saleMoney';
 import { receiptSettings } from '../receipts/receiptSettings';
 
 // The periods you can pick, and how many days back each one starts.
@@ -50,7 +51,9 @@ type RecentRow = {
   paid_by: string;
   created_at: string;
   customer_name: string | null;
-  book_change: number;
+  // New credit on this sale (+ the client owes it, − they left extra);
+  // their own money used up on it is not counted.
+  owed: number;
 };
 
 // How many products of a sale show before "+N more".
@@ -126,8 +129,9 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const { data: summaryRows } = useQuery<Summary>(
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
-            COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
+            -- new credit only: a client's own money used up is not "sold on credit"
+            COALESCE(SUM(MAX(${owedSql()}, 0)), 0) AS credit_given
+     FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [start, end],
   );
 
@@ -153,8 +157,8 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   //    Items without a buying price are left out and counted separately.
   const { data: profitRows } = useQuery<ProfitRow>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
-            -- items without a buying price: pieces one by one, a kg line counts as 1
-            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit = 'kg' THEN 1 ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
+            -- items without a buying price: pieces one by one, a kg / metre / yard line counts as 1
+            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN 1 ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
      LEFT JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
@@ -188,7 +192,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   // 6. The last ten sales (or all sales of a picked day), with the client's name (empty for walk-ins)
   //    and who made the sale.
   const { data: recent } = useQuery<RecentRow>(
-    `SELECT s.id, s.total, s.paid_by, s.created_at, COALESCE(s.book_change, 0) AS book_change,
+    `SELECT s.id, s.total, s.paid_by, s.created_at, ${owedSql()} AS owed,
             c.name AS customer_name, st.name AS staff_name,
             (SELECT group_concat(${itemLabelSql()}, ', ')
              FROM sale_items i JOIN products p ON p.id = i.product_id
@@ -197,7 +201,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     ORDER BY datetime(s.created_at) DESC
+     ORDER BY julianday(s.created_at) DESC
      LIMIT ?`,
     [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );
@@ -374,17 +378,17 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                 <small>
                   {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
                   {/* On credit: how much came in then, and how much is owed. */}
-                  {r.book_change > 0 && r.book_change < r.total && (
+                  {r.owed > 0 && r.owed < r.total && (
                     <span className="c-amb part-paid">
-                      {t('paid {paid} · owes {owes}', { paid: formatMoney(r.total - r.book_change), owes: formatMoney(r.book_change) })}
+                      {t('paid {paid} · owes {owes}', { paid: formatMoney(r.total - r.owed), owes: formatMoney(r.owed) })}
                     </span>
                   )}
-                  {r.book_change > 0 && r.book_change >= r.total ? ` · ${t('on credit')}` : ''}
+                  {r.owed > 0 && r.owed >= r.total ? ` · ${t('on credit')}` : ''}
                   {r.items && <SaleItems items={r.items} />}
                   {r.staff_name && <span className="by-staff">{t('by {name}', { name: staffName(r.staff_name) })}</span>}
                 </small>
               </span>
-              <strong className={r.book_change > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>
+              <strong className={r.owed > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>
               {receiptsOn && (
                 <button className="receipt-mini" aria-label={t('Receipt')} onClick={() => setReceiptOf(r.id)}>
                   🧾

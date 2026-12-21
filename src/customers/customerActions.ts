@@ -5,7 +5,7 @@ export async function addCustomer(name: string, phone: string) {
   const { id } = await db.get<{ id: string }>('SELECT uuid() AS id');
   await db.execute(
     `INSERT INTO customers (id, shop_id, name, phone, created_at)
-     VALUES (?, ?, ?, ?, datetime('now'))`,
+     VALUES (?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [id, shopId(), name, phone || null],
   );
   return id;
@@ -16,7 +16,40 @@ export async function addCustomer(name: string, phone: string) {
 export async function recordRepayment(customerId: string, amount: number, paidBy: string) {
   await db.execute(
     `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [shopId(), customerId, -amount, paidBy, currentStaffId()],
   );
+}
+
+// Gives back money the shop held for a client (they left extra before).
+// Saved as a + entry with no sale: their balance goes back up towards 0, and
+// the Report counts it as money that went out of the drawer.
+export async function recordGiveBack(customerId: string, amount: number, paidBy: string) {
+  await db.execute(
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+    [shopId(), customerId, amount, paidBy, currentStaffId()],
+  );
+}
+
+// Fixes a client's name or phone (owner only; the online database refuses it from workers).
+export async function updateCustomer(customerId: string, name: string, phone: string) {
+  await db.execute('UPDATE customers SET name = ?, phone = ? WHERE id = ?', [name, phone || null, customerId]);
+}
+
+// Deletes a client added by mistake (a double, a typo). Only a client with no
+// sales, book entries or orders: their history must never disappear. Returns
+// false (and deletes nothing) when the client has any.
+export async function deleteCustomer(customerId: string) {
+  return db.writeTransaction(async (tx) => {
+    const { used } = await tx.get<{ used: number }>(
+      `SELECT (SELECT count(*) FROM sales WHERE customer_id = ?)
+            + (SELECT count(*) FROM credit_entries WHERE customer_id = ?)
+            + (SELECT count(*) FROM orders WHERE customer_id = ?) AS used`,
+      [customerId, customerId, customerId],
+    );
+    if (used > 0) return false;
+    await tx.execute('DELETE FROM customers WHERE id = ?', [customerId]);
+    return true;
+  });
 }

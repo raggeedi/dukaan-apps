@@ -41,3 +41,50 @@ test('a delivery adds to stock', async ({ page }) => {
   await add.click();
   await expect(page.locator('.stock-row', { hasText: 'Soap bar' })).toContainText(`${18 + n}in stock`);
 });
+
+test('in Somali, products show and are found by their Somali name on Sell and Stock', async ({ page }) => {
+  const errors = await openApp(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: 'Soomaali' }).first().click();
+  await expect(page.locator('nav')).toContainText('Iib');
+
+  // Sell: "Digir" (Beans) is found by the name the screen shows.
+  await page.locator('nav button').nth(0).click();
+  await page.getByPlaceholder('Magac ama baarkood').fill('digir');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card').first()).toContainText('Digir');
+
+  // Stock shows the same name, and finds it the same way.
+  await page.locator('nav button').nth(2).click();
+  await expect(page.locator('.stock-row', { hasText: 'Digir' })).toBeVisible();
+  await expect(page.locator('.stock-row', { hasText: 'Beans' })).toHaveCount(0);
+  await page.getByPlaceholder('Magac ama baarkood').fill('digir');
+  await expect(page.locator('.stock-row')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('a product changed from yards to pieces: the cart rounds it to whole pieces', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  await page.locator('.add-product-bar').click();
+  await page.getByLabel('Name').fill('Test Carpet');
+  await page.locator('.unit-grid button', { hasText: 'Yard' }).click();
+  await page.getByLabel(/Price for 1 yard/).fill('12000');
+  await page.getByLabel(/Starting stock/).fill('40');
+  await page.getByRole('button', { name: 'Save product' }).click();
+
+  await tab(page, 'Sell');
+  await product(page, 'Test Carpet').click();
+  await page.getByLabel('or type the yards').fill('2.5');
+  await page.getByRole('button', { name: /Add 2½ yards/ }).click();
+
+  await tab(page, 'Stock');
+  await page.locator('.stock-row', { hasText: 'Test Carpet' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.locator('.unit-grid button', { hasText: 'Piece' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await tab(page, 'Sell');
+  await expect(page.locator('.cart-bar')).toContainText('3 items');
+  await expect(page.locator('.cart-bar')).toContainText('36,000');
+});

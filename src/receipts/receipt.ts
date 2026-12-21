@@ -5,6 +5,7 @@ import { foodName } from '../lib/foodNames';
 import { lineTotal, qtyNice, isMeasuredUnit } from '../lib/units';
 import { staffName } from '../lib/staffName';
 import { t, tWord } from '../i18n/i18n';
+import { USED_CREDIT } from '../sales/saleMoney';
 import { receiptSettings, type ReceiptSettings } from './receiptSettings';
 
 // One sale, ready to print or send: everything a receipt shows.
@@ -25,7 +26,8 @@ export type Receipt = {
   paidAmount: number | null;
   cashGiven: number | null; // handed over: cash, or a part paid by phone money (in paidCurrency when set)
   change: number; // handed back (in paidCurrency when set)
-  bookChange: number; // + you demand it from the client, − the client demands it
+  bookChange: number; // new in the book: + you demand it from the client, − the client demands it
+  creditUsed?: number; // the client's own money (left before) used up on this sale
 };
 
 type SaleRow = {
@@ -70,6 +72,11 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     [saleId],
   );
   const shop = await db.getOptional<{ name: string | null }>('SELECT name FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
+  // The client's own money used up on this sale: not "still to pay".
+  const used = await db.get<{ used: number }>(
+    'SELECT COALESCE(SUM(amount), 0) AS used FROM credit_entries WHERE sale_id = ? AND paid_by = ?',
+    [saleId, USED_CREDIT],
+  );
   const main = currencyCode();
   const foreign = sale.paid_currency && sale.paid_rate ? sale.paid_currency : null;
   const toPaid = (n: number) => (foreign ? inPaidMoney(n, main, foreign, sale.paid_rate!) : n);
@@ -98,7 +105,8 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     // Phone money also saves cash_given when a client paid only part of the bill.
     cashGiven: sale.paid_by === 'cash' || sale.cash_given != null ? (foreign ? sale.paid_amount : sale.cash_given) : null,
     change: toPaid(sale.change_given ?? 0),
-    bookChange: sale.book_change ?? 0,
+    bookChange: (sale.book_change ?? 0) - used.used,
+    creditUsed: used.used,
   };
 }
 
@@ -138,6 +146,7 @@ export function receiptRows(r: Receipt): Row[] {
     if (!r.paidCurrency) rows.push({ kind: 'pair', left: r.method, right: money(r.cashGiven) });
     if (r.change > 0) rows.push({ kind: 'pair', left: t('Change given'), right: money(r.change, r.paidCurrency) });
   }
+  if (r.creditUsed) rows.push({ kind: 'pair', left: t('Your money with the shop'), right: money(-r.creditUsed) });
   if (r.bookChange > 0) rows.push({ kind: 'pair', left: t('Still to pay'), right: money(r.bookChange) });
   if (r.bookChange < 0) rows.push({ kind: 'pair', left: t('Left with the shop'), right: money(-r.bookChange) });
   if (r.footer) {
@@ -166,6 +175,7 @@ export function receiptMessage(r: Receipt): string {
   else pay.push(`${t('Paid with')} ${r.method}`);
   if (r.change > 0) pay.push(`${t('Change given')} ${money(r.change, r.paidCurrency)}`);
   out.push(pay.join(' · '));
+  if (r.creditUsed) out.push(`${t('Your money with the shop')}: ${money(-r.creditUsed)}`);
   if (r.bookChange > 0) out.push(`${t('Still to pay')}: ${money(r.bookChange)}`);
   if (r.bookChange < 0) out.push(`${t('Left with the shop')}: ${money(-r.bookChange)}`);
   if (r.footer || r.phone) out.push('');

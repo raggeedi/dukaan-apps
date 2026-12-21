@@ -23,8 +23,13 @@ test('a new client pays part, the rest goes in the book, then pays it back', asy
   await expect(row).toContainText('4,000');
   await row.click();
 
+  // A typo (more than she owes) is pointed out before saving.
+  await page.getByPlaceholder('Amount paid').fill('40000');
+  await expect(page.getByText(/more than they owe. .*36,000 will be kept/)).toBeVisible();
+
   // She pays 1,500 back.
   await page.getByPlaceholder('Amount paid').fill('1500');
+  await expect(page.getByText(/more than they owe/)).toHaveCount(0);
   await page.getByRole('button', { name: /Save payment/ }).click();
   await expect(page.locator('.sheet')).toContainText('2,500');
   await page.getByRole('button', { name: 'Close' }).click();
@@ -58,6 +63,81 @@ test('a client who pays too much leaves money with the shop for next time', asyn
   await page.getByRole('button', { name: /Client/ }).click();
   await page.getByRole('button', { name: /Test Omar/ }).click();
   await expect(page.getByText(/Left to pay now: .*700/)).toBeVisible();
+
+  // What "Sold on credit" says before (the demo shop has its own sales).
+  await page.getByRole('button', { name: 'Back to cart' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await tab(page, 'Report');
+  const creditBefore = await page.locator('.kpi.credit strong').textContent();
+  await tab(page, 'Sell');
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: /Test Omar/ }).click();
+
+  // He pays the 700 left. His own money is used, so he owes nothing.
+  await page.getByRole('button', { name: 'Exact' }).click();
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  await expect(page.getByText(/Sale of .*5,500 saved/)).toBeVisible();
+
+  // The Report does not call his own money "sold on credit" or say he owes it.
+  await tab(page, 'Report');
+  await expect(page.locator('.kpi.credit strong')).toHaveText(creditBefore ?? '');
+  const sale = page.locator('.history-row', { hasText: 'Test Omar' }).first();
+  await expect(sale).toContainText('5,500');
+  await expect(sale).not.toContainText(/owes|on credit/);
+
+  // His page: the money he left was used, the book is clear, nothing owed.
+  await tab(page, 'Credit');
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await page.locator('.stock-row', { hasText: 'Test Omar' }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('Clear');
+  const used = page.locator('.history-entry', { hasText: 'Used the money they left' });
+  await expect(used).toContainText(/Bill .*5,500/);
+  await expect(used).toContainText(/Paid .*700 · Cash/);
+  await expect(used).not.toContainText('Owes');
+  await expect(used).toContainText(/Left after this: .*0/);
+});
+
+test('a client with money left pays less than the rest: only the new part is owed', async ({ page }) => {
+  await openApp(page);
+  // Leaves 1,000 with the shop.
+  await product(page, 'Matchbox').click(); // 200
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: '+ Add new client' }).click();
+  await page.getByPlaceholder('Client name').fill('Test Ali');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  for (const k of ['1', '2', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · Client demands .*1,000/ }).click();
+  await expect(page.getByText(/Client demands .*1,000/)).toBeVisible();
+
+  // Buys bread (5,500): 1,000 of his money is used, he pays 2,000, owes 2,500.
+  await product(page, 'Bread').click();
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: /Test Ali/ }).click();
+  for (const k of ['2', '0', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · You demand .*2,500/ }).click();
+  await expect(page.getByText(/Sale saved · You demand .*2,500/)).toBeVisible();
+
+  await tab(page, 'Report');
+  await expect(page.locator('.history-row', { hasText: 'Test Ali' }).filter({ hasText: 'Bread' })).toContainText(/paid .*3,000 · owes .*2,500/);
+
+  await tab(page, 'Credit');
+  const row = page.locator('.stock-row', { hasText: 'Test Ali' });
+  await expect(row).toContainText('2,500');
+  await row.click();
+  const owed = page.locator('.history-entry', { hasText: 'Bought on credit' }).first();
+  await expect(owed).toContainText(/Owes .*2,500/);
+  await expect(page.locator('.history-entry', { hasText: 'Used the money they left' })).toContainText('1,000');
+  // Newest first: what he owes is on top, his own money used just below it.
+  await expect(page.locator('.history-entry').nth(0)).toContainText('Bought on credit');
+  await expect(page.locator('.history-entry').nth(0)).toContainText(/Left after this: .*2,500/);
+  await expect(page.locator('.history-entry').nth(1)).toContainText('Used the money they left');
+  await expect(page.locator('.history-entry').nth(1)).toContainText(/Left after this: .*0$/);
 });
 
 test('a client pays only part by phone money: the book shows the bill, what came and what is left', async ({ page }) => {
@@ -91,5 +171,62 @@ test('a client pays only part by phone money: the book shows the bill, what came
   // The Report: the sale says how much came and how much is owed.
   await tab(page, 'Report');
   await expect(page.locator('.history-row', { hasText: 'Test Asha' })).toContainText(/paid .*6,000 · owes .*3,000/);
+  expect(errors).toEqual([]);
+});
+
+test('the owner gives back money a client left, and fixes their phone', async ({ page }) => {
+  const errors = await openApp(page);
+  await product(page, 'Matchbox').click(); // 200
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: '+ Add new client' }).click();
+  await page.getByPlaceholder('Client name').fill('Test Nuur');
+  await page.getByPlaceholder('Phone (optional)').fill('0700000001');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('button', { name: '5,000', exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · Client demands .*4,800/ }).click();
+  await expect(page.getByText(/Client demands .*4,800/)).toBeVisible();
+
+  await tab(page, 'Credit');
+  await page.locator('.stock-row', { hasText: 'Test Nuur' }).click();
+
+  // Give back 3,000 of the 4,800 in cash.
+  await page.getByPlaceholder('Amount given back').fill('3000');
+  await page.getByRole('button', { name: /Give back · .*3,000/ }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('1,800');
+  await expect(page.locator('.history-entry', { hasText: 'Given back · Cash' })).toContainText('3,000');
+
+  // More than the shop holds can't be given.
+  await page.getByPlaceholder('Amount given back').fill('9000');
+  await expect(page.getByText(/only holds .*1,800/)).toBeVisible();
+
+  // Fix the phone number.
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.getByPlaceholder('Phone (optional)').fill('0700999888');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await expect(page.locator('.sheet')).toContainText('0700999888');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.stock-row', { hasText: 'Test Nuur' })).toContainText('0700999888');
+  expect(errors).toEqual([]);
+});
+
+test('a client added by mistake can be deleted, but not one with history', async ({ page }) => {
+  const errors = await openApp(page);
+  await tab(page, 'Credit');
+  await page.getByRole('button', { name: '+ New client' }).click();
+  await page.getByLabel('Name').fill('Test Double');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await page.locator('.stock-row', { hasText: 'Test Double' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.getByRole('button', { name: /Delete client/ }).click();
+  await page.getByRole('button', { name: /Yes, delete Test Double/ }).click();
+  await expect(page.locator('.stock-row', { hasText: 'Test Double' })).toHaveCount(0);
+
+  // A client with sales has no Delete.
+  await page.locator('.stock-row', { hasText: 'Sarah Nakato' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await expect(page.getByRole('button', { name: /Delete client/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

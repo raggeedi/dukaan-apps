@@ -8,6 +8,7 @@ import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
 import { isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
+import { foodName, foodNameSql } from '../lib/foodNames';
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
@@ -27,10 +28,10 @@ export function StockScreen() {
     `SELECT p.*, COALESCE(SUM(m.qty_change), 0) AS on_hand
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
-     WHERE p.name LIKE ? AND p.archived_at IS NULL
+     WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?) AND p.archived_at IS NULL
      GROUP BY p.id
-     ORDER BY on_hand <= p.low_stock_at DESC, p.name`,
-    [`%${search}%`],
+     ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
+    [`%${search}%`, `%${search}%`, search.trim()],
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);
@@ -59,7 +60,7 @@ export function StockScreen() {
         <input
           className="search"
           type="search"
-          placeholder={t('Search products')}
+          placeholder={t('Name or barcode')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -85,7 +86,7 @@ export function StockScreen() {
             <div className="buy-row" key={p.id}>
               <ProductPic product={p} />
               <span className="buy-row-text">
-                {p.name}
+                {foodName(p.name)}
                 <small>{p.on_hand <= 0 ? t('None left') : t('Only {qty} left', { qty: stockText(p.on_hand, p.unit) })}</small>
               </span>
               <button onClick={() => setSelected(p)}>{t('Restock')}</button>
@@ -100,7 +101,7 @@ export function StockScreen() {
           <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
             <ProductPic product={p} className="product-emoji small" />
             <span className="stock-row-text">
-              <strong>{p.name}</strong>
+              <strong>{foodName(p.name)}</strong>
               <span>
                 <Money amount={p.price ?? 0} size={14} />
                 {isMeasured(p) && ` / ${unitWord(1, p.unit)}`}

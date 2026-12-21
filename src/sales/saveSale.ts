@@ -2,7 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
-import { saleMoney } from './saleMoney';
+import { bookEntries, saleMoney } from './saleMoney';
 
 export type SaleInput = {
   lines: CartLine[];
@@ -30,7 +30,8 @@ export type SaleInput = {
 //   1. one `sales` row (the receipt),
 //   2. one `sale_items` row per product in the cart,
 //   3. one `stock_moves` row per product, taking it out of stock,
-//   4. for a client, one `credit_entries` row if the book changes:
+//   4. for a client, `credit_entries` rows if the book changes:
+//        +  the client's own money (left before) used up on this sale, marked,
 //        +  the client paid less: you demand the rest from them,
 //        -  the client paid more and left it: they demand it from you.
 // writeTransaction means all of them are saved, or none if something fails.
@@ -45,18 +46,19 @@ export async function saveSale(sale: SaleInput) {
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id,
          paid_currency, paid_amount, paid_rate, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
       [
         saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId(),
         sale.paidCurrency ?? null, sale.paidAmount ?? null, sale.paidRate ?? null,
       ],
     );
 
-    if (bookChange !== 0) {
+    // The client's own money used up (if any) and what is new in the book.
+    for (const entry of sale.customerId ? bookEntries(bookChange, sale.clientCredit) : []) {
       await tx.execute(
-        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
-        [shopId(), sale.customerId, bookChange, saleId, currentStaffId()],
+        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, paid_by, staff_id, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+        [shopId(), sale.customerId, entry.amount, saleId, entry.paidBy, currentStaffId()],
       );
     }
 
@@ -69,7 +71,7 @@ export async function saveSale(sale: SaleInput) {
       if (sale.noStock) continue;
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, 'sale', ?, datetime('now'))`,
+         VALUES (uuid(), ?, ?, ?, 'sale', ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
         [shopId(), line.product.id, -line.qty, currentStaffId()],
       );
     }

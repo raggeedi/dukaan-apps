@@ -92,6 +92,14 @@ describe('receipt', () => {
     expect(lines).toContain('Still to pay' + ' '.repeat(14) + '$19.80');
   });
 
+  it("shows the client's own money used, and does not call it still to pay", () => {
+    const r = sale({ customerName: 'Asha', cashGiven: 980, change: 0, bookChange: 0, creditUsed: 2000 });
+    const lines = receiptLines(receiptRows(r), 58);
+    expect(lines.some((l) => l.startsWith('Your money with the shop') && l.endsWith('-$20.00'))).toBe(true);
+    expect(lines.some((l) => l.startsWith('Still to pay'))).toBe(false);
+    expect(receiptMessage(r)).toContain('Your money with the shop: -$20.00');
+  });
+
   it('writes a WhatsApp message', () => {
     const text = receiptMessage(sale());
     expect(text).toContain('*Dukaanka Hodan* 🧾');
