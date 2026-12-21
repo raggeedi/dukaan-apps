@@ -803,6 +803,9 @@ export const SO = {
   "Change given": "Baaqi",
   "Still to pay": "Weli la bixinayo",
   "Left with the shop": "Dukaanka loogu reebay",
+  "Your money with the shop": "Lacagtaada dukaanka u taal",
+  "Used the money they left": "Lacagtii uu dhigtay ayaa la isticmaalay",
+  "paid with {money} you left with us": "lagu bixiyay {money} oo aad noo dhigatay",
   "Tap 🧾 on a sale to send or print its receipt.": "Taabo 🧾 iib kasta si aad rasiidkiisa u dirto ama u daabacdo.",
   // Part payments: a client pays only part, by cash or phone money.
   "How much came by {method}?": "Intee ayaa {method} ku timid?",

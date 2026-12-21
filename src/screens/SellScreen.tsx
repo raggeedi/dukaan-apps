@@ -32,6 +32,7 @@ import { OrderChangedError, OrderClosedError, addToOrder, closeAsPaid, orderCart
 import { lineTotal } from '../lib/units';
 import type { CartLine } from '../cart/useCart';
 import { reportError } from '../lib/errorReports';
+import { USED_CREDIT } from '../sales/saleMoney';
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
@@ -119,8 +120,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // A restaurant has no stock: the third box shows what clients owe from today.
   const { data: creditRows } = useQuery<{ credit: number }>(
     `SELECT COALESCE(SUM(amount), 0) AS credit FROM credit_entries
-     WHERE sale_id IS NOT NULL AND amount > 0 AND datetime(created_at) >= ?`,
-    [todayStart],
+     WHERE sale_id IS NOT NULL AND amount > 0 AND COALESCE(paid_by, '') != ? AND datetime(created_at) >= ?`,
+    [USED_CREDIT, todayStart],
   );
   // The chips on top: only the categories this shop really uses (a restaurant's
   // are the groups on its Menu), so a shop never sees 14 empty tabs.
@@ -160,7 +161,12 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
 
   // A barcode scanner on a computer types the code and presses Enter.
   // Anywhere on the screen: put that product in the cart.
-  useScannerKeys((code) => void gotBarcode(code), !restaurant);
+  // Not while the checkout, a form or another panel is open: the scan would
+  // change the cart behind it (or belong in the form's barcode box).
+  useScannerKeys(
+    (code) => void gotBarcode(code),
+    !restaurant && panel !== 'checkout' && !adding && !weighing && !scanning && !receiptFor,
+  );
 
   // Enter in the search box (a scanner typing there, or a typed barcode):
   // a product with exactly that barcode goes in the cart and the box empties.

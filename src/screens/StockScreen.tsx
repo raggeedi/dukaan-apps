@@ -27,10 +27,10 @@ export function StockScreen() {
     `SELECT p.*, COALESCE(SUM(m.qty_change), 0) AS on_hand
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
-     WHERE p.name LIKE ? AND p.archived_at IS NULL
+     WHERE (p.name LIKE ? OR p.barcode = ?) AND p.archived_at IS NULL
      GROUP BY p.id
-     ORDER BY on_hand <= p.low_stock_at DESC, p.name`,
-    [`%${search}%`],
+     ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
+    [`%${search}%`, search.trim()],
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);
@@ -59,7 +59,7 @@ export function StockScreen() {
         <input
           className="search"
           type="search"
-          placeholder={t('Search products')}
+          placeholder={t('Name or barcode')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

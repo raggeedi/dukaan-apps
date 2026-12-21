@@ -2,7 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
-import { saleMoney } from './saleMoney';
+import { bookEntries, saleMoney } from './saleMoney';
 
 export type SaleInput = {
   lines: CartLine[];
@@ -30,7 +30,8 @@ export type SaleInput = {
 //   1. one `sales` row (the receipt),
 //   2. one `sale_items` row per product in the cart,
 //   3. one `stock_moves` row per product, taking it out of stock,
-//   4. for a client, one `credit_entries` row if the book changes:
+//   4. for a client, `credit_entries` rows if the book changes:
+//        +  the client's own money (left before) used up on this sale, marked,
 //        +  the client paid less: you demand the rest from them,
 //        -  the client paid more and left it: they demand it from you.
 // writeTransaction means all of them are saved, or none if something fails.
@@ -52,11 +53,12 @@ export async function saveSale(sale: SaleInput) {
       ],
     );
 
-    if (bookChange !== 0) {
+    // The client's own money used up (if any) and what is new in the book.
+    for (const entry of sale.customerId ? bookEntries(bookChange, sale.clientCredit) : []) {
       await tx.execute(
-        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
-        [shopId(), sale.customerId, bookChange, saleId, currentStaffId()],
+        `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, paid_by, staff_id, created_at)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, datetime('now'))`,
+        [shopId(), sale.customerId, entry.amount, saleId, entry.paidBy, currentStaffId()],
       );
     }
 

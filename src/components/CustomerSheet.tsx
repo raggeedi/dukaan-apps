@@ -10,6 +10,7 @@ import {
   entryLabel,
   groupByDay,
   historySql,
+  isUsedCredit,
   leftAfter,
   sendCreditReminder,
   type HistoryEntry,
@@ -36,6 +37,9 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const balance = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
   // What was left in the book after each entry, by entry id.
   const left = new Map(leftAfter(entries).map((v, i) => [entries[i].id, v]));
+  // A sale can have two entries: the client's own money used up, and what
+  // they still owe (or left extra). The bill is shown once, on the second.
+  const saleHasOther = (e: HistoryEntry) => entries.some((o) => o.sale_id === e.sale_id && o.id !== e.id && !isUsedCredit(o));
   // Paid back in other money (Sh.So in a dollar shop): typed in that money,
   // saved in the shop's money at today's rate.
   const main = currencyCode();
@@ -148,13 +152,13 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                     </strong>
                     {e.items && <small>{e.items}</small>}
                   </span>
-                  <span className={e.amount > 0 ? 'amount you-demand' : 'amount paid'}>
+                  <span className={e.amount > 0 && !isUsedCredit(e) ? 'amount you-demand' : 'amount paid'}>
                     {e.amount > 0 ? '+' : '−'}
                     {formatMoney(Math.abs(e.amount))}
                   </span>
                 </div>
                 {/* A sale: the whole bill, what they paid then and how, and what they owe. */}
-                {e.sale_id && e.bill != null && (
+                {e.sale_id && e.bill != null && !(isUsedCredit(e) && saleHasOther(e)) && (
                   <div className="bill-pills">
                     <span>{t('Bill {money}', { money: formatMoney(e.bill) })}</span>
                     {(e.paid_then ?? 0) > 0 && (
@@ -162,7 +166,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                         {t('Paid {money}', { money: formatMoney(e.paid_then ?? 0) })} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
                       </span>
                     )}
-                    {e.amount > 0 && <span className="owes">{t('Owes {money}', { money: formatMoney(e.amount) })}</span>}
+                    {e.amount > 0 && !isUsedCredit(e) && <span className="owes">{t('Owes {money}', { money: formatMoney(e.amount) })}</span>}
                   </div>
                 )}
                 <small className="left-after">{t('Left after this: {money}', { money: formatMoney(left.get(e.id) ?? 0) })}</small>

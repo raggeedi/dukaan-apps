@@ -5,6 +5,7 @@ import { countryById, countryOfShop } from '../lib/countries';
 import { formatDay, parseDbTime } from '../lib/dates';
 import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
+import { USED_CREDIT } from '../sales/saleMoney';
 
 // One line of a client's credit history, with what they bought when it was a sale.
 export type HistoryEntry = {
@@ -60,7 +61,7 @@ export function leftAfter(entries: HistoryEntry[]) {
 // A sale bought on credit where the client paid part then: "Bill $36.90 ·
 // you paid $20.00 cash · left $16.90". Empty when they paid nothing then.
 export function partPaidText(e: HistoryEntry) {
-  if (!e.sale_id || e.amount <= 0 || e.bill == null || !e.paid_then || e.paid_then <= 0) return '';
+  if (!e.sale_id || isUsedCredit(e) || e.amount <= 0 || e.bill == null || !e.paid_then || e.paid_then <= 0) return '';
   return t('Bill {bill} · you paid {paid} {method} · left {left}', {
     bill: formatMoney(e.bill),
     paid: formatMoney(e.paid_then),
@@ -69,9 +70,14 @@ export function partPaidText(e: HistoryEntry) {
   });
 }
 
+// The client's own money (left with the shop before) used up on a sale.
+// It brings the balance back up, but they owe nothing for it.
+export const isUsedCredit = (e: HistoryEntry) => !!e.sale_id && e.paid_by === USED_CREDIT;
+
 // Plain words for one entry, used on the page and in the message.
 export function entryLabel(e: HistoryEntry) {
   if (!e.sale_id) return `${t('Paid')} · ${methodName(e.paid_by)}`;
+  if (isUsedCredit(e)) return t('Used the money they left');
   return e.amount > 0 ? t('Bought on credit') : t('Paid extra on a sale');
 }
 
@@ -97,6 +103,7 @@ export function reminderText(shopName: string, clientName: string, balance: numb
       const money = formatMoney(Math.abs(e.amount));
       const bought = e.items ? `${e.items} → ` : '';
       if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
+      else if (isUsedCredit(e)) lines.push(bought + t('paid with {money} you left with us', { money }));
       else if (e.amount > 0 && partPaidText(e)) lines.push(e.items ? `${e.items}\n${partPaidText(e)}` : partPaidText(e));
       else if (e.amount > 0) lines.push(bought + t('on credit {money}', { money }));
       else lines.push(bought + t('you paid {money} extra', { money }));

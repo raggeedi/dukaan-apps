@@ -12,6 +12,7 @@ import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
+import { owedSql } from '../sales/saleMoney';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -30,8 +31,8 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
   const { data: totalsRows } = useQuery<Totals>(
     `SELECT COUNT(*) AS count,
             COALESCE(SUM(total), 0) AS sales,
-            COALESCE(SUM(CASE WHEN book_change > 0 THEN book_change ELSE 0 END), 0) AS credit_given
-     FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
+            COALESCE(SUM(MAX(${owedSql()}, 0)), 0) AS credit_given
+     FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [start, end],
   );
   // Money that came in, per method: what was kept from sales plus credit paid back.

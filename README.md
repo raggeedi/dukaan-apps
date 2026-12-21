@@ -90,7 +90,9 @@ row in `credit_entries`, and the balance is the sum of their rows:
 - `+4,500` when a client pays less than the total: **you demand** it from them.
 - `-2,000` when they pay you back, or pay extra and leave it with you.
 - Below zero means **the client demands** that money from you. It is taken off
-  their next purchase automatically.
+  their next purchase automatically. That is saved as its own `+` entry marked
+  `paid_by = 'usedcredit'`: it is not new credit, so the Report's "Sold on
+  credit", the receipt's "Still to pay" and the client's "Owes" leave it out.
 - Walk-in buyers have no book: they pay in full and get their change.
 
 ## How the report works

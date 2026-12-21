@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { saleMoney } from './saleMoney';
+import { USED_CREDIT, bookEntries, saleMoney } from './saleMoney';
 
 const walkIn = { customerId: null, clientCredit: 0, keepExtra: true };
 const client = { customerId: 'c1', clientCredit: 0, keepExtra: true };
@@ -35,5 +35,40 @@ describe('the money of a sale', () => {
     expect(saleMoney({ ...client, clientCredit: 500, total: 500, paidBy: 'cash', cashGiven: 0 })).toEqual({ change: 0, kept: 0, bookChange: 500 });
     // Buys 3,000 with 1,000 held, pays the 2,000 left by phone.
     expect(saleMoney({ ...client, clientCredit: 1000, total: 3000, paidBy: 'evc', cashGiven: null })).toEqual({ change: 0, kept: 2000, bookChange: 1000 });
+  });
+});
+
+describe('the book entries of a sale', () => {
+  it('nothing in the book: no entries', () => {
+    expect(bookEntries(0, 0)).toEqual([]);
+  });
+
+  it('a client owes the rest: one entry', () => {
+    expect(bookEntries(3500, 0)).toEqual([{ amount: 3500, paidBy: null }]);
+  });
+
+  it("the client's own money used up is its own marked entry, not new credit", () => {
+    // Had 4,800 with the shop, bought 5,500, paid the 700 left.
+    const money = saleMoney({ ...client, total: 5500, paidBy: 'cash', cashGiven: 700, clientCredit: 4800 });
+    expect(money.bookChange).toBe(4800);
+    expect(bookEntries(money.bookChange, 4800)).toEqual([{ amount: 4800, paidBy: USED_CREDIT }]);
+  });
+
+  it('own money used, and the client still owes part', () => {
+    // Had 1,000, bought 5,500, paid 2,000: owes 2,500.
+    const money = saleMoney({ ...client, total: 5500, paidBy: 'cash', cashGiven: 2000, clientCredit: 1000 });
+    expect(bookEntries(money.bookChange, 1000)).toEqual([
+      { amount: 1000, paidBy: USED_CREDIT },
+      { amount: 2500, paidBy: null },
+    ]);
+  });
+
+  it('own money used, and the client leaves extra again', () => {
+    // Had 2,000, bought 5,000, paid 4,000 and kept the extra 1,000 in the book.
+    const money = saleMoney({ ...client, total: 5000, paidBy: 'cash', cashGiven: 4000, clientCredit: 2000 });
+    expect(bookEntries(money.bookChange, 2000)).toEqual([
+      { amount: 2000, paidBy: USED_CREDIT },
+      { amount: -1000, paidBy: null },
+    ]);
   });
 });
