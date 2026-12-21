@@ -87,12 +87,13 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
     // A barcode another product has: say so first. A second tap saves anyway.
     if (!barcodeNote && (await checkBarcode(barcode))) return;
     // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
-    const amount = (text: string) => (measured ? Number(text) || 0 : Math.round(Number(text) || 0));
+    // Never below 0: a "-" typed by mistake must not make stock or prices negative.
+    const amount = (text: string) => Math.max(0, measured ? Number(text) || 0 : Math.round(Number(text) || 0));
     const details = {
       name: name.trim(),
       unit,
       price: toMinor(price),
-      costPrice: costPrice === '' ? null : toMinor(costPrice),
+      costPrice: costPrice === '' ? null : Math.max(0, toMinor(costPrice)),
       category,
       emoji: emoji.trim(),
       photo,

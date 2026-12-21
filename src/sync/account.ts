@@ -69,7 +69,7 @@ async function runSync() {
     linkProblem = (error as Error).message;
     // A login with no shop (see NoShopYet): log it out, so the Welcome screen
     // shows again instead of a phone stuck half logged in.
-    if (error instanceof NoShopYet) await supabase.auth.signOut();
+    if (error instanceof NoShopYet || error instanceof KeptPhoneData) await supabase.auth.signOut();
     // The owner removed this worker: the shop's data has already left this
     // phone, so it showed an empty "My Shop". Go back to the Welcome screen
     // and say why, unless changes still wait to go up (then Log out on the
@@ -126,11 +126,33 @@ export async function logIn(
   try {
     await finishLogin(data.session.user.id);
   } catch (problem) {
-    // This login has no shop to open: don't leave the phone half logged in.
-    if (problem instanceof NoShopYet) await auth.signOut();
+    // This login has no shop to open (or the person kept this phone's data):
+    // don't leave the phone half logged in.
+    if (problem instanceof NoShopYet || problem instanceof KeptPhoneData) await auth.signOut();
     throw problem;
   }
   return 'ok';
+}
+
+// The person chose to keep this phone's data instead of logging in to another shop.
+class KeptPhoneData extends Error {}
+
+// Logging in to a shop that is already online replaces this phone's data.
+// Fine for the demo, but sales typed on this phone (after clearing the demo,
+// or not yet sent from another online shop) would be lost: ask first.
+async function okToReplacePhoneData(): Promise<boolean> {
+  let count = 0;
+  if (isOnlineShop()) count = (await db.getUploadQueueStats()).count;
+  else if (demoWasCleared()) {
+    const row = await db.get<{ n: number }>(
+      'SELECT (SELECT count(*) FROM sales) + (SELECT count(*) FROM credit_entries) + (SELECT count(*) FROM stock_moves) AS n',
+    );
+    count = row.n;
+  }
+  if (count === 0) return true;
+  return window.confirm(
+    t('This login opens a shop that is already online. The sales, stock and credit on this phone that are not online will be deleted.\n\nLog in anyway?'),
+  );
 }
 
 // A login that is not in any shop yet, and no new shop was typed: a worker
@@ -196,6 +218,8 @@ async function linkShop(userId: string) {
   } else if (joinShopId) {
     // This account already has an online shop (made on another phone, or the
     // owner's shop for a worker). This phone's own data is replaced by it.
+    // Real sales on this phone that are not online yet would be lost: ask first.
+    if (!(await okToReplacePhoneData())) throw new KeptPhoneData(t('Login stopped. Nothing on this phone was deleted.'));
     await db.disconnectAndClear();
     setShopId(joinShopId);
     markDemoCleared(); // the online shop is real: hide "Clear demo data"

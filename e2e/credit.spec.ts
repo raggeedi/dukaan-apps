@@ -23,8 +23,13 @@ test('a new client pays part, the rest goes in the book, then pays it back', asy
   await expect(row).toContainText('4,000');
   await row.click();
 
+  // A typo (more than she owes) is pointed out before saving.
+  await page.getByPlaceholder('Amount paid').fill('40000');
+  await expect(page.getByText(/more than they owe. .*36,000 will be kept/)).toBeVisible();
+
   // She pays 1,500 back.
   await page.getByPlaceholder('Amount paid').fill('1500');
+  await expect(page.getByText(/more than they owe/)).toHaveCount(0);
   await page.getByRole('button', { name: /Save payment/ }).click();
   await expect(page.locator('.sheet')).toContainText('2,500');
   await page.getByRole('button', { name: 'Close' }).click();

@@ -69,7 +69,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
 
   // The price is always saved for 1 kg (or 1 piece). A sack price is shared out:
   // $28 for a 50 kg kiish = $0.56 a kg.
-  const costPerUnit = sack ? Math.round(toMinor(sackCost) / sack.kg) : toMinor(cost);
+  const costPerUnit = Math.max(0, sack ? Math.round(toMinor(sackCost) / sack.kg) : toMinor(cost));
   const saveCost = () =>
     saving.run(async () => {
       await setCostPrice(product.id, costPerUnit);

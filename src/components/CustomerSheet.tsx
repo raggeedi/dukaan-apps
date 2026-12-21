@@ -208,6 +208,15 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 </strong>
               </div>
             )}
+            {/* More than they owe (often a typo, 50,000 for 5,000): the extra
+                becomes money the shop holds for them, used on their next purchase. */}
+            {value > balance && (
+              <p className="form-warning">
+                {t('That is more than they owe. {money} will be kept as their money for next time.', {
+                  money: formatMoney(value - balance),
+                })}
+              </p>
+            )}
             <PayMethodPicker value={paidBy} onPick={setPaidBy} style={{ marginTop: 10 }} />
             <button className="primary-button" disabled={value <= 0 || saving.busy} onClick={savePayment}>
               {t('Save payment')}
