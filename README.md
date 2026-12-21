@@ -56,6 +56,11 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/components/BottomNav.tsx` | The dark tab bar (Sell, Credit, Stock, Report, More). |
 | `src/cart/useCart.ts` | Cart logic: add, remove, clear, total. |
 | `src/lib/money.ts` | Money: amounts are saved in the smallest unit (cents for the dollar), shown as `UGX 5,500` or `$6.50`, and changed between currencies at today's rate. |
+| `src/receipts/receiptSettings.ts` | Receipts are optional: off until the owner switches them on in More → Receipts. Printer yes/no, paper 58/80 mm, shop phone, words at the bottom. |
+| `src/receipts/receipt.ts` | One sale as a receipt: read from the database, written as rows (paper and screen) and as a WhatsApp message. |
+| `src/receipts/ReceiptSheet.tsx` | After a sale (or from Report → 🧾): print the receipt or send it on WhatsApp. The print page works with any printer, a USB receipt printer on a computer too, or PDF. |
+| `src/receipts/escpos.ts`, `bluetoothPrinter.ts` | Small Bluetooth receipt printers (Chrome on Android or a computer): the receipt as printer bytes, sent over Bluetooth. |
+| `src/lib/useScannerKeys.ts` | A USB barcode scanner on a computer: scanning anywhere on the Sell screen puts the product in the cart. |
 | `src/styles.css` | All the colours, spacing and layout. |
 | `src/screens/MoreScreen.tsx` | The More tab: shop name, currency, staff and PINs, clear demo data. Settings are owner-only. |
 | `src/components/SwitchUserSheet.tsx` | Pick who is using the phone and type their PIN. |

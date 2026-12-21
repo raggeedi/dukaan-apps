@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// receipt.ts reads sales from the phone's database; these tests only build
+// receipts from ready data, so the database is left out.
+vi.mock('../db/database', () => ({ db: {}, shopId: () => 'shop' }));
+
+const { receiptRows, receiptMessage, inPaidMoney, receiptCode } = await import('./receipt');
+const { escPos, plain, receiptLines, pairLine } = await import('./escpos');
+const { readReceiptSettings, receiptChoices, RECEIPTS_OFF } = await import('./receiptSettings');
+const { setCurrency } = await import('../lib/money');
+type Receipt = import('./receipt').Receipt;
+
+function sale(extra: Partial<Receipt> = {}): Receipt {
+  return {
+    code: '4F2A9C',
+    shopName: 'Dukaanka Hodan',
+    phone: '063 444 1234',
+    footer: 'Mahadsanid! Soo noqo 🙏',
+    time: new Date(2026, 11, 21, 14, 32),
+    staff: 'Amina',
+    customerName: null,
+    customerPhone: null,
+    lines: [
+      { name: 'Bariis, 1 kiish 50 kg', qty: '1', measured: false, unitPrice: 2800, total: 2800 },
+      { name: 'Sonkor', qty: '1½ kg', measured: true, unitPrice: 120, total: 180 },
+    ],
+    total: 2980,
+    method: 'Cash',
+    paidCurrency: null,
+    paidAmount: null,
+    cashGiven: 3000,
+    change: 20,
+    bookChange: 0,
+    ...extra,
+  };
+}
+
+describe('receipt settings', () => {
+  it('are off for every shop until switched on', () => {
+    expect(readReceiptSettings(null)).toEqual(RECEIPTS_OFF);
+    expect(readReceiptSettings('not json')).toEqual(RECEIPTS_OFF);
+    expect(receiptChoices(RECEIPTS_OFF)).toEqual([]);
+  });
+
+  it('offer Print only to a shop with a printer', () => {
+    const noPrinter = readReceiptSettings('{"on":true,"printer":false,"startOn":"print"}');
+    expect(receiptChoices(noPrinter)).toEqual(['none', 'whatsapp']);
+    expect(noPrinter.startOn).toBe('none'); // can't start on Print without a printer
+    const printer = readReceiptSettings('{"on":true,"printer":true,"startOn":"print","paper":80}');
+    expect(receiptChoices(printer)).toEqual(['none', 'print', 'whatsapp']);
+    expect(printer.startOn).toBe('print');
+    expect(printer.paper).toBe(80);
+  });
+});
+
+describe('receipt', () => {
+  setCurrency('USD');
+
+  it('fits 58 mm paper: no line longer than 32 letters, only plain letters', () => {
+    const lines = receiptLines(receiptRows(sale()), 58);
+    for (const l of lines) {
+      expect(l.length).toBeLessThanOrEqual(32);
+      expect(l).toMatch(/^[\x20-\x7e]*$/);
+    }
+    expect(lines.join('\n')).toContain('  1 1/2 kg x 1.20           1.80');
+    expect(lines.find((l) => l.startsWith('TOTAL'))).toBe('TOTAL' + ' '.repeat(21) + '$29.80');
+    expect(lines.find((l) => l.startsWith('Change given'))).toBe('Change given' + ' '.repeat(15) + '$0.20');
+    expect(lines.at(-1)).toBe('      Mahadsanid! Soo noqo');
+  });
+
+  it('uses 48 letters on 80 mm paper', () => {
+    const lines = receiptLines(receiptRows(sale()), 80);
+    expect(Math.max(...lines.map((l) => l.length))).toBe(48);
+  });
+
+  it('shows money paid in other money, with the change in that money', () => {
+    const rows = receiptRows(sale({ paidCurrency: 'SLSH', paidAmount: 260000, cashGiven: 260000, change: 6700 }));
+    const lines = receiptLines(rows, 58);
+    expect(lines).toContain('Cash               Sh.SL 260,000');
+    expect(lines).toContain('Change given         Sh.SL 6,700');
+  });
+
+  it('says what the client still owes', () => {
+    const lines = receiptLines(receiptRows(sale({ customerName: 'Asha', cashGiven: 2000, change: 0, bookChange: 980 })), 58);
+    expect(lines).toContain('Client: Asha');
+    expect(lines).toContain('Still to pay               $9.80');
+  });
+
+  it('writes a WhatsApp message', () => {
+    const text = receiptMessage(sale());
+    expect(text).toContain('*Dukaanka Hodan* 🧾');
+    expect(text).toContain('1× Bariis, 1 kiish 50 kg  $28.00');
+    expect(text).toContain('1½ kg Sonkor  $1.80');
+    expect(text).toContain('*Total: $29.80*');
+    expect(text).toContain('Cash $30.00 · Change given $0.20');
+  });
+
+  it('turns change into the money it was paid in', () => {
+    // $1 = 8,500 Sh.SL: 79 cents of change is 6,715 Sh.SL.
+    expect(inPaidMoney(79, 'USD', 'SLSH', 8500)).toBe(6715);
+    expect(receiptCode('4f2a9c11-2222-3333-4444-555566667777')).toBe('4F2A9C');
+  });
+});
+
+describe('printer bytes', () => {
+  it('only sends letters a receipt printer has', () => {
+    expect(plain('Bariis 1½ kg × 2 🙏')).toBe('Bariis 1 1/2 kg x 2');
+    expect(plain('Rasiid la’aan · Café')).toBe("Rasiid la'aan - Cafe");
+  });
+
+  it('starts fresh, and ends by feeding and cutting the paper', () => {
+    const bytes = escPos(receiptRows(sale()), 58);
+    expect([...bytes.slice(0, 2)]).toEqual([0x1b, 0x40]);
+    expect([...bytes.slice(-6)]).toEqual([0x1b, 0x64, 4, 0x1d, 0x56, 1]);
+    expect([...bytes].every((b) => b < 0x80)).toBe(true);
+  });
+
+  it('puts a long name on its own line with the amount below', () => {
+    expect(pairLine('A very long product name that does not fit', '$1.00', 32)).toEqual([
+      'A very long product name that',
+      'does not fit',
+      '                           $1.00',
+    ]);
+  });
+});

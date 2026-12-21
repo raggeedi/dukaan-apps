@@ -421,7 +421,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* Printing the summary: print only the summary page, without buttons. */
 @media print {
-  body > *:not(.summary-portal) { display: none !important; }
+  body:has(.summary-portal) > *:not(.summary-portal) { display: none !important; }
   .summary-portal { position: static; background: none; display: block; }
   .print-area { width: 100%; max-height: none; overflow: visible; border-radius: 0; background: #fff; }
   .no-print { display: none !important; }
@@ -970,6 +970,56 @@ button:disabled { opacity: 0.45; cursor: default; }
   word-break: break-word;
 }
 
+/* ---------- Receipts (More → Receipts, Checkout, Report) ---------- */
+.receipt-toggle { display: flex; align-items: center; gap: 12px; }
+.receipt-toggle > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.receipt-toggle small, .receipt-settings .check-list small { color: var(--mute); font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+.receipt-settings h4 { margin: 4px 0 -4px; font-size: 12px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.receipt-settings .check-list { display: flex; flex-direction: column; gap: 8px; }
+.receipt-settings .check-list label { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+.receipt-settings .check-list input[type='radio'] { margin-top: 3px; }
+.receipt-settings .check-list label span { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex-shrink: 1 !important; }
+.receipt-settings .row-buttons { align-items: center; }
+.receipt-label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; }
+.receipt-label input { width: 100%; }
+.receipt-problem { margin: 0; }
+.receipt-choice button { padding: 12px 6px; white-space: nowrap; }
+.receipt-buttons { margin-top: 14px; }
+.receipt-buttons > * { flex: 1; margin: 0 !important; }
+.primary-button.dark { background: var(--ink); color: #fff; }
+.receipt-mini { flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--soft); font-size: 17px; margin-left: 8px; }
+.sheet .wide-input { width: 100%; }
+.receipt-sheet .whatsapp-button { margin: 0; }
+
+/* The receipt itself, drawn like the paper: plain letters, dashed lines. */
+.receipt-paper {
+  background: #fffef8; color: #111; font-family: ui-monospace, 'Courier New', monospace; font-size: 12px; line-height: 1.5;
+  padding: 14px 14px 16px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); margin: 12px auto 0; max-width: 340px;
+}
+.receipt-paper.p80 { max-width: 460px; }
+.receipt-paper hr { border: none; border-top: 1.5px dashed #999; margin: 6px 0; }
+.receipt-paper .r-title { text-align: center; font-size: 16px; font-weight: 800; text-transform: uppercase; word-break: break-word; }
+.receipt-paper .r-center { text-align: center; word-break: break-word; }
+.receipt-paper .r-text { word-break: break-word; }
+.receipt-paper .r-pair { display: flex; justify-content: space-between; gap: 8px; }
+.receipt-paper .r-pair span:first-child { white-space: pre-wrap; }
+.receipt-paper .r-pair span:last-child { white-space: nowrap; }
+.receipt-paper .r-pair.bold { font-weight: 800; font-size: 14px; }
+
+/* Printing a receipt: only the receipt, as wide as the paper (58 mm paper
+   prints about 48 mm, 80 mm paper about 72 mm). Works with USB receipt
+   printers on a computer and with normal printers or Save as PDF. */
+@page receipt { margin: 0; }
+@media print {
+  body:has(.receipt-portal) > *:not(.receipt-portal) { display: none !important; }
+  .receipt-portal { position: static; background: none; display: block; page: receipt; }
+  .receipt-portal .sheet { width: auto; max-height: none; overflow: visible; padding: 0; border-radius: 0; background: #fff; }
+  .receipt-portal .receipt-paper { box-shadow: none; border-radius: 0; margin: 0; padding: 2mm 0 6mm; background: #fff; color: #000; width: 48mm; max-width: none; font-size: 7.6pt; }
+  .receipt-portal .receipt-paper.p80 { width: 72mm; }
+  .receipt-portal .receipt-paper .r-title { font-size: 11pt; }
+  .receipt-portal .receipt-paper .r-pair.bold { font-size: 9pt; }
+  .receipt-portal .receipt-paper hr { border-top-color: #000; }
+}
 /* Checkout: a client paid only part. What came now, and what you demand. */
 .paid-split { margin-top: 12px; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
 .paid-split > div { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 15px; font-weight: 700; }

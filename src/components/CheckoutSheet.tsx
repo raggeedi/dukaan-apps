@@ -11,6 +11,7 @@ import { Money, MoneySign } from './MoneySign';
 import { addCustomer } from '../customers/customerActions';
 import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
+import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
 
 export type CheckoutChoice = {
   customerId: string | null; // null = walk-in
@@ -26,6 +27,8 @@ export type CheckoutChoice = {
   paidRate: number | null;
   // The change handed back, in the money it was paid in (for the message).
   paidChange: number | null;
+  // Receipt for this sale (only when the shop switched receipts on in More).
+  receipt: ReceiptChoice;
 };
 
 // Common notes for the quick buttons under the keypad, as people say them.
@@ -88,6 +91,9 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // A double tap on Confirm must not save the sale twice.
   const saving = useBusy();
   const addingSave = useBusy();
+  // No receipt, Print or WhatsApp: starts on what the owner chose in More.
+  const choices = receiptChoices();
+  const [receipt, setReceipt] = useState<ReceiptChoice>(receiptSettings().startOn);
 
   // Clients whose name or phone matches the search box.
   const { data: clients } = useQuery<Customer>(
@@ -206,6 +212,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       // "1 of the shop's money = this many of the other": $1 = 8,500 Sh.SL.
       // Worked out from the rates, not by changing 1 of the money: Sh.So 1 is $0.00.
       paidRate: foreign ? (payCur === 'USD' ? 1 : rates[payCur]) / (main === 'USD' ? 1 : rates[main]) : null,
+      receipt: choices.includes(receipt) ? receipt : 'none',
     });
   }
 
@@ -476,9 +483,26 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
           </>
         )}
 
+        {/* ---- 5. Receipt (only when switched on in More → Receipts) ---- */}
+        {choices.length > 0 && (
+          <>
+            <h3>🧾 {t('Receipt?')}</h3>
+            <div className="segmented receipt-choice">
+              {choices.map((c) => (
+                <button key={c} className={receipt === c ? 'active' : ''} onClick={() => setReceipt(c)}>
+                  {c === 'none' ? t('No receipt') : c === 'print' ? `🖨️ ${t('Print')}` : `💬 ${t('WhatsApp')}`}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
         <button className="primary-button" disabled={!buyerReady || !paymentReady || saving.busy} onClick={confirm}>
           {saving.busy ? t('Saving…') : confirmLabel}
         </button>
+        {receipt === 'print' && choices.includes('print') && (
+          <p className="sheet-note center">{t('The receipt prints as soon as you confirm.')}</p>
+        )}
       </div>
     </div>
   );
