@@ -15,7 +15,7 @@ import {
   sendCreditReminder,
   type HistoryEntry,
 } from '../customers/creditReminder';
-import { recordGiveBack, recordRepayment, updateCustomer } from '../customers/customerActions';
+import { deleteCustomer, recordGiveBack, recordRepayment, updateCustomer } from '../customers/customerActions';
 import { useSession } from '../session/SessionContext';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -79,6 +79,20 @@ export function CustomerSheet({ customerId, onClose }: Props) {
       setEditing(false);
     });
   }
+  // A client added by mistake, with nothing in their history, can be deleted.
+  const [sureDelete, setSureDelete] = useState(false);
+  const { data: saleRows } = useQuery<{ n: number }>('SELECT count(*) AS n FROM sales WHERE customer_id = ?', [customerId]);
+  const canDelete = entries.length === 0 && (saleRows[0]?.n ?? 0) === 0;
+  async function removeClient() {
+    if (!sureDelete) {
+      setSureDelete(true); // the first tap asks to be sure
+      return;
+    }
+    await saving.run(async () => {
+      if (await deleteCustomer(customerId)) onClose();
+      else setSureDelete(false);
+    });
+  }
   async function saveGiveBack() {
     if (giveValue <= 0) return;
     await saving.run(async () => {
@@ -122,6 +136,11 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 {t('Save client')}
               </button>
             </div>
+            {canDelete && (
+              <button type="button" className={sureDelete ? 'danger-button' : 'danger-link'} disabled={saving.busy} onClick={removeClient}>
+                🗑️ {sureDelete ? t('Yes, delete {name}', { name: client?.name ?? '' }) : t('Delete client')}
+              </button>
+            )}
           </div>
         ) : (
           <p className="sheet-note">{client?.phone ?? t('No phone')}</p>

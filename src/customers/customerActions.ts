@@ -36,3 +36,20 @@ export async function recordGiveBack(customerId: string, amount: number, paidBy:
 export async function updateCustomer(customerId: string, name: string, phone: string) {
   await db.execute('UPDATE customers SET name = ?, phone = ? WHERE id = ?', [name, phone || null, customerId]);
 }
+
+// Deletes a client added by mistake (a double, a typo). Only a client with no
+// sales, book entries or orders: their history must never disappear. Returns
+// false (and deletes nothing) when the client has any.
+export async function deleteCustomer(customerId: string) {
+  return db.writeTransaction(async (tx) => {
+    const { used } = await tx.get<{ used: number }>(
+      `SELECT (SELECT count(*) FROM sales WHERE customer_id = ?)
+            + (SELECT count(*) FROM credit_entries WHERE customer_id = ?)
+            + (SELECT count(*) FROM orders WHERE customer_id = ?) AS used`,
+      [customerId, customerId, customerId],
+    );
+    if (used > 0) return false;
+    await tx.execute('DELETE FROM customers WHERE id = ?', [customerId]);
+    return true;
+  });
+}

@@ -805,6 +805,7 @@ export const SO = {
   "Left with the shop": "Dukaanka loogu reebay",
   "Your money with the shop": "Lacagtaada dukaanka u taal",
   "Give money back": "Lacag u celi",
+  "Delete client": "Tirtir macmiilka",
   "Login stopped. Nothing on this phone was deleted.": "Galitaanka waa la joojiyay. Waxba lagama tirtirin telefoonkan.",
   "This login opens a shop that is already online. The sales, stock and credit on this phone that are not online will be deleted.\n\nLog in anyway?": "Galitaankani wuxuu furayaa dukaan horey internetka ugu jiray. Iibka, kaydka iyo deynta telefoonkan ee aan internetka gelin waa la tirtiri doonaa.\n\nMa galaysaa si kastaba?",
   "That is more than they owe. {money} will be kept as their money for next time.": "Taasi waa ka badan tahay inta lagu leeyahay. {money} waxaa loo hayn doonaa lacagtiisa mar dambe.",

@@ -210,3 +210,23 @@ test('the owner gives back money a client left, and fixes their phone', async ({
   await expect(page.locator('.stock-row', { hasText: 'Test Nuur' })).toContainText('0700999888');
   expect(errors).toEqual([]);
 });
+
+test('a client added by mistake can be deleted, but not one with history', async ({ page }) => {
+  const errors = await openApp(page);
+  await tab(page, 'Credit');
+  await page.getByRole('button', { name: '+ New client' }).click();
+  await page.getByLabel('Name').fill('Test Double');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await page.locator('.stock-row', { hasText: 'Test Double' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.getByRole('button', { name: /Delete client/ }).click();
+  await page.getByRole('button', { name: /Yes, delete Test Double/ }).click();
+  await expect(page.locator('.stock-row', { hasText: 'Test Double' })).toHaveCount(0);
+
+  // A client with sales has no Delete.
+  await page.locator('.stock-row', { hasText: 'Sarah Nakato' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await expect(page.getByRole('button', { name: /Delete client/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
