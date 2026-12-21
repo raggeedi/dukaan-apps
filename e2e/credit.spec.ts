@@ -133,6 +133,11 @@ test('a client with money left pays less than the rest: only the new part is owe
   const owed = page.locator('.history-entry', { hasText: 'Bought on credit' }).first();
   await expect(owed).toContainText(/Owes .*2,500/);
   await expect(page.locator('.history-entry', { hasText: 'Used the money they left' })).toContainText('1,000');
+  // Newest first: what he owes is on top, his own money used just below it.
+  await expect(page.locator('.history-entry').nth(0)).toContainText('Bought on credit');
+  await expect(page.locator('.history-entry').nth(0)).toContainText(/Left after this: .*2,500/);
+  await expect(page.locator('.history-entry').nth(1)).toContainText('Used the money they left');
+  await expect(page.locator('.history-entry').nth(1)).toContainText(/Left after this: .*0$/);
 });
 
 test('a client pays only part by phone money: the book shows the bill, what came and what is left', async ({ page }) => {

@@ -46,7 +46,7 @@ export async function saveSale(sale: SaleInput) {
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id,
          paid_currency, paid_amount, paid_rate, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
       [
         saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId(),
         sale.paidCurrency ?? null, sale.paidAmount ?? null, sale.paidRate ?? null,
@@ -57,7 +57,7 @@ export async function saveSale(sale: SaleInput) {
     for (const entry of sale.customerId ? bookEntries(bookChange, sale.clientCredit) : []) {
       await tx.execute(
         `INSERT INTO credit_entries (id, shop_id, customer_id, amount, sale_id, paid_by, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, ?, datetime('now'))`,
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
         [shopId(), sale.customerId, entry.amount, saleId, entry.paidBy, currentStaffId()],
       );
     }
@@ -71,7 +71,7 @@ export async function saveSale(sale: SaleInput) {
       if (sale.noStock) continue;
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, 'sale', ?, datetime('now'))`,
+         VALUES (uuid(), ?, ?, ?, 'sale', ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
         [shopId(), line.product.id, -line.qty, currentStaffId()],
       );
     }

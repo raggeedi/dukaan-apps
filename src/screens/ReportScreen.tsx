@@ -201,7 +201,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     ORDER BY datetime(s.created_at) DESC
+     ORDER BY julianday(s.created_at) DESC
      LIMIT ?`,
     [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );

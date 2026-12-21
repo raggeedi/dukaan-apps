@@ -5,7 +5,7 @@ export async function addCustomer(name: string, phone: string) {
   const { id } = await db.get<{ id: string }>('SELECT uuid() AS id');
   await db.execute(
     `INSERT INTO customers (id, shop_id, name, phone, created_at)
-     VALUES (?, ?, ?, ?, datetime('now'))`,
+     VALUES (?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [id, shopId(), name, phone || null],
   );
   return id;
@@ -16,7 +16,7 @@ export async function addCustomer(name: string, phone: string) {
 export async function recordRepayment(customerId: string, amount: number, paidBy: string) {
   await db.execute(
     `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [shopId(), customerId, -amount, paidBy, currentStaffId()],
   );
 }
@@ -27,7 +27,7 @@ export async function recordRepayment(customerId: string, amount: number, paidBy
 export async function recordGiveBack(customerId: string, amount: number, paidBy: string) {
   await db.execute(
     `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
+     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [shopId(), customerId, amount, paidBy, currentStaffId()],
   );
 }

@@ -33,7 +33,10 @@ export const historySql = () => `
   FROM credit_entries e
   LEFT JOIN sales s ON s.id = e.sale_id
   WHERE e.customer_id = ?
-  ORDER BY datetime(e.created_at) DESC`;
+  -- julianday keeps the milliseconds: two entries in the same second stay in
+  -- the order they were made, so "Left after this" reads right. A sale's own
+  -- two entries: the client's money used up is the older one.
+  ORDER BY julianday(e.created_at) DESC, (e.paid_by = '${USED_CREDIT}') ASC`;
 
 // Puts the entries into days: [{ day: "Mon 14 Dec", entries: [...] }, ...], newest day first.
 export function groupByDay(entries: HistoryEntry[]) {
