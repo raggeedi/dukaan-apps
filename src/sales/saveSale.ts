@@ -9,7 +9,7 @@ export type SaleInput = {
   total: number;
   customerId: string | null; // null = walk-in buyer
   paidBy: PaymentMethod;
-  cashGiven: number | null; // only for cash
+  cashGiven: number | null; // cash handed over, or the part that came by phone (null = all of it)
   // Money the shop already holds for this client (the client demands it).
   // It is used up first, so they pay less now. 0 for walk-ins.
   clientCredit: number;

@@ -25,6 +25,11 @@ describe('the money of a sale', () => {
     expect(saleMoney({ ...client, keepExtra: false, total: 2000, paidBy: 'cash', cashGiven: 5000 })).toEqual({ change: 3000, kept: 2000, bookChange: 0 });
   });
 
+  it('client paying only part by phone: you demand the rest', () => {
+    // Bill 5,500, only 2,000 came by Zaad.
+    expect(saleMoney({ ...client, total: 5500, paidBy: 'zaad', cashGiven: 2000 })).toEqual({ change: 0, kept: 2000, bookChange: 3500 });
+  });
+
   it('money the shop held for the client is used up first', () => {
     // The client had 1,000 with the shop; buys 500, pays nothing now.
     expect(saleMoney({ ...client, clientCredit: 500, total: 500, paidBy: 'cash', cashGiven: 0 })).toEqual({ change: 0, kept: 0, bookChange: 500 });
