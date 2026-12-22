@@ -24,16 +24,26 @@ export function CreditScreen() {
     `SELECT c.*, COALESCE(SUM(e.amount), 0) AS balance
      FROM customers c
      LEFT JOIN credit_entries e ON e.customer_id = c.id
-     WHERE c.name LIKE ? OR c.phone LIKE ?
      GROUP BY c.id
      ORDER BY balance DESC, c.name`,
-    [`%${search}%`, `%${search}%`],
   );
 
   const open = clients.filter((c) => c.balance !== 0);
   const youDemand = clients.filter((c) => c.balance > 0).reduce((sum, c) => sum + c.balance, 0);
   const theyDemand = clients.filter((c) => c.balance < 0).reduce((sum, c) => sum - c.balance, 0);
-  const shown = onlyOpen ? open : clients;
+  // Searching looks through every client: one who owes nothing must be found
+  // too. The totals above stay those of the whole book.
+  const words = search.trim().toLowerCase();
+  const digits = words.replace(/[\s+-]/g, '');
+  const searching = words !== '';
+  const found = clients.filter(
+    (c) => (c.name ?? '').toLowerCase().includes(words) || (/^\d+$/.test(digits) && (c.phone ?? '').replace(/\D/g, '').includes(digits)),
+  );
+  const shown = searching ? found : onlyOpen ? open : clients;
+  const pick = (justOpen: boolean) => {
+    setOnlyOpen(justOpen);
+    setSearch('');
+  };
 
   return (
     <div className="screen">
@@ -60,17 +70,17 @@ export function CreditScreen() {
       </header>
 
       <div className="chips page-chips">
-        <button className={onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(true)}>
+        <button className={onlyOpen && !searching ? 'chip active' : 'chip'} onClick={() => pick(true)}>
           {t('Open ({n})', { n: open.length })}
         </button>
-        <button className={!onlyOpen ? 'chip active' : 'chip'} onClick={() => setOnlyOpen(false)}>
+        <button className={!onlyOpen || searching ? 'chip active' : 'chip'} onClick={() => pick(false)}>
           {t('All clients')}
         </button>
       </div>
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
       {!isLoading && shown.length === 0 && (
-        <p className="empty">{onlyOpen ? t('The book is clear. 🎉') : t('No clients yet.')}</p>
+        <p className="empty">{searching ? t('No client found.') : onlyOpen ? t('The book is clear. 🎉') : t('No clients yet.')}</p>
       )}
 
       <div className="stock-list">

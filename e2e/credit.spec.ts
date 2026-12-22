@@ -230,3 +230,22 @@ test('a client added by mistake can be deleted, but not one with history', async
   await expect(page.getByRole('button', { name: /Delete client/ })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('searching the book keeps the totals and finds a client who owes nothing', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Credit');
+  await page.getByRole('button', { name: /New client/ }).click();
+  await page.locator('.sheet input').first().fill('Zahra Clear');
+  await page.locator('.sheet input').nth(1).fill('0700 555 666');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  const totals = await page.locator('.today').innerText();
+  for (const words of ['zahra', '0700555']) {
+    await page.locator('.search').fill(words);
+    await expect(page.locator('.stock-row')).toHaveCount(1);
+    await expect(page.locator('.stock-row')).toContainText('Zahra Clear');
+    expect(await page.locator('.today').innerText()).toBe(totals);
+  }
+  await page.locator('.search').fill('nobody here');
+  await expect(page.getByText('No client found.')).toBeVisible();
+});

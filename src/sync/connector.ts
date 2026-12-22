@@ -1,6 +1,6 @@
 import { UpdateType, type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector } from '@powersync/web';
 import { supabase, POWERSYNC_URL } from './supabase';
-import { LOCAL_SHOP_ID, shopId } from '../db/database';
+import { db, LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
 import { t } from '../i18n/i18n';
 import { reportError } from '../lib/errorReports';
@@ -180,6 +180,8 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       await this.keepIfLocked(result);
     } else if (change.op === UpdateType.PUT) {
       result = await supabase!.from(change.table).insert(data);
+      if (clientIsGone(result.error) && (await this.bringBackClient(data.customer_id)))
+        result = await supabase!.from(change.table).insert(data);
       // Already online (we sent it before, then lost the connection): fine.
       // Only for the row's own id: another "already used" (like a worker's
       // email that is already in Staff) is a real refusal, shown on More.
@@ -188,7 +190,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         return;
       }
     } else if (change.op === UpdateType.PATCH) {
-      result = await supabase!.from(change.table).update(data, { count: 'exact' }).eq('id', change.id);
+      const send = () => supabase!.from(change.table).update(data, { count: 'exact' }).eq('id', change.id);
+      result = await send();
+      if (clientIsGone(result.error) && (await this.bringBackClient(data.customer_id))) result = await send();
       await this.keepIfLocked(result);
       // A closed order refuses changes. When it is this same change, sent
       // before the connection dropped, there is nothing to tell anyone.
@@ -204,6 +208,20 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     console.error('Supabase refused this change, so it was skipped:', result.error);
     reportError(result.error, 'sync', `${change.table} ${change.op}`);
     rememberRefused(change.table, result.error);
+  }
+
+  // The client of this sale (or order, or payment) was deleted on another
+  // phone, which could not see it yet: a client with no history may be
+  // deleted. The sale must not be lost, so its client goes online again. This
+  // phone still has the row: nothing comes down before its changes are up.
+  private async bringBackClient(id: unknown) {
+    if (!id) return false;
+    const client = await db.getOptional<Row>('SELECT * FROM customers WHERE id = ?', [id]);
+    if (!client) return false;
+    if (client.shop_id === LOCAL_SHOP_ID) client.shop_id = shopId();
+    const { error } = await supabase!.from('customers').upsert([client], { onConflict: 'id', ignoreDuplicates: true });
+    if (error && !refusedForGood(error)) throw error; // e.g. no internet: all of it is tried again
+    return !error;
   }
 
   // A shop whose month ended may not write. For a new row the database says
@@ -287,6 +305,10 @@ function batches(changes: Change[]): Change[][] {
 }
 
 type DbError = { code?: string; message?: string; details?: string };
+// A row whose client is not online. The database's own check (is everything on
+// this row from this shop?) answers before the link to the client does.
+const clientIsGone = (error: DbError | null) =>
+  (error?.code === '23503' && /customer_id_fkey/.test(error.message ?? '')) || (error?.code === '42501' && /another shop's data/.test(error.message ?? ''));
 const refusedForGood = (error: DbError) => NEVER_WORKS.some((pattern) => pattern.test(error.code ?? ''));
 
 // Like refusedForGood, but "not allowed" (42501) while the shop is waiting for

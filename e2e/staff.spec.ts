@@ -32,3 +32,42 @@ test('a cashier with a PIN can sell but cannot see profit or settings', async ({
   await expect(page.getByRole('button', { name: /Staff/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Money and payments/ })).toHaveCount(0);
 });
+
+test('a phone left on a removed cashier does not become the owner’s', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Staff/ }).click();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
+  await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('.history-row', { hasText: 'Owner' }).getByRole('button', { name: /PIN/ }).click();
+  await page.getByPlaceholder(/New PIN for/).fill('9876');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  const switchTo = async (name: string, pin: string) => {
+    await page.getByRole('button', { name: /Switch user/ }).click();
+    await page.locator('.client-row', { hasText: name }).click();
+    await page.locator('.pin-input').fill(pin);
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(page.locator('.pin-input')).toHaveCount(0);
+  };
+  await switchTo('Test Amina', '4321');
+  const amina = await page.evaluate(() => localStorage.getItem('dukaan.staffId')!);
+  await switchTo('Owner', '9876'); // the Staff list is still open
+  page.once('dialog', (d) => void d.accept());
+  await page.locator('.history-row', { hasText: 'Test Amina' }).getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('.history-row', { hasText: 'Test Amina' })).toHaveCount(0);
+
+  // As if the owner removed her on another phone, while this one was on her.
+  await page.evaluate((id) => localStorage.setItem('dukaan.staffId', id), amina);
+  await page.reload();
+  await expect(page.getByText('Selling as Worker')).toBeVisible({ timeout: 30_000 });
+  await tab(page, 'Report');
+  await expect(page.locator('.kpi').first()).toBeVisible();
+  await expect(page.locator('.kpi.profit')).toHaveCount(0);
+  await tab(page, 'More');
+  await expect(page.getByRole('button', { name: /Money and payments/ })).toHaveCount(0);
+  // The owner gets back in with the PIN.
+  await switchTo('Owner', '9876');
+  await expect(page.getByRole('button', { name: /Money and payments/ })).toBeVisible();
+});

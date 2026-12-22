@@ -34,9 +34,10 @@ const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
 const { changeCostTypes, daysInMonth, typeNamed } = await import('../../src/costs/costTypes');
-const { recordRepayment, addCustomer } = await import('../../src/customers/customerActions');
+const { recordRepayment, addCustomer, deleteCustomer, updateCustomer } = await import('../../src/customers/customerActions');
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
+const stockActions = await import('../../src/stock/stockActions');
 const { addStaff, removeStaff } = await import('../../src/settings/settingsActions');
 const { setSoldOut, saveDish } = await import('../../src/restaurant/restaurantActions');
 type Phone = import('./phones').Phone;
@@ -560,5 +561,74 @@ describe('the rest of the restaurant', () => {
     use(boss);
     expect(await phoneDb.getAll('SELECT st.name FROM sales s JOIN staff st ON st.id = s.staff_id')).toEqual([{ name: 'W0' }]);
     expect(refused(boss)).toEqual([]);
+  });
+});
+
+describe('a normal shop on three phones', () => {
+  const stock = () => phoneDb.getAll('SELECT product_id, round(sum(qty_change), 3) AS n FROM stock_moves GROUP BY product_id ORDER BY product_id');
+  const book = () => phoneDb.getAll('SELECT customer_id, sum(amount) AS n FROM credit_entries GROUP BY customer_id ORDER BY customer_id');
+
+  it.each([1, 7])('the owner deletes a client while a cashier with no internet sells to them (%i products): the sale is kept', async (n) => {
+    use(boss);
+    const client = await addCustomer('Hodan', '0634185520');
+    await everyoneOnline();
+    use(amina);
+    const lines = [await line('Tea', n), ...(n > 1 ? [await line('Rice', 0.5)] : [])];
+    const total = lines.reduce((sum, l) => sum + l.qty * l.product.price!, 0);
+    await saveSale({ ...cash, noStock: false, customerId: client, cashGiven: 400, lines, total });
+    await recordRepayment(client, 100, 'cash');
+    use(boss);
+    expect(await deleteCustomer(client)).toBe(true); // nothing in their history here yet
+    await online(boss);
+    await allAgree();
+    for (const p of [boss, amina, bilal]) {
+      expect(refused(p), p.name).toEqual([]);
+      expect(await phoneDb.getAll('SELECT total, customer_id FROM sales')).toEqual([{ total, customer_id: client }]);
+      expect(await book()).toEqual([{ customer_id: client, n: total - 500 }]);
+      expect(await phoneDb.get('SELECT name, phone FROM customers')).toEqual({ name: 'Hodan', phone: '0634185520' });
+    }
+  });
+
+  it.each([1, 2, 3])('random selling, restocking, counting and paying back (%i): stock and book agree everywhere', async (seed) => {
+    let s = seed * 7919;
+    const rnd = (n: number) => (s = (s * 1103515245 + 12345) % 2147483648) % n;
+    use(boss);
+    const clients = [await addCustomer('Ali', ''), await addCustomer('Sahra', '0700')];
+    await everyoneOnline();
+    let sold = 0;
+    for (let i = 0; i < 60; i++) {
+      const phone = [boss, amina, bilal][rnd(3)];
+      use(phone);
+      const what = rnd(10);
+      const name = ['Tea', 'Rice'][rnd(2)];
+      const client = clients[rnd(2)];
+      if (what < 5) {
+        const l = await line(name, name === 'Tea' ? 1 + rnd(4) : 0.25 * (1 + rnd(6)));
+        const total = Math.round(l.qty * l.product.price!);
+        const { balance } = await phoneDb.get<{ balance: number }>('SELECT COALESCE(SUM(amount), 0) AS balance FROM credit_entries WHERE customer_id = ?', [client]);
+        const who = rnd(2) ? client : null;
+        const clientCredit = who ? Math.min(Math.max(0, -balance), total) : 0;
+        await saveSale({ ...cash, noStock: false, customerId: who, clientCredit, keepExtra: !!who && !!rnd(2), cashGiven: who ? rnd(12) * 1000 : total, lines: [l], total });
+        sold += total;
+      } else if (what === 5) await recordRepayment(client, 500 * (1 + rnd(5)), 'momo');
+      else if (what === 6) await stockActions.addStockMove((await dish(name)).id, 10 + rnd(20), 'restock');
+      else if (what === 7) await stockActions.setCountedStock((await dish(name)).id, rnd(30), name === 'Tea');
+      else if (what === 8 && phone === boss) await updateCustomer(client, `Client ${i}`, '0711');
+      else await online(phone);
+    }
+    await allAgree();
+    const seen: unknown[] = [];
+    for (const p of [boss, amina, bilal]) {
+      expect(refused(p), p.name).toEqual([]);
+      seen.push([await stock(), await book(), await phoneDb.getAll('SELECT id, name FROM customers ORDER BY id')]);
+      expect(await phoneDb.get('SELECT COALESCE(SUM(total), 0) AS n FROM sales')).toEqual({ n: sold });
+    }
+    expect(seen[1]).toEqual(seen[0]);
+    expect(seen[2]).toEqual(seen[0]);
+    // Every sale took exactly its goods out of stock, and its unpaid part is in the book.
+    use(boss);
+    const { a, b } = await phoneDb.get<{ a: number; b: number }>("SELECT (SELECT COALESCE(sum(qty), 0) FROM sale_items) AS a, (SELECT COALESCE(-sum(qty_change), 0) FROM stock_moves WHERE reason = 'sale') AS b");
+    expect(b).toBeCloseTo(a, 3);
+    expect(await phoneDb.get('SELECT (SELECT COALESCE(sum(book_change), 0) FROM sales) - (SELECT COALESCE(sum(amount), 0) FROM credit_entries WHERE sale_id IS NOT NULL) AS off')).toEqual({ off: 0 });
   });
 });
