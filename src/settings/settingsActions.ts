@@ -156,6 +156,23 @@ export async function ensureOnlineOwner() {
   });
 }
 
+// A new shop's Owner row gets the shop's id too, on the phone it is made on.
+// Otherwise that row (a random id) and the one another phone adds meanwhile
+// (see above) would be two Owners, the second one without a PIN.
+export async function ownerGetsShopId(newShopId: string) {
+  await db.writeTransaction(async (tx) => {
+    const owner = await tx.getOptional<{ id: string; shop_id: string; name: string; created_at: string }>(
+      "SELECT id, shop_id, name, created_at FROM staff WHERE role = 'owner' AND pin_hash IS NULL",
+    );
+    if (!owner || owner.id === newShopId) return;
+    // Real work already has this Owner's name on it: leave it.
+    for (const table of ['sales', 'credit_entries', 'stock_moves', 'orders', 'expenses'])
+      if (await tx.getOptional(`SELECT id FROM ${table} WHERE staff_id = ? LIMIT 1`, [owner.id])) return;
+    await tx.execute('DELETE FROM staff WHERE id = ?', [owner.id]);
+    await tx.execute("INSERT INTO staff (id, shop_id, name, role, created_at) VALUES (?, ?, ?, 'owner', ?)", [newShopId, owner.shop_id, owner.name, owner.created_at]);
+  });
+}
+
 // Sets or changes a worker's email ('' removes it).
 export async function setStaffEmail(staffId: string, email: string) {
   await db.execute('UPDATE staff SET email = ? WHERE id = ?', [email.trim().toLowerCase() || null, staffId]);

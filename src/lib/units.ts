@@ -102,7 +102,7 @@ const unitWordSql = (unit: string) =>
 export const itemLabelSql = () =>
   `(CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN ${NICE_QTY_SQL} || ' ' ||
            (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' ELSE ${unitWordSql('yard')} END) || ' '
-         ELSE printf('%g× ', round(i.qty, 3)) END || ${foodNameSql('p.name')})`;
+         ELSE (CASE WHEN i.qty = CAST(i.qty AS INTEGER) THEN printf('%d× ', i.qty) ELSE printf('%g× ', round(i.qty, 3)) END) END || ${foodNameSql('p.name')})`;
 
 // ---- Sacks ----
 // Flour, rice and sugar arrive in sacks. A kiish is 50 kg, half a kiish 25 kg.
