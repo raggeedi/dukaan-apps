@@ -33,7 +33,7 @@ const { saveSale } = await import('../../src/sales/saveSale');
 const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
-const { daysInMonth } = await import('../../src/costs/costTypes');
+const { changeCostTypes, daysInMonth, typeNamed } = await import('../../src/costs/costTypes');
 const { recordRepayment, addCustomer } = await import('../../src/customers/customerActions');
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
@@ -423,6 +423,63 @@ describe('random days on three phones', () => {
     expect(new Set(shown).size).toBe(1);
     const r = report(boss);
     expect(r.sales).toBe(sales.reduce((sum, x) => sum + x.total, 0));
+  });
+});
+
+describe('costs on two owner phones, across months', () => {
+  const lastMonth = () => new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+
+  it('each phone adds a name with no internet: both costs keep their name and kind', async () => {
+    const second = makePhone('second', ownerLogin, 'owner', boss.staffId, shop);
+    await online(second);
+    for (const [phone, name] of [[boss, 'Guard'], [second, 'Internet']] as const) {
+      use(phone);
+      const type = typeNamed(costs.useCostTypes().types, name, true, (ty) => ty.name);
+      await changeCostTypes((now) => [...now, type]);
+      await costs.saveCost({ type: type.id, amount: 310_000, paidBy: 'evc', note: '', day: new Date(), monthly: true });
+    }
+    await online(boss, second);
+    await online(boss, second);
+    for (const phone of [boss, second]) {
+      const r = report(phone);
+      expect(r.monthlyPaid.map((l) => l.costType?.name).sort()).toEqual(['Guard', 'Internet']);
+      expect(r.dailyTotal).toBe(0);
+      expect(refused(phone)).toEqual([]);
+    }
+  });
+
+  it('last month’s staff pay, paid today: last month’s profit, today’s drawer', async () => {
+    use(boss);
+    const pay = { type: 'staff', amount: 600_000, paidBy: 'cash', note: '', monthly: true };
+    await costs.saveCost({ ...pay, day: lastMonth() });
+    await everyoneOnline();
+    const left = async () => {
+      const row = await phoneDb.get<{ id: string; at: string; month: string }>(
+        "SELECT id, date(COALESCE(paid_at, created_at), 'localtime') AS at, strftime('%m', created_at, 'localtime') AS month FROM expenses");
+      return row;
+    };
+    const today = (await phoneDb.get<{ d: string }>("SELECT date('now', 'localtime') AS d")).d;
+    for (const phone of [amina, boss]) {
+      use(phone);
+      expect(await left()).toMatchObject({ at: today, month: String(lastMonth().getMonth() + 1).padStart(2, '0') });
+    }
+    // Moved to this month after all: the money still left today.
+    await costs.saveCost({ ...pay, id: (await left()).id, day: new Date() });
+    expect((await left()).at).toBe(today);
+    await everyoneOnline();
+    expect(refused(boss)).toEqual([]);
+  });
+
+  it('a new amount on an old cost: "4 × 12,000" goes, the seller stays', async () => {
+    use(boss);
+    await phoneDb.execute(
+      "INSERT INTO expenses (id, shop_id, type, amount, qty, unit_price, paid_to, paid_by, created_at) VALUES (uuid(), ?, 'market', 48000, 4, 12000, 'Xaliimo', 'cash', datetime('now'))", [shop]);
+    const { id } = await phoneDb.get<{ id: string }>('SELECT id FROM expenses');
+    const change = { id, type: 'market', paidBy: 'cash', day: new Date() };
+    await costs.saveCost({ ...change, amount: 48_000, note: 'meat' });
+    expect(await phoneDb.get('SELECT qty, unit_price FROM expenses')).toEqual({ qty: 4, unit_price: 12_000 });
+    await costs.saveCost({ ...change, amount: 50_000, note: 'meat' });
+    expect(await phoneDb.get('SELECT amount, qty, unit_price, paid_to FROM expenses')).toEqual({ amount: 50_000, qty: null, unit_price: null, paid_to: 'Xaliimo' });
   });
 });
 

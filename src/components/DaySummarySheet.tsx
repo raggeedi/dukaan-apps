@@ -92,7 +92,9 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   const inDrawer = moneyFor('cash') - cashSpent;
-  const mobileSpent = mobileRows.reduce((sum, r) => sum + r.amount, 0);
+  // Only for the owner: the drawer must add up for a cashier, but what was
+  // paid by phone (staff pay ...) is not for them to see.
+  const mobileSpent = isOwner ? mobileRows.reduce((sum, r) => sum + r.amount, 0) : 0;
   const mobileIn = money.filter((m) => m.paid_by && m.paid_by !== 'cash').reduce((sum, m) => sum + m.amount, 0);
   const methods = methodsForReport(money.filter((m) => m.amount).map((m) => m.paid_by));
   // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.

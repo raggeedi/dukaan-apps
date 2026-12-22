@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // costTypes saves to the phone's database; these tests only use the plain
 // helpers, so the database is left out.
 vi.mock('../db/database', () => ({ db: {}, shopId: () => 'shop' }));
-const { READY_MADE, costTypesText, daysBetween, monthlyShare, readCostTypes, typeIdOf, typeNamed } = await import('./costTypes');
+const { READY_MADE, costTypesText, daysBetween, findType, monthlyShare, readCostTypes, typeIdOf, typeNamed } = await import('./costTypes');
 
 const dbTime = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
 const name = (ty: { name: string }) => ty.name;
@@ -47,6 +47,18 @@ describe('cost types', () => {
     expect(typeNamed(types, 'Guard', false, name).id).not.toBe('own-1'); // a daily one is another type
     expect(typeNamed(types, 'Rent', true, name).id).toBe('rent');
     expect(typeNamed(types, 'Boda delivery', false, name)).toMatchObject({ name: 'Boda delivery', monthly: false, builtin: false });
+  });
+
+  it('a cost keeps its name and kind when the list of names was replaced by another phone', () => {
+    const guard = typeNamed(readCostTypes(null), 'Waardiye - habeen', true, name);
+    expect(guard.id.length).toBeLessThan(80); // the database's limit
+    expect(findType(readCostTypes(null), guard.id)).toEqual(guard);
+    expect(typeNamed([], 'x'.repeat(60), true, name).id.length).toBeLessThan(80);
+    expect(findType(readCostTypes(null), 'own-mc1x2ab3')).toBeUndefined(); // made by an older version
+  });
+
+  it('typing "Other" as a name does not add a second Other chip', () => {
+    expect(typeNamed(readCostTypes(null), 'Other', false, name)).toMatchObject({ id: 'other', hidden: true });
   });
 
   it('guesses the type of a cost written before types existed', () => {

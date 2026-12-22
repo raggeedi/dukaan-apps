@@ -10,7 +10,7 @@ import { useBusy } from '../lib/useBusy';
 import { shownEmoji } from '../lib/emoji';
 import { PayMethodPicker } from '../components/PayMethodPicker';
 import { payOwedCost, removeCost, useCostTypes } from './costActions';
-import { daysInMonth, monthStart, typeIdOf } from './costTypes';
+import { daysInMonth, findType, monthStart, typeIdOf } from './costTypes';
 import { paidByMobile, paidInCash, sumOf, useCosts, withTypes, type CostLine, type CostRow } from './useCosts';
 import { CostSheet, costDay, qtyText, typeName, type EditCost } from './CostSheets';
 
@@ -229,7 +229,7 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
   const busy = useBusy();
   const cost = data[0];
   if (!cost) return null;
-  const ty = types.find((x) => x.id === typeIdOf(cost.type, cost.note));
+  const ty = findType(types, typeIdOf(cost.type, cost.note));
   const when = parseDbTime(cost.created_at);
 
   function remove() {

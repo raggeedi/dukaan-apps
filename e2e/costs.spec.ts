@@ -247,3 +247,32 @@ test('a day of sales, credit, food lost and costs adds up everywhere', async ({ 
   await expect(page.locator('.today')).toContainText('UGX 6,500');
   expect(errors).toEqual([]);
 });
+
+test('a cashier on the owner’s phone does not see what was paid by phone', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  await page.getByRole('button', { name: /Staff/ }).click();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Hodan');
+  await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Add a cost/ }).click();
+  await page.locator('.cost-sheet .segmented').getByRole('button', { name: /Monthly/ }).click();
+  await page.locator('.cost-chips .chip', { hasText: 'Staff pay' }).click();
+  await page.locator('.cost-sheet .big-input').fill('700000');
+  await page.locator('.cost-sheet').getByRole('button', { name: /MTN/ }).click();
+  await page.locator('.cost-sheet .primary-button').click();
+  const summary = page.locator('.summary-portal');
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  await expect(summary).toContainText('700,000');
+  await summary.getByRole('button', { name: 'Close' }).click();
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Switch user/ }).click();
+  await page.locator('.client-row', { hasText: 'Test Hodan' }).click();
+  await page.locator('.pin-input').fill('4321');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  await expect(summary).toContainText('Cash in the drawer');
+  await expect(summary).not.toContainText('700,000');
+});

@@ -8,7 +8,7 @@ import { reportError } from '../lib/errorReports';
 import { dayStart, monthYear, parseDbTime } from '../lib/dates';
 import { shownEmoji } from '../lib/emoji';
 import { saveCost, useCostTypes } from './costActions';
-import { monthStart, typeNamed, type CostType } from './costTypes';
+import { findType, monthStart, typeNamed, type CostType } from './costTypes';
 
 // The name of a type in the phone's language: ready-made ones are saved in
 // English and translated, the owner's own are shown as typed.
@@ -30,7 +30,11 @@ const fromDayKey = (key: string) => {
 
 // The months a monthly cost can be for: this month and the 11 before it.
 const MONTHS_BACK = 11;
-const monthChoices = () => Array.from({ length: MONTHS_BACK + 1 }, (_, i) => monthStart(new Date(), -i));
+// (and the month it opened on, when that is longer ago).
+const monthChoices = (opened: Date) => {
+  const list = Array.from({ length: MONTHS_BACK + 1 }, (_, i) => monthStart(new Date(), -i));
+  return list.some((m) => m.getTime() === opened.getTime()) ? list : [...list, opened];
+};
 
 export type EditCost = {
   id: string;
@@ -56,8 +60,9 @@ type CostSheetProps = {
   onSaved?: (text: string) => void;
 };
 export function CostSheet({ cost, startMonthly = false, startDay, startMonth, onClose, onSaved }: CostSheetProps) {
-  const { types, loaded, change } = useCostTypes();
-  const old = types.find((ty) => ty.id === cost?.type);
+  const { types: saved, loaded, change } = useCostTypes();
+  const old = findType(saved, cost?.type);
+  const types = !old || saved.includes(old) ? saved : [...saved, old]; // its name is missing from the list: still a chip here
   const [monthly, setMonthly] = useState(old ? old.monthly : startMonthly);
   const [typeId, setTypeId] = useState(cost?.type ?? '');
   const [otherName, setOtherName] = useState<string | null>(null); // typing a name with "＋ Other"
@@ -67,6 +72,7 @@ export function CostSheet({ cost, startMonthly = false, startDay, startMonth, on
   const when = cost ? parseDbTime(cost.created_at) : null;
   const [day, setDay] = useState(() => dayKey(when ?? startDay ?? new Date()));
   const [month, setMonth] = useState(() => monthStart(when ?? startMonth ?? new Date()).getTime());
+  const [months] = useState(() => monthChoices(monthStart(when ?? startMonth ?? new Date())));
   const [problem, setProblem] = useState('');
   const saving = useBusy(); // a double tap must not write the cost twice
 
@@ -110,7 +116,7 @@ export function CostSheet({ cost, startMonthly = false, startDay, startMonth, on
           const keep = type;
           await change((now) => (now.some((x) => x.id === keep.id) ? now.map((x) => (x.id === keep.id ? keep : x)) : [...now, keep]));
         }
-        await saveCost({ id: cost?.id, type: type!.id, amount: minor, paidBy, note, day: savedDay() });
+        await saveCost({ id: cost?.id, type: type!.id, amount: minor, paidBy, note, day: savedDay(), monthly });
         onSaved?.(t('{name} saved · {money}', { name: typeName(type), money: formatMoney(minor) }));
         onClose();
       } catch (e) {
@@ -145,7 +151,7 @@ export function CostSheet({ cost, startMonthly = false, startDay, startMonth, on
           <label>
             {t('Month')}
             <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-              {monthChoices().map((m) => (
+              {months.map((m) => (
                 <option key={m.getTime()} value={m.getTime()}>
                   {monthYear(m)}
                 </option>

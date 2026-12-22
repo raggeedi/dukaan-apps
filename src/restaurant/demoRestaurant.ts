@@ -46,9 +46,9 @@ function makeRandom(seed: number) {
   };
 }
 
-// A time as the UTC text SQLite saves: `daysAgo` days back at a local hour.
 const dayStartOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
+// A time as the UTC text SQLite saves: `daysAgo` days back at a local hour.
 function at(daysAgo: number, hour: number, minute: number) {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
@@ -220,7 +220,7 @@ export async function fillRestaurantDemo() {
         ['charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000), 'cash', ''],
         ['market', round(dayFood * (1.02 + random() * 0.08)), 'cash', 'Meat, rice, vegetables'],
       ];
-      if (daysAgo % 3 === 1) spend.push(['water', demoAmount(24000), 'momo', '']);
+      if (daysAgo % 3 === 1) spend.push(['water', demoAmount(24000), phoneMoney[0] ?? 'cash', '']);
       if (daysAgo === 0 && nowHour < 10) spend.length = 0;
       for (const [type, amount, paidBy, note] of spend) {
         if (!(amount > 0)) continue;
@@ -240,8 +240,8 @@ export async function fillRestaurantDemo() {
     if (twoWeeksAgo.getMonth() !== today.getMonth()) firsts.push(new Date(twoWeeksAgo.getFullYear(), twoWeeksAgo.getMonth(), 1));
     const monthly: [string, number, string][] = [
       ['rent', demoAmount(900000), 'cash'],
-      ['staff', demoAmount(1200000), 'momo'],
-      ['power', demoAmount(180000), 'airtel'],
+      ['staff', demoAmount(1200000), phoneMoney[0] ?? 'cash'],
+      ['power', demoAmount(180000), phoneMoney[1] ?? phoneMoney[0] ?? 'cash'],
     ];
     for (const first of firsts) {
       const daysAgo = Math.round((dayStartOf(today) - first.getTime()) / 86_400_000);

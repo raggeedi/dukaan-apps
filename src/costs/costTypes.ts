@@ -110,12 +110,27 @@ export async function changeCostTypes(change: (types: CostType[]) => CostType[])
 export function typeNamed(types: CostType[], name: string, monthly: boolean, shownName: (ty: CostType) => string): CostType {
   const wanted = name.trim().slice(0, 40);
   const found = types.find((ty) => ty.monthly === monthly && shownName(ty).toLowerCase() === wanted.toLowerCase());
-  if (found) return { ...found, hidden: false };
-  return { id: newTypeId(), name: wanted, emoji: monthly ? '🧾' : '📦', monthly, price: null, hidden: false, builtin: false };
+  // ("Other" itself stays out of the chips: there is a "＋ Other" already.)
+  if (found) return found.id === 'other' ? found : { ...found, hidden: false };
+  return { id: newTypeId(wanted, monthly), name: wanted, emoji: ownEmoji(monthly), monthly, price: null, hidden: false, builtin: false };
 }
 
-// A new own type gets a random id (no clash with another phone's new type).
-export const newTypeId = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+// A new own type gets a random id (no clash with another phone's new type),
+// with its kind and name in it: "own-m-mc1x2ab3-Guard". The list of names is
+// one text on the shop row, so when two owner phones each add a name with no
+// internet, one list replaces the other. The cost then still knows that it is
+// Guard and monthly, and doesn't turn into "Other", a daily cost.
+export const newTypeId = (name: string, monthly: boolean) =>
+  `own-${monthly ? 'm' : 'd'}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}-${name}`;
+export function typeFromId(id: string | null | undefined): CostType | undefined {
+  const [, kind, name] = /^own-([md])-[a-z0-9]+-(.+)$/s.exec(id ?? '') ?? [];
+  if (!name) return undefined;
+  const monthly = kind === 'm';
+  return { id: id!, name, emoji: ownEmoji(monthly), monthly, price: null, hidden: false, builtin: false };
+}
+const ownEmoji = (monthly: boolean) => (monthly ? '🧾' : '📦');
+// The type with this id, also when it is missing from this phone's list.
+export const findType = (types: CostType[], id: string | null | undefined) => types.find((ty) => ty.id === id) ?? typeFromId(id);
 
 // ---------- Monthly costs: each day's share ----------
 

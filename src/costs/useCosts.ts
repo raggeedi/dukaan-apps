@@ -1,6 +1,6 @@
 import { useQuery } from '@powersync/react';
 import { useCostTypes } from './costActions';
-import { daysBetween, monthStart, monthlyShare, typeIdOf, type CostType } from './costTypes';
+import { daysBetween, findType, monthStart, monthlyShare, typeIdOf, type CostType } from './costTypes';
 import { dayStart, parseDbTime, toDbTime } from '../lib/dates';
 
 export type CostRow = {
@@ -23,11 +23,11 @@ const COST_COLUMNS = `e.id, e.type, e.note, e.amount, e.qty, e.unit_price, e.pai
   e.photo IS NOT NULL AS has_photo, st.name AS staff_name`;
 
 // Each cost with its type. A type this phone doesn't know (made on another
-// phone, not here yet) counts as Other, a daily cost.
+// phone by an older version, not here yet) counts as Other, a daily cost.
 export function withTypes(rows: CostRow[], types: CostType[]): CostLine[] {
   return rows.map((r) => {
     const wanted = typeIdOf(r.type, r.note);
-    const costType = types.find((ty) => ty.id === wanted) ?? types.find((ty) => ty.id === 'other');
+    const costType = findType(types, wanted) ?? types.find((ty) => ty.id === 'other');
     return { ...r, typeId: costType?.id ?? 'other', costType, monthly: !!costType?.monthly };
   });
 }
