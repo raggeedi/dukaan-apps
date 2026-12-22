@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
-import { isMeasured, lineTotal, roundQty } from '../lib/units';
+import { isMeasured, lineTotal, exactQty } from '../lib/units';
 
 // One line in the cart: which product, and how many (kg for a kg product).
 export type CartLine = { product: Product; qty: number };
@@ -66,18 +66,18 @@ export function useCart() {
       if (existing) {
         // Already in the cart: add to it.
         return current.map((line) =>
-          line.product.id === product.id ? { ...line, qty: roundQty(line.qty + qty) } : line,
+          line.product.id === product.id ? { ...line, qty: exactQty(line.qty + qty) } : line,
         );
       }
       // New product: add a line.
-      return [...current, { product, qty: roundQty(qty) }];
+      return [...current, { product, qty: exactQty(qty) }];
     });
   }
 
   // Sets the exact quantity of a line (typed weight). 0 removes the line.
   function setQty(product: Product, qty: number) {
     setLines((current) => {
-      const q = roundQty(qty);
+      const q = exactQty(qty);
       if (q <= 0) return current.filter((line) => line.product.id !== product.id);
       if (!current.some((line) => line.product.id === product.id)) return [...current, { product, qty: q }];
       return current.map((line) => (line.product.id === product.id ? { ...line, qty: q } : line));
@@ -88,7 +88,7 @@ export function useCart() {
     setLines((current) =>
       current
         .map((line) =>
-          line.product.id === productId ? { ...line, qty: roundQty(line.qty - stepFor(line.product)) } : line,
+          line.product.id === productId ? { ...line, qty: exactQty(line.qty - stepFor(line.product)) } : line,
         )
         .filter((line) => line.qty > 0), // Drop lines that reached 0.
     );

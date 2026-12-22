@@ -21,10 +21,13 @@ import {
   cancelOrder,
   minutesSince,
   orderName,
+  orderTotal,
   removeFromOrder,
+  sameDish,
   saveOrder,
   timeMs,
   undoRemove,
+  type DishLine,
   type OrderLine,
   type RemoveReason,
 } from './orderActions';
@@ -79,13 +82,14 @@ function useOpenOrders() {
      ORDER BY datetime(i.created_at)`,
   );
   return orders.map((o) => {
-    const mine = items.filter((i) => i.order_id === o.id);
+    const rows = items.filter((i) => i.order_id === o.id);
+    const mine = sameDish(rows);
     const live = mine.filter((i) => !i.removed_at);
     return {
       ...o,
       live,
       removed: mine.length - live.length,
-      total: live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0),
+      total: orderTotal(rows),
     };
   });
 }
@@ -281,18 +285,19 @@ export function OrderScreen({
      FROM orders o LEFT JOIN staff st ON st.id = o.staff_id WHERE o.id = ?`,
     [orderId],
   );
-  const { data: items } = useQuery<OrderLine>(
+  const { data: rows } = useQuery<OrderLine>(
     `SELECT i.*, p.name, p.emoji, p.photo, p.unit
      FROM order_items i JOIN products p ON p.id = i.product_id
      WHERE i.order_id = ?
      ORDER BY i.removed_at IS NOT NULL, datetime(i.created_at)`,
     [orderId],
   );
-  const [removing, setRemoving] = useState<{ item: OrderLine; qty: number } | null>(null);
+  const [removing, setRemoving] = useState<{ item: DishLine<OrderLine>; qty: number } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [showBill, setShowBill] = useState(false);
   const busy = useBusy();
   const order = orders[0];
+  const items = sameDish(rows);
 
   // Paid or cancelled meanwhile (by another waiter): back to the list.
   const closed = order && order.status !== 'open';
@@ -306,7 +311,7 @@ export function OrderScreen({
   if (!order) return null;
   const live = items.filter((i) => !i.removed_at);
   const removed = items.filter((i) => i.removed_at);
-  const total = live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0);
+  const total = orderTotal(rows);
   const name = orderName(order);
   // A dish added later than the order was saved: "Added later".
   const addedLater = (i: OrderLine) => minutesSince(order.created_at, timeMs(i.created_at)) >= 2;
@@ -558,6 +563,8 @@ function CancelSheet({
 
 type RemovedRow = {
   id: string;
+  order_id: string;
+  product_id: string;
   qty: number;
   unit_price: number;
   cost_price: number | null;
@@ -571,15 +578,40 @@ type RemovedRow = {
   removed_by_name: string | null;
 };
 
+// Leaves out an order cancelled on one phone while another, with no internet,
+// took its payment (the sale has the order's id): that food was paid for.
+const NOT_PAID_AFTER_ALL = 'NOT EXISTS (SELECT 1 FROM orders c JOIN sales s ON s.id = c.id WHERE c.id = i.order_id AND c.status = \'cancelled\')';
+
 // Food cooked but never paid for, at its cost: shown in the profit too.
 export function useFoodLost(start: string, end: string) {
   const { data } = useQuery<{ lost: number }>(
     `SELECT COALESCE(SUM(ROUND(i.qty * COALESCE(p.cost_price, 0))), 0) AS lost
      FROM order_items i JOIN products p ON p.id = i.product_id
-     WHERE i.removed_reason = 'cooked' AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?`,
+     WHERE i.removed_reason = 'cooked' AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?
+       AND ${NOT_PAID_AFTER_ALL}`,
     [start, end],
   );
   return data[0]?.lost ?? 0;
+}
+
+// Dishes that reached an order after its bill was paid on another phone with no
+// internet: they were served, but nobody paid for them. By how many is on the
+// order against how many was sold.
+export function useNotOnBill(start: string, end: string) {
+  const { data } = useQuery<OrderLine & { label: string | null; number: number | null; total: number }>(
+    `SELECT i.*, o.label, o.number, s.total
+     FROM sales s JOIN orders o ON o.sale_id = s.id JOIN order_items i ON i.order_id = o.id
+     WHERE i.removed_at IS NULL AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+       AND (SELECT SUM(x.qty) FROM order_items x WHERE x.order_id = o.id AND x.removed_at IS NULL)
+         > (SELECT COALESCE(SUM(y.qty), 0) FROM sale_items y WHERE y.sale_id = s.id) + 0.001`,
+    [start, end],
+  );
+  return [...new Set(data.map((r) => r.order_id))]
+    .map((id) => {
+      const rows = data.filter((r) => r.order_id === id);
+      return { id, label: rows[0].label, number: rows[0].number, missing: orderTotal(rows) - rows[0].total };
+    })
+    .filter((o) => o.missing > 0);
 }
 
 // Owner only: what was not paid yet, and every dish taken off or order cancelled.
@@ -587,18 +619,21 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
   const orders = useOpenOrders();
   const now = useNow();
   const [showAll, setShowAll] = useState(false);
-  const { data: rows } = useQuery<RemovedRow>(
-    `SELECT i.id, i.qty, i.unit_price, p.cost_price, i.removed_at, i.removed_reason, p.name, p.unit,
+  const { data: removed } = useQuery<RemovedRow>(
+    `SELECT i.id, i.order_id, i.product_id, i.qty, i.unit_price, p.cost_price, i.removed_at, i.removed_reason, p.name, p.unit,
             o.label, o.number, o.status, st.name AS removed_by_name
      FROM order_items i
      JOIN orders o ON o.id = i.order_id
      JOIN products p ON p.id = i.product_id
      LEFT JOIN staff st ON st.id = i.removed_by
      WHERE i.removed_at IS NOT NULL AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?
+       AND ${NOT_PAID_AFTER_ALL}
      ORDER BY datetime(i.removed_at) DESC`,
     [start, end],
   );
+  const rows = sameDish(removed); // 3 teas taken off together are one line
   const foodLost = useFoodLost(start, end);
+  const notOnBill = useNotOnBill(start, end);
   const waiting = orders.reduce((sum, o) => sum + o.total, 0);
   const money = (r: RemovedRow) => lineTotal(r.qty, r.unit_price);
   const removedTotal = rows.reduce((sum, r) => sum + money(r), 0);
@@ -630,6 +665,22 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
               </small>
             </span>
           </div>
+        </div>
+      )}
+
+      {notOnBill.length > 0 && (
+        <div className="card">
+          <h3 className="card-title">
+            {t('Added after the bill was paid')} ·{' '}
+            <span className="c-neg">{formatMoney(notOnBill.reduce((sum, o) => sum + o.missing, 0))}</span>
+          </h3>
+          <p className="sheet-note">{t('One phone added a dish while another, with no internet, took the payment. These dishes were not paid for.')}</p>
+          {notOnBill.map((o) => (
+            <div className="history-row" key={o.id}>
+              <strong>{orderName(o)}</strong>
+              <strong>{formatMoney(o.missing)}</strong>
+            </div>
+          ))}
         </div>
       )}
 

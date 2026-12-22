@@ -4,6 +4,8 @@ import { LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
 import { t } from '../i18n/i18n';
 import { reportError } from '../lib/errorReports';
+import { SHOP_SETTINGS } from './shopSettings';
+import { formatMoney } from '../lib/money';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -11,9 +13,6 @@ import { reportError } from '../lib/errorReports';
 // PGRST204: a column the online database doesn't have yet (an SQL file in
 // supabase/migrations was not run). Skipped too, so sales keep going up.
 const NEVER_WORKS = [/^22...$/, /^23...$/, /^42501$/, /^PGRST204$/];
-
-// The shop row's columns a phone may change (see uploadData below).
-const SHOP_SETTINGS = ['name', 'currency', 'business_type', 'country', 'extra_currencies', 'rates', 'pay_methods', 'categories', 'receipt'];
 
 // Changes Supabase refused, kept on the phone so the More tab can show them
 // (otherwise a refused sale would just quietly never reach the online database).
@@ -58,6 +57,12 @@ type Row = Record<string, unknown>;
 // 1. fetchCredentials: who is logged in (a Supabase login token)
 // 2. uploadData: send changes made on this phone up to Supabase
 export class SupabaseConnector implements PowerSyncBackendConnector {
+  // Sales in the changes being sent that another phone already saved online:
+  // two waiters with no internet both took the payment for one order. The
+  // first one stays; the rest of the second one (its dishes, what a client
+  // owes, closing the order) is left out too, so nothing is counted twice.
+  private savedByOther = new Set<unknown>();
+
   async fetchCredentials() {
     const { data } = await supabase!.auth.getSession();
     if (!data.session) return null; // not logged in: stay offline
@@ -87,6 +92,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (!data.session) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
 
     const ops = transaction.crud;
+    this.savedByOther.clear();
     for (let i = 0; i < ops.length; ) {
       if (isNewRow(ops[i])) {
         let end = i;
@@ -123,12 +129,14 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         }
         // ignoreDuplicates: rows already online (sent before the connection
         // dropped) are left as they are, like the one-by-one insert does.
+        const send = batch.filter((change) => !this.savedByOther.has(change.opData?.sale_id));
+        if (send.length === 0) continue;
         const { error } = await supabase!
           .from(table)
-          .upsert(batch.map(rowOf), { onConflict: 'id', ignoreDuplicates: true, defaultToNull: false });
+          .upsert(send.map(rowOf), { onConflict: 'id', ignoreDuplicates: true, defaultToNull: false });
         if (!error) continue;
         if (!refusedForGood(error)) throw error; // e.g. no internet: PowerSync tries again soon
-        for (const change of batch) await this.sendOne(change);
+        for (const change of send) await this.sendOne(change);
       }
     }
   }
@@ -157,6 +165,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   // the More tab; anything else (no internet) is thrown, to try again later.
   private async sendOne(change: Change) {
     const data = rowOf(change);
+    if (data.sale_id && this.savedByOther.has(data.sale_id)) return;
     const realShop = shopId();
     let result;
     if (change.table === 'shops') {
@@ -173,17 +182,45 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       // Already online (we sent it before, then lost the connection): fine.
       // Only for the row's own id: another "already used" (like a worker's
       // email that is already in Staff) is a real refusal, shown on More.
-      if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) return;
+      if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) {
+        if (change.table === 'sales') await this.checkSavedByOther(change);
+        return;
+      }
     } else if (change.op === UpdateType.PATCH) {
       result = await supabase!.from(change.table).update(data).eq('id', change.id);
+      // A closed order refuses changes. When it is this same change, sent
+      // before the connection dropped, there is nothing to tell anyone.
+      if (result.error?.code === '42501' && /^order/.test(change.table) && (await this.alreadyOnline(change, data))) return;
     } else {
       result = await supabase!.from(change.table).delete().eq('id', change.id);
+      // Another phone used it meanwhile (a sample dish that was really sold):
+      // it stays, and comes back to this phone. That is right, not a problem.
+      if (result.error?.code === '23503') return;
     }
     if (!result.error) return;
     if (!(await refusedForGoodNow(result.error))) throw result.error;
     console.error('Supabase refused this change, so it was skipped:', result.error);
     reportError(result.error, 'sync', `${change.table} ${change.op}`);
     rememberRefused(change.table, result.error);
+  }
+
+  // A sale with this id is already online. Sent by this phone before the
+  // connection dropped, or another phone's payment of the same order (they
+  // share the order's id)? The time tells: it has thousandths of a second.
+  private async checkSavedByOther(change: Change) {
+    const { data, error } = await supabase!.from('sales').select('total, created_at').eq('id', change.id).maybeSingle();
+    if (error) throw error;
+    if (!data || same(data.created_at, change.opData?.created_at)) return;
+    this.savedByOther.add(change.id);
+    rememberRefused('sales', {
+      message: t('Another phone already saved the payment of this order ({money}). Only that one is kept.', { money: formatMoney(data.total) }),
+    });
+  }
+
+  private async alreadyOnline(change: Change, data: Row) {
+    const { data: row, error } = await supabase!.from(change.table).select(Object.keys(data).join(', ')).eq('id', change.id).maybeSingle();
+    if (error) throw error;
+    return !!row && Object.entries(data).every(([key, value]) => same((row as unknown as Row)[key], value));
   }
 }
 
@@ -207,6 +244,14 @@ function rowOf(change: Change): Row {
   if (data.shop_id === LOCAL_SHOP_ID) data.shop_id = shopId();
   if (change.op === UpdateType.PUT) data.id = change.id;
   return data;
+}
+
+// The same value, online and on the phone? Times are written differently
+// ("2026-12-19T14:02:11+00:00" and "2026-12-19 14:02:11", both UTC).
+function same(online: unknown, phone: unknown) {
+  if ((online ?? null) === (phone ?? null) || String(online) === String(phone)) return true;
+  if (typeof online !== 'string' || typeof phone !== 'string') return false;
+  return Date.parse(online) === Date.parse(phone.replace(' ', 'T').replace(/Z$/, '') + 'Z');
 }
 
 // Splits rows into requests of at most BATCH_ROWS rows and about BATCH_BYTES.

@@ -6,7 +6,10 @@
 #  - owner_shop: the owner gets every row and every column of their shop.
 #    (Restaurant mode adds restaurant_tables, orders, order_items, expenses.)
 #  - cashier_shop: a worker gets the same rows, but never buying prices
-#    (products.cost_price, sale_items.unit_cost) or staff PINs (pin_hash).
+#    (products.cost_price, sale_items.unit_cost), staff PINs (pin_hash) or
+#    the restaurant's cost types (shops.cost_types: rent, salaries). Of the
+#    costs (expenses) they get only the amount and time of those paid in cash,
+#    so "Cash in hand" is right: not what for, who was paid, or the receipt.
 config:
   edition: 3
 
@@ -14,7 +17,7 @@ streams:
   owner_shop:
     auto_subscribe: true
     queries:
-      - SELECT id, name, currency, business_type, country, extra_currencies, rates, pay_methods, categories, receipt, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
+      - SELECT id, name, currency, business_type, country, extra_currencies, rates, pay_methods, categories, receipt, cost_types, created_at FROM shops WHERE id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM staff WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM products WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
       - SELECT * FROM stock_moves WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'owner')
@@ -41,4 +44,4 @@ streams:
       - SELECT * FROM restaurant_tables WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM orders WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
       - SELECT * FROM order_items WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
-      - SELECT * FROM expenses WHERE shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')
+      - SELECT id, shop_id, amount, paid_by, paid_at, created_at FROM expenses WHERE paid_by = 'cash' AND shop_id IN (SELECT shop_id FROM shop_members WHERE user_id = auth.user_id() AND role = 'cashier')

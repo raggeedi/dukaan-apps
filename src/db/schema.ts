@@ -156,6 +156,9 @@ const shops = new Table({
   // Receipts (More → Receipts), as JSON: '{"on":true,"printer":true,...}'.
   // Empty for old rows: receipts off. See src/receipts/receiptSettings.ts.
   receipt: column.text,
+  // Restaurant cost types (the owner's own, and changes to the ready-made
+  // ones), as JSON. Owner phones only. See src/costs/costTypes.ts.
+  cost_types: column.text,
   // 'shop' (Sell, Stock, Credit) or 'restaurant' (Sell, Credit, Menu).
   // Empty for old rows, which are shops.
   business_type: column.text,
@@ -239,12 +242,26 @@ const order_items = new Table(
   { indexes: { order: ['order_id'] } },
 );
 
-// Money spent during the day (gas, market, staff), for the daily profit.
+// Restaurant costs (market, charcoal, rent, staff pay ...), for the profit.
+// See src/costs/. Only the owner writes and sees them; a worker's own phone
+// gets just the amount and time of costs paid in cash, for "Cash in hand".
 const expenses = new Table({
   shop_id: column.text,
+  // The type of cost: 'market', 'charcoal', 'rent' ... or one of the owner's
+  // own types (shops.cost_types). Empty for old rows: guessed from the note.
+  type: column.text,
   amount: column.integer,
+  // "4 kg × 12,000": how much and the price of one (both optional).
+  qty: column.real,
+  unit_price: column.integer,
+  paid_to: column.text, // who was paid: "Xaliimo · meat stall"
   note: column.text,
+  // 'cash', 'mtn' ... (where the money came from) or 'owed' (not paid yet).
   paid_by: column.text,
+  // When a cost that was 'owed' got paid: the money left the drawer then, not
+  // on the day of the cost. Empty when it was paid on the day itself.
+  paid_at: column.text,
+  photo: column.text, // the receipt, a small JPEG as a data: URL
   staff_id: column.text,
   created_at: column.text,
 });

@@ -2,6 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
+import { roundQty } from '../lib/units';
 import { bookEntries, saleMoney } from './saleMoney';
 
 export type SaleInput = {
@@ -22,6 +23,11 @@ export type SaleInput = {
   paidRate?: number | null;
   // Restaurant bills: dishes are not taken out of stock.
   noStock?: boolean;
+  // The sale's own id. Paying an order uses the order's id, so two phones
+  // that both take the payment can't save it twice. Empty = a new random id.
+  saleId?: string;
+  // Checked first, in the same transaction: throws if this can't be sold now.
+  before?: (tx: Transaction) => Promise<void>;
   // More rows to save in the same transaction (a restaurant closes its order).
   alsoSave?: (tx: Transaction, saleId: string) => Promise<void>;
 };
@@ -39,9 +45,9 @@ export async function saveSale(sale: SaleInput) {
   if (sale.lines.length === 0) throw new Error('A sale needs at least one product.');
   const { change, bookChange } = saleMoney(sale);
 
-
   const saleId = await db.writeTransaction(async (tx) => {
-    const { id: saleId } = await tx.get<{ id: string }>('SELECT uuid() AS id');
+    if (sale.before) await sale.before(tx);
+    const saleId = sale.saleId ?? (await tx.get<{ id: string }>('SELECT uuid() AS id')).id;
 
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id,
@@ -72,7 +78,7 @@ export async function saveSale(sale: SaleInput) {
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
          VALUES (uuid(), ?, ?, ?, 'sale', ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-        [shopId(), line.product.id, -line.qty, currentStaffId()],
+        [shopId(), line.product.id, -roundQty(line.qty), currentStaffId()],
       );
     }
     if (sale.alsoSave) await sale.alsoSave(tx, saleId);

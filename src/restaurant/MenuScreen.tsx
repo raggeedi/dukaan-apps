@@ -1,5 +1,5 @@
 import { shownEmoji } from '../lib/emoji';
-import { foodName } from '../lib/foodNames';
+import { foodName, foodNameSql } from '../lib/foodNames';
 import { FoodPhotoGrid } from '../components/FoodPhotos';
 import { ProductPic } from '../components/ProductPic';
 import { useState } from 'react';
@@ -27,8 +27,9 @@ export function MenuScreen() {
   const today = todayKey();
 
   const { data: dishes } = useQuery<Product>(
-    `SELECT * FROM products WHERE name LIKE ? AND (? = 'All' OR category = ?) AND archived_at IS NULL ORDER BY category, name`,
-    [`%${search}%`, category, category],
+    `SELECT * FROM products WHERE (name LIKE ? OR ${foodNameSql('name')} LIKE ?) AND (? = 'All' OR category = ?) AND archived_at IS NULL ORDER BY category, name`,
+    // The name as shown too: "Rice" finds Bariis when the app is in English.
+    [`%${search}%`, `%${search}%`, category, category],
   );
   const { data: categoryRows } = useQuery<{ category: string }>(
     "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' AND archived_at IS NULL ORDER BY category",

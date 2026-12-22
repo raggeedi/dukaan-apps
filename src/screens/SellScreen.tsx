@@ -14,6 +14,7 @@ import { Money } from '../components/MoneySign';
 import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { useScannerKeys } from '../lib/useScannerKeys';
+import { useBusy } from '../lib/useBusy';
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
@@ -28,11 +29,25 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
-import { OrderChangedError, OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
+import { OrderChangedError, OrderClosedError, addToOrder, orderCartLines, orderPayment } from '../restaurant/orderActions';
 import { lineTotal } from '../lib/units';
 import type { CartLine } from '../cart/useCart';
 import { reportError } from '../lib/errorReports';
 import { USED_CREDIT } from '../sales/saleMoney';
+
+// The open order that "Add more dishes" is adding to.
+type AddingTo = { id: string; name: string };
+const ADDING_KEY = 'dukaan.addingTo';
+function savedAdding(hasDishes: boolean): AddingTo | null {
+  // Left with an empty cart: forget it, so later dishes can't land on that table.
+  if (!hasDishes) sessionStorage.removeItem(ADDING_KEY);
+  try {
+    const order = JSON.parse(sessionStorage.getItem(ADDING_KEY) ?? 'null') as AddingTo | null;
+    return order?.id ? order : null;
+  } catch {
+    return null;
+  }
+}
 
 // The Sell tab. A restaurant uses the same screen: the waiter taps the food the
 // client wants (rice, pasta and meat by ¼, ½, ¾ or a full plate) and takes the
@@ -56,7 +71,15 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const [orderView, setOrderView] = useState<null | 'list' | { id: string }>(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [payingOrder, setPayingOrder] = useState<{ id: string; lines: CartLine[]; total: number } | null>(null);
-  const [addingTo, setAddingTo] = useState<{ id: string; name: string } | null>(null);
+  // Remembered with the cart: after a look at another tab, the dishes in the
+  // cart still go to that table's order.
+  const [addingTo, setAddingToState] = useState(() => savedAdding(cart.lines.length > 0));
+  function setAddingTo(order: AddingTo | null) {
+    setAddingToState(order);
+    if (order) sessionStorage.setItem(ADDING_KEY, JSON.stringify(order));
+    else sessionStorage.removeItem(ADDING_KEY);
+  }
+  const addingBusy = useBusy(); // a double tap must not put the dishes on the order twice
   const [receiptFor, setReceiptFor] = useState<{ saleId: string; how: 'print' | 'whatsapp' } | null>(null);
   // A new page (the list, an order, the menu for adding) starts at the top.
   const page = orderView === null ? (addingTo ? `add-${addingTo.id}` : 'menu') : orderView === 'list' ? 'list' : orderView.id;
@@ -107,8 +130,10 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     `SELECT
        (SELECT COALESCE(SUM(total), 0) FROM sales WHERE datetime(created_at) >= ?) AS sales,
        (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND datetime(created_at) >= ?)
-       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?) AS cash`,
-    [todayStart, todayStart, todayStart],
+       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?)
+       -- money for costs taken from the drawer (restaurant)
+       - (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE paid_by = 'cash' AND datetime(COALESCE(paid_at, created_at)) >= ?) AS cash`,
+    [todayStart, todayStart, todayStart, todayStart],
   );
   const { data: lowRows } = useQuery<{ low: number }>(
     `SELECT COUNT(*) AS low FROM (
@@ -257,7 +282,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         total: payingOrder.total,
         ...choice,
         noStock: true,
-        alsoSave: closeAsPaid(payingOrder.id, payingOrder.total),
+        ...orderPayment(payingOrder.id, payingOrder.total),
       });
       showMessage(saleMessage(saved, choice, payingOrder.total));
       setPayingOrder(null);
@@ -293,7 +318,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     setOrderView(null);
   }
 
-  async function finishAdding() {
+  const finishAdding = () => void addingBusy.run(addDishes);
+  async function addDishes() {
     if (!addingTo) return;
     try {
       await addToOrder(addingTo.id, cart.lines);

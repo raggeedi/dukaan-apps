@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // A pretend Supabase that writes down when each update starts and ends. An
 // update takes a little while, like over a real connection.
 const log: string[] = [];
+const sent: { table: string; id: string; data: Record<string, unknown> }[] = [];
 const fakeSupabase = {
   auth: { getSession: async () => ({ data: { session: { access_token: 'x' } } }) },
   from: (table: string) => ({
@@ -11,6 +12,7 @@ const fakeSupabase = {
         log.push(`start ${table}/${id}`);
         await new Promise((r) => setTimeout(r, table === 'orders' ? 1 : 20));
         log.push(`end ${table}/${id}`);
+        sent.push({ table, id, data });
         return { error: null, data };
       },
     }),
@@ -39,5 +41,12 @@ describe('sending changes up', () => {
     expect(orderStart).toBeGreaterThan(log.indexOf('end order_items/a'));
     expect(orderStart).toBeGreaterThan(log.indexOf('end order_items/b'));
     expect(complete).toHaveBeenCalled();
+  });
+
+  it("sends the restaurant's cost types up with the shop's settings", async () => {
+    const crud = [edit('shops', 'local', { cost_types: '[{"id":"rent","price":900000}]' })];
+    const database = { getNextCrudTransaction: async () => ({ crud, complete: vi.fn() }) };
+    await new SupabaseConnector().uploadData(database as never);
+    expect(sent.at(-1)).toEqual({ table: 'shops', id: 'shop', data: { cost_types: '[{"id":"rent","price":900000}]' } });
   });
 });

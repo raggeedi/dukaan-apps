@@ -37,8 +37,8 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
   const [kg, setKg] = useState(initialQty ? plain(initialQty) : '');
   const [money, setMoney] = useState(initialQty ? fromMinor(lineTotal(initialQty, price)) : '');
 
-  // The weight that will go in the cart. When money was typed we keep the full
-  // 4 decimals (1,000 at 3,000/kg = 0.3333 kg) so the line comes to 1,000 exactly.
+  // The weight that will go in the cart. When money was typed we keep
+  // 8 decimals (1,000 at 3,000/kg = 0.33333333 kg) so the line comes to 1,000 exactly.
   const [fromMoney, setFromMoney] = useState(false);
   const qty = fromMoney ? qtyForMoney(toMinor(money), price) : roundQty(Number(kg) || 0);
   const total = lineTotal(qty, price);

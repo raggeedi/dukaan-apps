@@ -72,6 +72,61 @@ test('pay later: the customer left, the order is cancelled and not charged', asy
   await expect(page.getByText(/Food lost/).first()).toBeVisible();
 });
 
+test('order: quick double taps count right, and adding survives a look at another tab', async ({ page }) => {
+  const errors = await openApp(page);
+  await makeRestaurant(page);
+  await product(page, 'Chapati').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await page.locator('.table-grid').getByRole('button', { name: '7', exact: true }).click();
+  await page.getByRole('button', { name: /Save · Table 7/ }).click();
+  await page.locator('.wait-chip', { hasText: 'Table 7' }).click();
+
+  await page.getByRole('button', { name: /Add more dishes/ }).click();
+  await product(page, 'Sambusa').click();
+  await tab(page, 'Menu');
+  await tab(page, 'Sell');
+  // Still adding to Table 7. Two taps at once put the dish on the order once.
+  const add = page.getByRole('button', { name: 'Add to Table 7' });
+  await add.evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  const line = page.locator('.order-line', { hasText: 'Sambusa' });
+  await expect(line.locator('.qty-controls span')).toHaveText('1');
+
+  // Taken off, then two quick taps on Undo: it comes back once.
+  await line.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('button', { name: /Changed his mind/ }).click();
+  await page.locator('.sheet .primary-button').click();
+  const undo = page.locator('.order-line.gone').getByRole('button', { name: 'Undo' });
+  await undo.click();
+  await expect(line.locator('.qty-controls span')).toHaveText('1');
+  await expect(page.locator('.order-line.gone')).toHaveCount(0);
+
+  // + three times stays one line of 4. Two taken off are one crossed-out line, and Undo brings both back.
+  for (const n of ['2', '3', '4']) {
+    await line.getByRole('button', { name: 'Add one' }).click();
+    await expect(line.locator('.qty-controls span')).toHaveText(n);
+  }
+  await expect(page.getByRole('button', { name: /Pay UGX 5,000/ })).toBeVisible();
+  await line.getByRole('button', { name: 'Remove one' }).click();
+  await page.locator('.how-many').getByRole('button', { name: '2', exact: true }).click();
+  await page.getByRole('button', { name: /Changed his mind/ }).click();
+  await page.locator('.sheet .primary-button').click();
+  await expect(page.locator('.order-line.gone')).toHaveCount(1);
+  await expect(page.locator('.order-line.gone')).toContainText('2×');
+  await expect(page.getByRole('button', { name: /Pay UGX 3,000/ })).toBeVisible();
+  await undo.click();
+  await expect(page.locator('.order-line.gone')).toHaveCount(0);
+  await expect(line.locator('.qty-controls span')).toHaveText('4');
+
+  // A dish is found on the Menu by the name it shows.
+  await tab(page, 'Menu');
+  await page.getByPlaceholder('Find a dish').fill('Chapati');
+  await expect(page.locator('.menu-row')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('a plate dish: half a plate of rice', async ({ page }) => {
   await openApp(page);
   await makeRestaurant(page);

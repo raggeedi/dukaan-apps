@@ -148,9 +148,12 @@ export async function fillRestaurantDemo() {
     const phoneMoney = payMethods().map((m) => m.id).filter((id) => id !== 'cash');
     const note = demoAmount(5000); // a common note, to work out the change
 
+    let dayFood = 0; // what the day's dishes cost, from the menu (for the market shopping)
+
     // Saves one paid bill, the same rows the Sell screen saves.
     async function bill(lines: Line[], createdAt: string, staffId: string | null, clientId: string | null, onCredit: number) {
       const total = lines.reduce((sum, l) => sum + Math.round(l.qty * l.dish.price), 0);
+      dayFood += lines.reduce((sum, l) => sum + l.qty * l.dish.cost, 0);
       const r = random();
       // Cash most of the time, else the shop's own phone money or bank.
       const by = r < 0.6 || phoneMoney.length === 0 ? 'cash' : phoneMoney[r < 0.85 ? 0 : 1 % phoneMoney.length];
@@ -184,6 +187,7 @@ export async function fillRestaurantDemo() {
     // 4. Two weeks of bills (today: the morning and lunch so far).
     const nowHour = new Date().getHours();
     for (let daysAgo = 14; daysAgo >= 0; daysAgo--) {
+      dayFood = 0;
       const bills = daysAgo === 0 ? (nowHour < 7 ? 0 : Math.min(30, (nowHour - 6) * 3)) : 28 + Math.floor(random() * 14);
       for (let n = 0; n < bills; n++) {
         let hour = 6 + Math.floor(random() * 15); // 6:00 to 20:59
@@ -196,19 +200,21 @@ export async function fillRestaurantDemo() {
         await bill(lines, createdAt, whoServes(), client, onCredit);
       }
 
-      // Money spent that day.
-      const spend: [string, number][] = [
-        ['Gas / charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000)],
-        // Meat and rice are already in each dish's cost; this is the rest.
-        ['Market (vegetables, spices)', demoAmount(20000 + Math.floor(random() * 4) * 5000)],
+      // Costs that day (see src/costs/). The market shopping is a little
+      // more than the menu says the day's food cost, like in a real kitchen.
+      const round = (n: number) => Math.round(n / demoAmount(1000)) * demoAmount(1000);
+      const spend: [string, number, string, string][] = [
+        ['charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000), 'Axmed', ''],
+        ['market', round(dayFood * (1.02 + random() * 0.08)), 'Suuq Waheen', 'Meat, rice, vegetables'],
       ];
-      if (daysAgo % 7 === 3) spend.push(['Staff pay', demoAmount(150000)]);
+      if (daysAgo % 7 === 3) spend.push(['staff', demoAmount(150000), 'Cabdi, Xamda', '']);
       if (daysAgo === 0 && nowHour < 10) spend.length = 0;
-      for (const [note, amount] of spend) {
+      for (const [type, amount, paidTo, note] of spend) {
+        if (!(amount > 0)) continue;
         const id = await newId();
         await tx.execute(
-          `INSERT INTO expenses (id, shop_id, amount, note, paid_by, created_at) VALUES (?, ?, ?, ?, 'cash', ?)`,
-          [id, shop, amount, note, at(daysAgo, 7, 30)],
+          `INSERT INTO expenses (id, shop_id, type, amount, paid_to, note, paid_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'cash', ?)`,
+          [id, shop, type, amount, paidTo, note || null, at(daysAgo, 7, 30)],
         );
         remember('expenses', id);
       }

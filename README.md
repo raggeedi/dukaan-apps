@@ -62,6 +62,11 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/receipts/escpos.ts`, `bluetoothPrinter.ts` | Small Bluetooth receipt printers (Chrome on Android or a computer): the receipt as printer bytes, sent over Bluetooth. |
 | `src/lib/useScannerKeys.ts` | A USB barcode scanner on a computer: scanning anywhere on the Sell screen puts the product in the cart. |
 | `src/styles.css` | All the colours, spacing and layout. |
+| `src/costs/costTypes.ts` | Restaurant cost types: the ready-made ones (Market / food, Gas / charcoal, Staff pay, Rent, Water / power, Other) and the owner's own, saved on the shop. Monthly ones are spread 1/30 a day. |
+| `src/costs/useCosts.ts` | A restaurant's profit after costs for a period: sales − food cost from the menu − costs written down − the share of monthly costs. |
+| `src/costs/CostSheets.tsx` | Add a cost (type, how much × price each, paid to, day, paid from or owed, note, receipt photo) and New type of cost. |
+| `src/costs/CostsScreen.tsx` | Report → See all costs: totals, where the money went, the food check, every cost, one cost with Change / Remove. |
+| `src/costs/CostSettings.tsx` | More → Cost types and More → Monthly costs (Pay now). |
 | `src/screens/MoreScreen.tsx` | The More tab: shop name, currency, staff and PINs, clear demo data. Settings are owner-only. |
 | `src/components/SwitchUserSheet.tsx` | Pick who is using the phone and type their PIN. |
 | `src/session/SessionContext.tsx` | Remembers who is using the app right now (owner or cashier). |
@@ -104,6 +109,18 @@ Every number on the Report tab is worked out from the sales saved on the phone,
 so it works offline. Profit = (selling price − buying price) × quantity, using the
 buying price saved with each sale. Products with no buying price are left out of
 profit (the Report says how many).
+
+## Restaurant costs
+
+Only the owner sees and writes costs; waiters and cashiers see no costs, no profit and no Add a cost button.
+
+- **Report → ＋ Add a cost**: pick the type (or make a **New type**: name, picture, how often, counted in kg / sack / litre / piece, usual price and seller, part of the food cost or not), then how much × price each, who was paid, the day, where the money came from (cash, phone money, or *not paid yet: we owe them*), a note and a receipt photo.
+- **Profit after costs** = sales − food cost (from the dish costs on the Menu) − food cooked but not paid for − costs written down − the share of monthly costs. Market shopping (types marked *part of the food cost*) is already in the dish costs, so it is not taken off twice (if no dish has a cost yet, market shopping is taken off instead). It shows in the **Food check** instead: what the menu says food should cost next to what was bought at the market.
+- **More → Monthly costs**: rent, staff pay and power are set once. Each day carries 1/30 of the total, so the day you pay rent doesn't look like a loss. Only days since the first sale or cost count, so a new restaurant doesn't carry a whole month at once. **Pay now** opens Add a cost filled in, to pick where the money came from (the payment is not taken off again). A monthly type with no amount set is taken off on the day it is paid.
+- **More → Cost types**: change, hide or add types. Ready-made types can be hidden, not deleted.
+- Costs paid in cash come off **Cash in hand** and **Should be in the drawer**. A cost that was *owed* and is paid later comes out of the drawer on the day it is paid.
+- Costs written before cost types existed keep working: their type is guessed from the note.
+- Online: run `supabase/migrations/20270108000000_restaurant_costs.sql` and redeploy `powersync/sync-config.yaml` (owners get `shops.cost_types`; workers never do, and of the costs they only get the amount and time of those paid in cash, for Cash in hand).
 
 ## Live site and previews
 
@@ -224,7 +241,7 @@ It works the way a Somali restaurant works: the client orders, the waiter takes 
 - **Sell** is the shop's Sell screen. The waiter taps the food the client wants. Rice, pasta and meat are sold **by the plate**: tapping one asks how much (¼, ½, ¾, 1, 1½, 2… plates) and the price works itself out. Chapati, tea and sambuus are counted one by one with + and −. The client can mix anything on one bill (½ rice, ½ pasta, ¼ goat meat, 2 chapati).
 - **Payment** is the shop's checkout: a walk-in pays cash, MoMo or Airtel and gets change; a client can pay now, pay part, or leave it in the credit book. The sale is saved under the waiter's name. Food is not taken out of stock.
 - **Menu:** each dish has a price (of a full plate, or of one piece), a rough cost (owner only), and is sold **by plate** or **one by one**. One switch marks a dish **sold out today**; it is greyed out on Sell and comes back the next day.
-- **Report:** a restaurant also sees **Profit after costs** (sales − food cost − money spent), **Money each waiter took**, and **Money spent** (gas, market, staff pay…), which anyone can write down.
+- **Report:** a restaurant also sees **Profit after costs** (owner only, see Restaurant costs above) and **Money each waiter took**.
 - **By the plate** is saved as unit `kg`, so no database change was needed; in a restaurant every screen says "plate" / "saxan" instead of "kg" (`setPlateMode` in `src/lib/units.ts`).
 - **Demo data:** More → **Restaurant demo** → **Fill with demo data** adds a menu sold by the plate, two waiters (nobody can log in as them), regular clients, two weeks of bills (some on credit) and money spent. It works on a real online restaurant too: the phone remembers every row it added, and **Remove demo data** deletes exactly those rows. Code: `src/restaurant/demoRestaurant.ts`.
 - Code: `src/restaurant/`. Dishes are rows in `products`; paid bills are rows in `sales`.

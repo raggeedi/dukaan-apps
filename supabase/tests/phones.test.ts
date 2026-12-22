@@ -1,0 +1,471 @@
+// Two or more phones of one restaurant, some without internet, using the
+// app's own code against the real database rules (see phones.ts).
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { as, asAdminSql, freshDatabase, id, makeLogin, pool, type Login } from './db';
+
+// PowerSync's web version needs a browser; its common part has all we need.
+vi.mock('@powersync/web', () => import('@powersync/common'));
+vi.mock('@powersync/react', async () => ({ useQuery: (await import('./phones')).useQueryNow }));
+vi.mock('../../src/sync/supabase', async () => ({ supabase: (await import('./phones')).phoneSupabase, POWERSYNC_URL: 'https://ps' }));
+vi.mock('../../src/access/access', () => ({ currentAccess: () => ({ kind: 'active' }), refreshAccess: async () => true }));
+vi.mock('../../src/db/database', async () => {
+  const { phoneDb, phoneInHand } = await import('./phones');
+  return {
+    db: phoneDb,
+    LOCAL_SHOP_ID: 'local',
+    shopId: () => phoneInHand().storage.get('dukaan.shopId'),
+    currentStaffId: () => phoneInHand().staffId,
+    markDemoCleared: () => {},
+    demoWasCleared: () => true,
+  };
+});
+// The sample dishes' photos are read with fetch and drawn by a browser.
+vi.mock('../../src/lib/foodPhotos', () => ({ foodPhotoById: () => null, foodPhotoData: async () => '', DISH_PHOTO_MOVES: [], REPLACED_PHOTOS: {} }));
+globalThis.document = { documentElement: {} } as unknown as Document;
+globalThis.localStorage = { getItem: () => null } as unknown as Storage; // each phone brings its own (use)
+
+const { bringDown, makePhone, phoneDb, sendUp, use } = await import('./phones');
+const { SupabaseConnector, refusedChanges } = await import('../../src/sync/connector');
+const orders = await import('../../src/restaurant/orderActions');
+const { qtyForMoney } = await import('../../src/lib/units');
+const { saveSale } = await import('../../src/sales/saveSale');
+const { useNotOnBill } = await import('../../src/restaurant/PayLater');
+const { useCosts } = await import('../../src/costs/useCosts');
+const costs = await import('../../src/costs/costActions');
+const { changeCostTypes } = await import('../../src/costs/costTypes');
+const { recordRepayment, addCustomer } = await import('../../src/customers/customerActions');
+const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
+const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
+const { addStaff, removeStaff } = await import('../../src/settings/settingsActions');
+const { setSoldOut, saveDish } = await import('../../src/restaurant/restaurantActions');
+type Phone = import('./phones').Phone;
+type Product = import('../../src/db/schema').Product;
+
+let shop: string, boss: Phone, amina: Phone, bilal: Phone;
+let ownerLogin: Login, aminaLogin: Login, bilalLogin: Login, admin: Login;
+const connector = new SupabaseConnector();
+const START = '2000-01-01 00:00:00';
+const END = '9999-12-31 00:00:00';
+
+beforeAll(async () => {
+  await freshDatabase();
+  admin = await makeLogin('admin');
+  await asAdminSql('insert into app_admins (user_id) values ($1)', [admin.id]);
+});
+afterAll(async () => {
+  await pool?.end();
+});
+
+// A new restaurant for each test: the owner's phone and two waiters' phones,
+// with tea (1,000, costs 300) and rice by the plate (8,000, costs 5,000).
+beforeEach(async () => {
+  shop = id();
+  ownerLogin = await makeLogin('boss');
+  aminaLogin = await makeLogin('amina');
+  bilalLogin = await makeLogin('bilal');
+  await as(ownerLogin, `insert into shops (id, name, owner_id, business_type) values ($1, 'Suuq', $2, 'restaurant')`, [shop, ownerLogin.id]);
+  await as(admin, 'select admin_approve_shop($1)', [shop]);
+  const staff = [id(), id(), id()];
+  await as(ownerLogin, `insert into staff (id, shop_id, name, role) values ($1, $2, 'Boss', 'owner')`, [staff[0], shop]);
+  for (const [i, login] of [aminaLogin, bilalLogin].entries()) {
+    await as(ownerLogin, `insert into staff (id, shop_id, name, role, email) values ($1, $2, $3, 'cashier', $4)`, [staff[i + 1], shop, `W${i}`, login.email]);
+    await as(login, 'select join_shop_by_invite()');
+  }
+  await as(ownerLogin, `insert into products (id, shop_id, name, unit, price, cost_price) values ($1, $3, 'Tea', 'piece', 1000, 300), ($2, $3, 'Rice', 'kg', 8000, 5000)`, [id(), id(), shop]);
+  boss = makePhone('boss', ownerLogin, 'owner', staff[0], shop);
+  amina = makePhone('amina', aminaLogin, 'cashier', staff[1], shop);
+  bilal = makePhone('bilal', bilalLogin, 'cashier', staff[2], shop);
+  await everyoneOnline();
+});
+
+async function online(...phones: Phone[]) {
+  for (const p of phones) await sendUp(p, connector);
+  for (const p of phones) await bringDown(p);
+}
+const everyoneOnline = () => online(boss, amina, bilal);
+
+const dish = (name: string) => phoneDb.get<Product>('SELECT * FROM products WHERE name = ?', [name]);
+const line = async (name: string, qty: number) => ({ product: await dish(name), qty });
+const items = async (orderId: string) =>
+  orders.sameDish(
+    await phoneDb.getAll<import('../../src/restaurant/orderActions').OrderLine>('SELECT i.*, p.name FROM order_items i JOIN products p ON p.id = i.product_id WHERE order_id = ? ORDER BY p.name, i.qty', [orderId]),
+  );
+const cash = { customerId: null, paidBy: 'cash', clientCredit: 0, keepExtra: false, noStock: true } as const;
+
+// Pays an order the way the Sell screen does.
+async function pay(orderId: string, how: Partial<Parameters<typeof saveSale>[0]> = {}) {
+  await new Promise((r) => setTimeout(r, 3)); // no two people tap in the same thousandth of a second
+  const lines = await orders.orderCartLines(orderId);
+  const total = lines.reduce((sum, l) => sum + Math.round(l.qty * (l.product.price ?? 0)), 0);
+  return saveSale({ ...cash, cashGiven: total, ...how, lines, total, ...orders.orderPayment(orderId, total) });
+}
+const count = async (table: string) => Number((await asAdminSql<{ n: string }>(`select count(*) as n from ${table} where shop_id = $1`, [shop]))[0].n);
+const report = (phone: Phone) => {
+  use(phone);
+  return useCosts(START, END);
+};
+// Every phone shows what is online, and nothing was refused.
+async function allAgree() {
+  await everyoneOnline();
+  await everyoneOnline();
+  for (const table of ['sales', 'sale_items', 'orders', 'order_items', 'credit_entries'])
+    for (const p of [boss, amina, bilal]) {
+      use(p);
+      expect(await phoneDb.getAll(`SELECT count(*) AS n FROM ${table}`), `${table} on ${p.name}`).toEqual([{ n: await count(table) }]);
+    }
+}
+const refused = (phone: Phone) => {
+  use(phone);
+  return refusedChanges();
+};
+
+describe('two phones and one table', () => {
+  let order: string;
+  beforeEach(async () => {
+    use(amina);
+    order = await orders.saveOrder([await line('Tea', 2), await line('Rice', 1)], '4');
+    await everyoneOnline();
+  });
+
+  it('both take the payment with no internet: one sale, and the second waiter is told', async () => {
+    use(amina);
+    await pay(order);
+    use(bilal);
+    await pay(order, { paidBy: 'evc', cashGiven: null });
+    await allAgree();
+    const sales = await asAdminSql('select total, paid_by from sales where shop_id = $1', [shop]);
+    expect(sales).toEqual([{ total: 10000, paid_by: 'cash' }]);
+    expect(await count('sale_items')).toBe(2);
+    expect(await asAdminSql('select status, sale_id from orders where id = $1', [order])).toEqual([{ status: 'paid', sale_id: order }]);
+    expect(refused(amina)).toEqual([]);
+    expect(refused(bilal)).toHaveLength(1);
+    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600, profit: 4400 });
+  });
+
+  it('the owner is the second one, for a client who owes: the client owes nothing', async () => {
+    use(boss);
+    const halima = await addCustomer('Halima', '');
+    await everyoneOnline();
+    use(amina);
+    await pay(order);
+    use(boss);
+    await pay(order, { customerId: halima, cashGiven: 4000 });
+    await online(amina);
+    await allAgree();
+    expect(await count('sales')).toBe(1);
+    expect(await count('credit_entries')).toBe(0);
+    expect(await asAdminSql('select paid_by, customer_id from sales where shop_id = $1', [shop])).toEqual([{ paid_by: 'cash', customer_id: null }]);
+  });
+
+  it('the second waiter had added a dish: the first bill stays as it was paid', async () => {
+    use(amina);
+    await pay(order);
+    use(bilal);
+    await orders.addToOrder(order, [await line('Tea', 3)]);
+    await pay(order);
+    await online(amina);
+    await allAgree();
+    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600 });
+  });
+
+  it('a dish added just before another phone’s payment arrived: the owner sees it was not paid', async () => {
+    use(amina);
+    await pay(order);
+    use(bilal);
+    await orders.addToOrder(order, [await line('Tea', 3)]);
+    await sendUp(bilal, connector);
+    await online(amina, bilal);
+    await allAgree();
+    use(boss);
+    expect(useNotOnBill(START, END)).toEqual([{ id: order, label: '4', number: 1, missing: 3000 }]);
+    expect(report(boss).sales).toBe(10000);
+  });
+
+  it('a third of a dear plate, for the money typed, is exactly that money on every phone', async () => {
+    use(boss);
+    await saveDish({ name: 'Geel', price: 30_000, costPrice: 10_000, category: 'Rice & meat', emoji: '', plate: true });
+    await everyoneOnline();
+    use(amina);
+    const geel = await orders.saveOrder([await line('Geel', qtyForMoney(10_000, 30_000))], '9');
+    await everyoneOnline();
+    use(bilal);
+    await pay(geel);
+    await allAgree();
+    use(boss);
+    expect(orders.orderTotal(await phoneDb.getAll<never>('SELECT * FROM sale_items'))).toBe(10_000);
+    expect(report(boss).sales).toBe(10_000);
+    expect(useNotOnBill(START, END)).toEqual([]);
+  });
+
+  it('a sent payment is sent again after a dropped connection: still one, nobody is told', async () => {
+    use(amina);
+    await pay(order);
+    const again = structuredClone(amina.queue);
+    await sendUp(amina, connector);
+    amina.queue = again;
+    await allAgree();
+    expect(await count('sales')).toBe(1);
+    expect(await count('sale_items')).toBe(2);
+    expect(refused(amina)).toEqual([]);
+  });
+
+  it('a cancelled order sent again after a dropped connection: nobody is told, the food lost is right', async () => {
+    use(amina);
+    await orders.cancelOrder(order, true, '');
+    const again = structuredClone(amina.queue);
+    await sendUp(amina, connector);
+    amina.queue = again;
+    await allAgree();
+    expect(refused(amina)).toEqual([]);
+    expect(report(boss)).toMatchObject({ sales: 0, lost: 5600 });
+  });
+
+  it('the payment is online but the order still looks open: it can’t be paid again', async () => {
+    use(amina);
+    await pay(order);
+    const [ops] = amina.queue;
+    amina.queue = [ops.filter((o) => o.table !== 'orders')];
+    await sendUp(amina, connector);
+    await online(bilal);
+    use(bilal);
+    await expect(pay(order)).rejects.toBeInstanceOf(orders.OrderClosedError);
+    amina.queue = [ops];
+    await allAgree();
+    expect(await count('sales')).toBe(1);
+  });
+
+  it('one is paid while the owner cancels it as cooked: paid food is not also lost', async () => {
+    use(boss);
+    await orders.cancelOrder(order, true, '');
+    use(amina);
+    await pay(order);
+    await online(boss);
+    await allAgree();
+    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600, lost: 0, profit: 4400 });
+  });
+
+  it('two waiters add the same dish with no internet: both are on the bill', async () => {
+    use(amina);
+    await orders.addToOrder(order, [await line('Tea', 1)]);
+    use(bilal);
+    await orders.addToOrder(order, [await line('Tea', 1)]);
+    // And both tap + on the same line.
+    for (const p of [amina, bilal]) {
+      use(p);
+      await orders.addMore((await items(order)).find((i) => i.name === 'Tea')!, 1);
+    }
+    await allAgree();
+    use(amina);
+    expect((await items(order)).filter((i) => i.name === 'Tea').reduce((n, i) => n + i.qty, 0)).toBe(6);
+    await pay(order);
+    await allAgree();
+    expect(report(boss).sales).toBe(14000);
+  });
+});
+
+describe('a whole day on three phones', () => {
+  it('every action arrives online, and every phone and the profit agree', async () => {
+    // The owner sets up: the rent, a sold out dish, a new dish, a client.
+    use(boss);
+    await changeCostTypes((types) => types.map((ty) => (ty.id === 'rent' ? { ...ty, price: 300_000 } : ty)));
+    await saveDish({ name: 'Hilib', price: 12_000, costPrice: 7_000, category: 'Rice & meat', emoji: '', plate: true });
+    const halima = await addCustomer('Halima', '063 1');
+    const cost = { qty: null, unitPrice: null, paidTo: 'Xaliimo', note: '', photo: null, day: new Date() };
+    await costs.saveCost({ ...cost, type: 'market', amount: 20_000, paidBy: 'cash' });
+    await costs.saveCost({ ...cost, type: 'charcoal', amount: 3_000, paidBy: 'owed', qty: 1.5, unitPrice: 2_000 });
+    await costs.saveCost({ ...cost, type: 'rent', amount: 300_000, paidBy: 'evc' });
+    await costs.saveCost({ ...cost, type: 'other', amount: 999, paidBy: 'cash' });
+    await everyoneOnline();
+
+    // Amina: table 1, changed many times before paying in full.
+    use(amina);
+    await setSoldOut((await dish('Tea')).id, true);
+    await setSoldOut((await dish('Tea')).id, false);
+    const one = await orders.saveOrder([await line('Tea', 3), await line('Rice', 0.5), await line('Hilib', 1)], '1');
+    let [hilib, , tea] = await items(one);
+    await orders.addMore(tea, 2); // 5 teas
+    await orders.removeFromOrder(tea, 1, 'cooked'); // 4 teas, 1 lost
+    await orders.removeFromOrder(hilib, 1, 'changed');
+    [hilib] = await items(one);
+    await orders.undoRemove(hilib);
+    tea = (await items(one)).find((i) => i.name === 'Tea' && !i.removed_at)!;
+    await orders.removeFromOrder(tea, 1, 'mistake'); // 3 teas
+    await orders.undoRemove((await items(one)).find((i) => i.removed_reason === 'mistake')!); // 4 again
+    await pay(one); // 4,000 + 4,000 + 12,000
+
+    // Bilal: a client pays part, one table leaves after the food was made,
+    // a walk-in pays right away, and Halima pays some back.
+    use(bilal);
+    const two = await orders.saveOrder([await line('Rice', 1)], 'blue shirt');
+    await pay(two, { customerId: halima, cashGiven: 3_000 }); // owes 5,000
+    const three = await orders.saveOrder([await line('Rice', 0.75)], '3');
+    await orders.cancelOrder(three, true, 'waited too long'); // lost 3,750
+    await saveSale({ ...cash, lines: [await line('Tea', 2)], total: 2_000, cashGiven: 5_000 });
+    await recordRepayment(halima, 2_000, 'cash');
+    await online(amina, bilal);
+
+    // The owner pays what was owed, fixes one cost and removes a wrong one.
+    await everyoneOnline();
+    use(boss);
+    const owed = await phoneDb.get<{ id: string }>("SELECT id FROM expenses WHERE paid_by = 'owed'");
+    await costs.payOwedCost(owed.id, 'cash');
+    const market = await phoneDb.get<{ id: string }>("SELECT id FROM expenses WHERE type = 'market'");
+    await costs.saveCost({ ...cost, id: market.id, type: 'market', amount: 25_000, paidBy: 'cash' });
+    await costs.removeCost((await phoneDb.get<{ id: string }>("SELECT id FROM expenses WHERE type = 'other'")).id);
+    await allAgree();
+
+    for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
+    // Sales 20,000 + 8,000 + 2,000. Food: 4 teas 1,200, ½ rice 2,500, 1 hilib
+    // 7,000, 1 rice 5,000, 2 teas 600. Lost: 1 tea 300 and ¾ rice 3,750.
+    // Costs: charcoal 3,000 (the market is in the dish costs). Rent 10,000 a day.
+    expect(report(boss)).toMatchObject({ sales: 30_000, food: 16_300, lost: 4_050, counted: 3_000, share: 10_000, profit: -3_350 });
+    // A waiter's phone: cash costs only, without what they were for.
+    use(bilal);
+    expect(await phoneDb.getAll('SELECT amount, type, paid_to FROM expenses ORDER BY amount')).toEqual([
+      { amount: 3_000, type: null, paid_to: null },
+      { amount: 25_000, type: null, paid_to: null },
+    ]);
+    expect(await phoneDb.getAll('SELECT DISTINCT unit_cost FROM sale_items')).toEqual([{ unit_cost: null }]);
+    expect(await phoneDb.getAll('SELECT cost_types FROM shops')).toEqual([{ cost_types: null }]);
+    expect(await phoneDb.getAll('SELECT SUM(amount) AS owes FROM credit_entries')).toEqual([{ owes: 3_000 }]);
+  });
+
+  it('the owner changes the money to dollars, then clears everything', async () => {
+    use(amina);
+    const open = await orders.saveOrder([await line('Tea', 2)], '7');
+    const paid = await orders.saveOrder([await line('Rice', 1)], '8');
+    await pay(paid);
+    await everyoneOnline();
+    use(boss);
+    await saveMoneySettings({ country: 'SO', currency: 'USD', extras: ['SOS'], rates: { UGX: 1000, SOS: 26000 }, methods: ['cash', 'evc'], convertFrom: { code: 'UGX', perDollar: { UGX: 1000 } } });
+    await allAgree();
+    use(amina);
+    expect(await phoneDb.getAll('SELECT total FROM sales')).toEqual([{ total: 800 }]);
+    await pay(open);
+    await allAgree();
+    for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
+    expect(report(boss)).toMatchObject({ sales: 1000, food: 560 });
+    use(boss);
+    await clearDemoData(true);
+    await allAgree();
+    expect(refused(boss)).toEqual([]);
+    expect([await count('sales'), await count('orders'), await count('order_items'), await count('products')]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+// Many random days: every action the restaurant screens have, on phones that
+// are online only now and then. Whatever the order, the books must add up.
+describe('random days on three phones', () => {
+  const seeds = Array.from({ length: Number(process.env.SEEDS ?? 6) }, (_, i) => i + Number(process.env.FROM ?? 1));
+  it.each(seeds)('day %i adds up', async (seed) => {
+    let n = seed * 7919;
+    const random = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
+    use(boss);
+    const clients = [await addCustomer('Halima', ''), await addCustomer('Axmed', '')];
+    await everyoneOnline();
+    const phones = [boss, amina, bilal];
+    const some = async () => line(pick(['Tea', 'Rice']), pick([0.25, 0.5, 1, 2, 1 / 3]));
+    for (let step = 0; step < 60; step++) {
+      const phone = pick(phones);
+      use(phone);
+      const open = await phoneDb.getAll<{ id: string }>("SELECT id FROM orders WHERE status = 'open' ORDER BY id");
+      const order = pick(open)?.id;
+      const lines = order ? await items(order) : [];
+      const live = pick(lines.filter((i) => !i.removed_at));
+      const off = pick(lines.filter((i) => i.removed_at));
+      const act = Math.floor(random() * 12);
+      try {
+        if (act < 2 || !order) await orders.saveOrder([await some(), await some()], String(step));
+        else if (act === 2) await orders.addToOrder(order, [await some()]);
+        else if (act === 3 && live) await orders.addMore(live, 1);
+        else if (act === 4 && live) await orders.removeFromOrder(live, pick([0.25, 1, live.qty]), pick(orders.REMOVE_REASONS));
+        else if (act === 5 && off) await orders.undoRemove(off);
+        else if (act === 6 && random() < 0.4) await orders.cancelOrder(order, random() < 0.5, '');
+        else if (act === 7 && live) {
+          const client = pick([null, ...clients]);
+          await pay(order, client ? { customerId: client, cashGiven: pick([0, 1000, 50_000]), keepExtra: random() < 0.5 } : {});
+        } else if (act === 8) await recordRepayment(pick(clients), pick([500, 2000]), 'cash');
+        else if (act > 8) {
+          await sendUp(phone, connector);
+          await bringDown(phone);
+        }
+      } catch (error) {
+        if (!(error instanceof orders.OrderClosedError)) throw error;
+      }
+    }
+    await everyoneOnline();
+    await everyoneOnline();
+
+    // Every sale is its lines, and the book is what the sales put in it.
+    const sales = await asAdminSql<{ id: string; total: number; book_change: number }>('select id, total, book_change from sales where shop_id = $1', [shop]);
+    for (const sale of sales) {
+      const rows = await asAdminSql<{ id: string; product_id: string; qty: string; unit_price: number }>('select * from sale_items where sale_id = $1', [sale.id]);
+      expect(orders.orderTotal(rows.map((r) => ({ ...r, qty: Number(r.qty) }))), 'sale and its lines').toBe(sale.total);
+      const [{ sum }] = await asAdminSql<{ sum: string }>('select coalesce(sum(amount), 0) as sum from credit_entries where sale_id = $1', [sale.id]);
+      expect(Number(sum), 'sale and the book').toBe(sale.book_change);
+    }
+    // A paid order has one sale; an open one has none.
+    const all = await asAdminSql<{ id: string; status: string; sale_id: string | null }>('select id, status, sale_id from orders where shop_id = $1', [shop]);
+    for (const o of all) {
+      if (o.status === 'paid') expect(sales.filter((x) => x.id === o.sale_id)).toHaveLength(1);
+      if (o.status === 'open') expect(sales.some((x) => x.id === o.id)).toBe(false);
+    }
+    // Every phone shows the same dishes, and nothing was turned away except
+    // changes to an order another phone had closed.
+    const shown = [];
+    for (const p of phones) {
+      use(p);
+      shown.push(JSON.stringify(await phoneDb.getAll('SELECT id, qty, removed_reason FROM order_items ORDER BY id')));
+      for (const r of refused(p)) expect(r.message).toMatch(/This order is closed|Another phone already saved/);
+    }
+    expect(new Set(shown).size).toBe(1);
+    const r = report(boss);
+    expect(r.sales).toBe(sales.reduce((sum, x) => sum + x.total, 0));
+  });
+});
+
+describe('the rest of the restaurant', () => {
+  it('sample data goes online and comes out again, and the real rows stay', async () => {
+    use(amina);
+    const order = await orders.saveOrder([await line('Tea', 1)], 'real');
+    await pay(order);
+    await everyoneOnline();
+    use(boss);
+    await fillRestaurantDemo();
+    await allAgree();
+    expect(refused(boss)).toEqual([]);
+    expect(await count('sales')).toBeGreaterThan(300);
+    // A waiter sells a sample dish to a sample client meanwhile.
+    use(bilal);
+    const halima = await phoneDb.get<{ id: string }>("SELECT id FROM customers WHERE name LIKE 'Xaliimo%'");
+    const real = await orders.saveOrder([await line('Bariis', 1)], '2');
+    await pay(real, { customerId: halima.id, cashGiven: 0 });
+    use(boss);
+    await removeRestaurantDemo();
+    await online(bilal);
+    await allAgree();
+    expect(refused(boss)).toEqual([]);
+    expect(refused(bilal)).toEqual([]);
+    expect(await count('sales')).toBe(2);
+    expect(await count('credit_entries')).toBe(1);
+  });
+
+  it('a worker who is removed: their name stays, their phone can’t write any more', async () => {
+    use(amina);
+    await pay(await orders.saveOrder([await line('Tea', 1)], '1'));
+    await everyoneOnline();
+    use(boss);
+    await addStaff('Cabdi', 'cashier', '');
+    await removeStaff(amina.staffId);
+    await online(boss);
+    use(amina);
+    await orders.saveOrder([await line('Tea', 1)], '2');
+    await sendUp(amina, connector);
+    await online(boss);
+    expect(await count('orders')).toBe(1);
+    use(boss);
+    expect(await phoneDb.getAll('SELECT st.name FROM sales s JOIN staff st ON st.id = s.staff_id')).toEqual([{ name: 'W0' }]);
+    expect(refused(boss)).toEqual([]);
+  });
+});

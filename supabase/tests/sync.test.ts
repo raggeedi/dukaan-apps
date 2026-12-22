@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SHOP_SETTINGS } from '../../src/sync/shopSettings';
 import { asAdminSql, freshDatabase, pool } from './db';
 
 // Read the phone's table list (src/db/schema.ts) without loading PowerSync
@@ -67,6 +68,13 @@ describe('the phone and the online database match', () => {
   });
 });
 
+describe('the shop row', () => {
+  it('sends up every column the phone can change', () => {
+    const columns = Object.keys(AppSchema.tables.shops.columns).filter((c) => c !== 'created_at');
+    expect([...SHOP_SETTINGS].sort()).toEqual(columns.sort());
+  });
+});
+
 describe('PowerSync sync rules', () => {
   it('has both streams', () => {
     expect(streamQueries('owner_shop').length).toBeGreaterThan(5);
@@ -93,5 +101,11 @@ describe('PowerSync sync rules', () => {
       if (['products', 'sale_items', 'staff'].includes(table)) expect(query, table).not.toMatch(/SELECT \*/);
       expect(query).not.toMatch(/cost_price|unit_cost|pin_hash/);
     }
+  });
+
+  it('sends a worker only the amount and time of costs paid in cash', () => {
+    const query = streamQueries('cashier_shop').find((q) => / FROM expenses /.test(q))!;
+    expect(query).toMatch(/^SELECT id, shop_id, amount, paid_by, paid_at, created_at FROM expenses WHERE paid_by = 'cash' AND /);
+    expect(streamQueries('cashier_shop').join()).not.toMatch(/cost_types/);
   });
 });
