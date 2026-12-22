@@ -130,7 +130,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   }
   async function saveAndClose() {
     await saveDish({
-      id: dish?.id,
+      was: dish ?? undefined,
       name: name.trim(),
       price: toMinor(price),
       costPrice: dish?.cost_price ?? null, // dishes have no cost any more; an old one is kept

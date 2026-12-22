@@ -24,21 +24,24 @@ export function StockScreen() {
   // LEFT JOIN keeps products that have no moves yet (they get 0).
   // Because useQuery watches both tables, the numbers change by themselves
   // after a sale on the Sell screen or a restock here.
-  const { data: products, isLoading } = useQuery<ProductWithStock>(
-    `SELECT p.*, ${onHandSql('SUM(m.qty_change)')} AS on_hand
+  // `hit`: found by the search box. The totals on top count every product.
+  const { data: products, isLoading } = useQuery<ProductWithStock & { hit: number }>(
+    `SELECT p.*, ${onHandSql('SUM(m.qty_change)')} AS on_hand,
+            (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR COALESCE(p.barcode, '') = ?) AS hit
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
-     WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?) AND p.archived_at IS NULL
+     WHERE p.archived_at IS NULL
      GROUP BY p.id
      ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
     [`%${search}%`, `%${search}%`, search.trim()],
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);
-  const low = products.filter(isLow);
-  const lowCount = low.length;
+  const lowCount = products.filter(isLow).length;
+  const found = products.filter((p) => p.hit);
+  const low = found.filter(isLow);
   // "Buy soon" goes in its own box on top; the list below has the rest.
-  const rest = onlyLow ? [] : products.filter((p) => !isLow(p));
+  const rest = onlyLow ? [] : found.filter((p) => !isLow(p));
   // What everything on the shelf is worth at selling price.
   const value = products.reduce((sum, p) => sum + lineTotal(Math.max(0, p.on_hand), p.price ?? 0), 0);
 
@@ -76,7 +79,7 @@ export function StockScreen() {
       </div>
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
-      {!isLoading && products.length === 0 && <p className="empty">{t('No products found.')}</p>}
+      {!isLoading && found.length === 0 && <p className="empty">{t('No products found.')}</p>}
 
       {/* Products at or below their warning level, with a quick Restock button. */}
       {low.length > 0 && (
@@ -126,7 +129,7 @@ export function StockScreen() {
           product={products.find((p) => p.id === selected.id) ?? selected}
           onClose={() => setSelected(null)}
           onEdit={() => {
-            setEditing(selected);
+            setEditing(products.find((p) => p.id === selected.id) ?? selected);
             setSelected(null);
           }}
         />

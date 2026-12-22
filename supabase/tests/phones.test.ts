@@ -28,7 +28,7 @@ globalThis.localStorage = { getItem: () => null } as unknown as Storage; // each
 const { bringDown, makePhone, phoneDb, sendUp, use } = await import('./phones');
 const { SupabaseConnector, refusedChanges } = await import('../../src/sync/connector');
 const orders = await import('../../src/restaurant/orderActions');
-const { qtyForMoney } = await import('../../src/lib/units');
+const { itemLabelSql, qtyForMoney } = await import('../../src/lib/units');
 const { saveSale } = await import('../../src/sales/saveSale');
 const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
@@ -38,7 +38,7 @@ const { recordRepayment, addCustomer, deleteCustomer, updateCustomer } = await i
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
 const stockActions = await import('../../src/stock/stockActions');
-const { addStaff, removeStaff } = await import('../../src/settings/settingsActions');
+const { addStaff, ensureOnlineOwner, removeStaff, setStaffPin } = await import('../../src/settings/settingsActions');
 const { setSoldOut, saveDish } = await import('../../src/restaurant/restaurantActions');
 type Phone = import('./phones').Phone;
 type Product = import('../../src/db/schema').Product;
@@ -492,7 +492,7 @@ describe('the rest of the restaurant', () => {
     use(amina);
     await orders.cancelOrder(order, true, '');
     use(boss);
-    await saveDish({ id: (await dish('Tea')).id, name: 'Tea', price: 1500, costPrice: 300, category: '', emoji: '', plate: false });
+    await saveDish({ was: await dish('Tea'), name: 'Tea', price: 1500, costPrice: 300, category: '', emoji: '', plate: false });
     const paidUntil = (when: string) => asAdminSql(`update shop_access set paid_until = now() ${when} where shop_id = $1`, [shop]);
     await paidUntil("- interval '30 days'");
     shopIsOn = false;
@@ -630,5 +630,52 @@ describe('a normal shop on three phones', () => {
     const { a, b } = await phoneDb.get<{ a: number; b: number }>("SELECT (SELECT COALESCE(sum(qty), 0) FROM sale_items) AS a, (SELECT COALESCE(-sum(qty_change), 0) FROM stock_moves WHERE reason = 'sale') AS b");
     expect(b).toBeCloseTo(a, 3);
     expect(await phoneDb.get('SELECT (SELECT COALESCE(sum(book_change), 0) FROM sales) - (SELECT COALESCE(sum(amount), 0) FROM credit_entries WHERE sale_id IS NOT NULL) AS off')).toEqual({ off: 0 });
+  });
+
+  it('a new price arrives while the owner fixes the name: the new price stays', async () => {
+    use(boss);
+    const tea = await dish('Tea'); // the form opens
+    await asAdminSql('update products set price = 1500 where id = $1', [tea.id]);
+    await online(boss);
+    use(boss);
+    await stockActions.updateProduct(tea, { name: 'Shaah', unit: 'piece', price: 1000, costPrice: 300, category: 'Drinks', emoji: '☕', photo: null, barcode: '', lowStockAt: 5 }, true);
+    const rice = await dish('Rice');
+    await phoneDb.execute('UPDATE products SET price = 9000 WHERE id = ?', [rice.id]);
+    await saveDish({ was: rice, name: 'Bariis', price: 8000, costPrice: 5000, category: 'Rice & meat', emoji: '', plate: true });
+    await online(boss);
+    expect(await phoneDb.getAll('SELECT name, price, cost_price FROM products ORDER BY price')).toEqual([
+      { name: 'Shaah', price: 1500, cost_price: 300 },
+      { name: 'Bariis', price: 9000, cost_price: 5000 },
+    ]);
+  });
+
+  it('half a kilo sold, then the product is sold by the piece: old sales still say 0.5', async () => {
+    use(boss);
+    const l = await line('Rice', 0.5);
+    await saveSale({ ...cash, cashGiven: 4000, lines: [l], total: 4000 });
+    const label = async () => (await phoneDb.get<{ x: string }>(`SELECT ${itemLabelSql()} AS x FROM sale_items i JOIN products p ON p.id = i.product_id`)).x;
+    expect(await label()).toBe('½ kg Rice');
+    await phoneDb.execute("UPDATE products SET unit = 'piece' WHERE id = ?", [l.product.id]);
+    expect(await label()).toBe('0.5× Rice');
+  });
+
+  it('a shop whose Owner row never came online gets one, only one, and it can have a PIN', async () => {
+    await asAdminSql('delete from staff where id = $1', [boss.staffId]);
+    const second = makePhone('second', ownerLogin, 'owner', '', shop);
+    await online(boss, second);
+    for (const p of [boss, second]) {
+      use(p);
+      await ensureOnlineOwner();
+      await ensureOnlineOwner();
+    }
+    await online(boss, second);
+    use(second);
+    await setStaffPin(shop, '1234');
+    await online(second);
+    await online(boss);
+    for (const p of [boss, second]) {
+      expect(refused(p)).toEqual([]);
+      expect(await phoneDb.getAll("SELECT id, name, pin_hash IS NOT NULL AS pin FROM staff WHERE role = 'owner'")).toEqual([{ id: shop, name: 'Owner', pin: 1 }]);
+    }
   });
 });

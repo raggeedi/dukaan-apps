@@ -274,6 +274,7 @@ export const SO = {
   "All clients": "Dhammaan macaamiisha",
   "The book is clear. 🎉": "Buuggu waa nadiif. 🎉",
   "No clients yet.": "Weli macmiil ma jiro.",
+  "{name} already has an order waiting. Open it to add dishes.": "{name} hore ayay u leedahay dalab sugaya. Fur si aad cunto ugu darto.",
   "No client found.": "Macmiil lama helin.",
   "Send {name} a reminder on WhatsApp": "U dir {name} xasuusin WhatsApp-ka",
   "you demand": "aad ku leedahay",

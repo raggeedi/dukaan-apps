@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineTotal, measureNice, measureText, moreThan, qtyForMoney, roundQty, stockText } from './units';
+import { lineTotal, measureNice, measureText, moreThan, qtyForMoney, qtyNice, roundQty, stockText } from './units';
 
 describe('weights and lengths', () => {
   it('keeps 4 decimals for stock, like the online database', () => {
@@ -32,5 +32,7 @@ describe('weights and lengths', () => {
     expect(measureNice(2.25, 'kg')).toBe('2¼ kg');
     expect(stockText(24.5, 'kg')).toBe('24.5 kg');
     expect(stockText(12, 'piece')).toBe('12');
+    expect(qtyNice(3, 'piece')).toBe('3');
+    expect(qtyNice(0.5, 'piece')).toBe('0.5'); // sold by the kilo then, by the piece now
   });
 });

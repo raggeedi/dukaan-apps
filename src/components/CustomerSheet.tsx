@@ -46,7 +46,9 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const main = currencyCode();
   const others = otherCurrencies();
   const rates = ratesPerDollar();
-  const [payCur, setPayCur] = useState(main);
+  // (null = the shop's own, also when the owner changes it meanwhile.)
+  const [otherCur, setPayCur] = useState<string | null>(null);
+  const payCur = otherCur ?? main;
   const foreign = payCur !== main;
   const rateReady = [main, payCur].every((c) => c === 'USD' || rates[c] > 0);
   const typed = toMinor(amount, payCur);
@@ -196,7 +198,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                     key={c}
                     className={payCur === c ? 'active' : ''}
                     onClick={() => {
-                      setPayCur(c);
+                      setPayCur(c === main ? null : c);
                       setAmount('');
                     }}
                   >

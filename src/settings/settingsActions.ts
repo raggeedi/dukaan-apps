@@ -140,6 +140,22 @@ export async function addStaff(name: string, role: 'owner' | 'cashier', pin: str
   );
 }
 
+// The owner's row in Staff is made on the phone the shop was made on, and goes
+// online once the shop is approved. If the owner logged out while waiting, or
+// carried on with another phone, it never arrived: Staff had no Owner, no PIN
+// could be set, and after switching to a cashier there was no way back.
+// Called on the owner's phone when everything online has come down. The row's
+// id is the shop's id, so two phones can't make two of them.
+export async function ensureOnlineOwner() {
+  await db.writeTransaction(async (tx) => {
+    if (await tx.getOptional("SELECT id FROM staff WHERE role = 'owner'")) return;
+    await tx.execute(
+      `INSERT INTO staff (id, shop_id, name, role, created_at) VALUES (?, ?, 'Owner', 'owner', datetime('now'))`,
+      [shopId(), shopId()],
+    );
+  });
+}
+
 // Sets or changes a worker's email ('' removes it).
 export async function setStaffEmail(staffId: string, email: string) {
   await db.execute('UPDATE staff SET email = ? WHERE id = ?', [email.trim().toLowerCase() || null, staffId]);

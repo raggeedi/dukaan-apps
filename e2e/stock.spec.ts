@@ -88,3 +88,14 @@ test('a product changed from yards to pieces: the cart rounds it to whole pieces
   await expect(page.locator('.cart-bar')).toContainText('3 items');
   await expect(page.locator('.cart-bar')).toContainText('36,000');
 });
+
+test('searching the stock keeps the totals on top', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  await expect(page.locator('.stock-row').first()).toBeVisible();
+  const totals = () => page.locator('.sell-header .today, .sell-header p').allInnerTexts();
+  const before = await totals();
+  await page.locator('.search').fill('soap');
+  await expect(page.locator('.stock-row')).toHaveCount(1);
+  expect(await totals()).toEqual(before);
+});

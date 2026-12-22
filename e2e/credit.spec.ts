@@ -249,3 +249,36 @@ test('searching the book keeps the totals and finds a client who owes nothing', 
   await page.locator('.search').fill('nobody here');
   await expect(page.getByText('No client found.')).toBeVisible();
 });
+
+test('a shilling shop: paying All in dollars clears the debt to the last shilling', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Money and payments/ }).click();
+  await page.locator('.pick-row').first().click();
+  await page.locator('.country-list button', { hasText: 'Somalia' }).click();
+  await page.locator('.pick-row').nth(1).click();
+  await page.locator('.radio-list button', { hasText: 'Somali shilling' }).click();
+  await page.getByRole('button', { name: 'Keep the same numbers' }).click();
+  await page.locator('.rate-row input').last().fill('26000');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.money-summary')).toContainText('Somali shilling');
+
+  await tab(page, 'Sell');
+  await product(page, 'Bread').click(); // Sh.So 5,500 = $0.21, and $0.21 = Sh.So 5,460
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: '+ Add new client' }).click();
+  await page.getByPlaceholder('Client name').fill('Test Idil');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await page.getByRole('button', { name: '0', exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · You demand .*5,500/ }).click();
+
+  await tab(page, 'Credit');
+  await page.locator('.stock-row', { hasText: 'Test Idil' }).click();
+  await page.locator('.segmented.cur button', { hasText: 'Dollar' }).click();
+  await page.locator('.sheet').getByRole('button', { name: 'All', exact: true }).click();
+  await expect(page.getByPlaceholder('Amount paid')).toHaveValue('0.21');
+  await page.getByRole('button', { name: /Save payment · .*5,500/ }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('Clear');
+});

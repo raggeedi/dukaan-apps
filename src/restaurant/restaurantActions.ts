@@ -1,6 +1,8 @@
 import { db, demoWasCleared, shopId } from '../db/database';
 import { DEMO_MENU, demoDishPhotos } from './demoMenu';
 import { DISH_PHOTO_MOVES, REPLACED_PHOTOS, foodPhotoById, foodPhotoData, photoHash } from '../lib/foodPhotos';
+import type { Product } from '../db/schema';
+import { saveProductChanges } from '../stock/stockActions';
 import { demoAmount } from '../lib/shopMoney';
 
 // Everything Restaurant mode writes: the business type, the menu, "sold out
@@ -41,7 +43,7 @@ export async function setBusinessType(type: BusinessType, forShopId = shopId()) 
 // ---------- Menu ----------
 
 export type Dish = {
-  id?: string;
+  was?: Product; // the dish when the form opened (empty = a new dish)
   name: string;
   price: number;
   costPrice: number | null;
@@ -52,17 +54,11 @@ export type Dish = {
 };
 
 export async function saveDish(d: Dish) {
-  if (d.id) {
-    await db.execute('UPDATE products SET name = ?, unit = ?, price = ?, cost_price = ?, category = ?, emoji = ?, photo = ? WHERE id = ?', [
-      d.name,
-      d.plate ? 'kg' : 'piece',
-      d.price,
-      d.costPrice,
-      d.category,
-      d.emoji || '🍽️',
-      d.photo ?? null,
-      d.id,
-    ]);
+  if (d.was) {
+    await saveProductChanges(d.was, {
+      name: d.name, unit: d.plate ? 'kg' : 'piece', price: d.price, cost_price: d.costPrice,
+      category: d.category, emoji: d.emoji || '🍽️', photo: d.photo ?? null,
+    });
   } else {
     await db.execute(
       `INSERT INTO products (id, shop_id, name, unit, price, cost_price, category, emoji, photo, low_stock_at, created_at)

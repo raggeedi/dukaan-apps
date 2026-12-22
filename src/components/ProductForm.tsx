@@ -100,7 +100,7 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
       barcode: barcode.trim(),
       lowStockAt: amount(lowStockAt),
     };
-    if (product) await updateProduct(product.id, details, isOwner);
+    if (product) await updateProduct(product, details, isOwner);
     else await createProduct({ ...details, startingStock: amount(startingStock) });
     onClose();
   }
