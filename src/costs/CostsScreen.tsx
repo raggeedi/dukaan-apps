@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
 import { t, tn, tWord } from '../i18n/i18n';
 import { formatMoney, formatShort, moneyNumber } from '../lib/money';
-import { clock, dayStart, formatDay, parseDbTime, periodStart, sameDay, toDbTime } from '../lib/dates';
+import { clock, dayStart, formatDay, parseDbTime, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo } from '../lib/payments';
 import { staffName } from '../lib/staffName';
 import { useBusy } from '../lib/useBusy';
@@ -33,9 +33,10 @@ export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Prop
   const [periodId, setPeriodId] = useState(startOn);
   const onDay = periodId === 'day' && pickedDay;
   const daysBack = PERIODS.find((p) => p.id === periodId)?.daysBack ?? 0;
+  const today = thisDay();
   const { start, end } = useMemo(
     () => (onDay ? { start: toDbTime(dayStart(onDay)), end: toDbTime(dayStart(onDay, 1)) } : { start: periodStart(daysBack), end: NO_END }),
-    [onDay, daysBack],
+    [onDay, daysBack, today],
   );
   const c = useCosts(start, end);
   const [adding, setAdding] = useState(false);

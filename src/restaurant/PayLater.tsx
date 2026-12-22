@@ -571,12 +571,17 @@ type RemovedRow = {
   removed_by_name: string | null;
 };
 
+// Leaves out an order cancelled on one phone while another, with no internet,
+// took its payment (the sale has the order's id): that food was paid for.
+const NOT_PAID_AFTER_ALL = 'NOT EXISTS (SELECT 1 FROM orders c JOIN sales s ON s.id = c.id WHERE c.id = i.order_id AND c.status = \'cancelled\')';
+
 // Food cooked but never paid for, at its cost: shown in the profit too.
 export function useFoodLost(start: string, end: string) {
   const { data } = useQuery<{ lost: number }>(
     `SELECT COALESCE(SUM(ROUND(i.qty * COALESCE(p.cost_price, 0))), 0) AS lost
      FROM order_items i JOIN products p ON p.id = i.product_id
-     WHERE i.removed_reason = 'cooked' AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?`,
+     WHERE i.removed_reason = 'cooked' AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?
+       AND ${NOT_PAID_AFTER_ALL}`,
     [start, end],
   );
   return data[0]?.lost ?? 0;
@@ -595,6 +600,7 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
      JOIN products p ON p.id = i.product_id
      LEFT JOIN staff st ON st.id = i.removed_by
      WHERE i.removed_at IS NOT NULL AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?
+       AND ${NOT_PAID_AFTER_ALL}
      ORDER BY datetime(i.removed_at) DESC`,
     [start, end],
   );

@@ -170,6 +170,7 @@ export const SO = {
   "Hide": "Qari",
   "1 change was not saved online:": "1 isbeddel lagama kaydin internetka:",
   "{n} changes were not saved online:": "{n} isbeddel lagama kaydin internetka:",
+  "Another phone already saved the payment of this order ({money}). Only that one is kept.": "Telefoon kale ayaa hore u kaydiyey lacagta dalabkan ({money}). Kaas oo keliya ayaa la hayaa.",
   "None left": "Waxba ma harin",
   "Only {qty} left": "{qty} kaliya ayaa haray",
   "{qty} in stock": "{qty} ayaa kaydka ku jira",

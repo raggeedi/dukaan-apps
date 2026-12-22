@@ -5,7 +5,7 @@ import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
-import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, toDbTime } from '../lib/dates';
+import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { itemLabelSql, qtyNice } from '../lib/units';
@@ -115,9 +115,10 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const isDay = periodId === 'day';
   const isToday = sameDay(pickedDay, new Date());
 
-  // useMemo: work out the times only when the period or day changes.
+  // useMemo: work out the times only when the period or day changes (or midnight passes).
   // start/end: the period shown. prevStart: the same length of time just
   // before it, to compare with (today vs yesterday). It ends at start.
+  const today = thisDay();
   const { start, end, prevStart } = useMemo(() => {
     if (isDay) {
       return {
@@ -127,7 +128,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
       };
     }
     return { start: periodStart(period.daysBack), end: NO_END, prevStart: periodStart(period.daysBack * 2 + 1) };
-  }, [isDay, pickedDay, period.daysBack]);
+  }, [isDay, pickedDay, period.daysBack, today]);
 
   // Pick a day on the calendar (or with the ‹ › arrows).
   function pickDay(day: Date) {

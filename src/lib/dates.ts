@@ -52,6 +52,10 @@ export function periodStart(daysBack: number): string {
   return start.toISOString().slice(0, 19).replace('T', ' ');
 }
 
+// Changes at midnight (phone time). A report left open overnight uses it to
+// start "Today" on the new day, instead of counting yesterday's sales too.
+export const thisDay = () => dayStart(new Date()).getTime();
+
 // Turns a time saved in the database into a JavaScript Date (see formatTime).
 export function parseDbTime(sqliteTime: string): Date {
   return new Date(sqliteTime.replace(' ', 'T').replace(/Z$/, '') + 'Z');

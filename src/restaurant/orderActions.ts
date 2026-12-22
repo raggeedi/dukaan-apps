@@ -62,7 +62,9 @@ export async function saveOrder(lines: CartLine[], label: string) {
 }
 
 // "Add more dishes": the cart goes into an open order. A dish already on it
-// (at the same price) gets more; anything else is a new line.
+// (at the same price, written by the same waiter) gets more; anything else is
+// a new line. Two waiters each get their own line: adding to one line on two
+// phones with no internet kept only one of the two changes.
 export async function addToOrder(orderId: string, lines: CartLine[]) {
   await db.writeTransaction(async (tx) => {
     await mustBeOpen(tx, orderId);
@@ -74,8 +76,8 @@ async function addLines(tx: Transaction, orderId: string, lines: CartLine[]) {
   for (const line of lines) {
     const price = line.product.price ?? 0;
     const same = await tx.getOptional<{ id: string; qty: number }>(
-      'SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND unit_price = ? AND removed_at IS NULL',
-      [orderId, line.product.id, price],
+      'SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND unit_price = ? AND staff_id IS ? AND removed_at IS NULL',
+      [orderId, line.product.id, price, currentStaffId()],
     );
     if (same) {
       await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(same.qty + line.qty), same.id]);
@@ -171,35 +173,46 @@ export async function orderCartLines(orderId: string): Promise<CartLine[]> {
     `SELECT p.*, i.qty AS item_qty, i.unit_price AS item_price
      FROM order_items i JOIN products p ON p.id = i.product_id
      WHERE i.order_id = ? AND i.removed_at IS NULL
-     ORDER BY i.created_at`,
+     ORDER BY datetime(i.created_at)`,
     [orderId],
   );
   return rows.map(({ item_qty, item_price, ...product }) => ({ product: { ...product, price: item_price }, qty: item_qty }));
 }
 
-// Saved with the sale, in the same transaction: the order is paid.
+// What paying an order adds to the sale (see saveSale), all in one transaction.
 // `total` is what the checkout showed. If another waiter's change arrived
 // while the checkout was open (a dish added or taken off on their phone),
 // the bill is not saved: the waiter sees the order again and pays the new total.
-export const closeAsPaid = (orderId: string, total: number) => async (tx: Transaction, saleId: string) => {
-  await mustBeOpen(tx, orderId);
-  const live = await tx.getAll<{ qty: number; unit_price: number }>(
-    'SELECT qty, unit_price FROM order_items WHERE order_id = ? AND removed_at IS NULL',
-    [orderId],
-  );
-  if (live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0) !== total) throw new OrderChangedError();
-  await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);
-};
+//
+// The sale gets the order's own id. Two waiters with no internet can both take
+// the payment for one table; online the second one then finds the sale already
+// there (see SupabaseConnector), so the money is never counted twice.
+export const orderPayment = (orderId: string, total: number) => ({
+  saleId: orderId,
+  before: async (tx: Transaction) => {
+    await mustBeOpen(tx, orderId);
+    const live = await tx.getAll<{ qty: number; unit_price: number }>(
+      'SELECT qty, unit_price FROM order_items WHERE order_id = ? AND removed_at IS NULL',
+      [orderId],
+    );
+    if (live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0) !== total) throw new OrderChangedError();
+  },
+  alsoSave: async (tx: Transaction, saleId: string) => {
+    await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);
+  },
+});
 
 // A line of an order as it is in the database right now.
 const itemNow = (tx: Transaction, id: string) =>
   tx.getOptional<{ qty: number; removed_at: string | null }>('SELECT qty, removed_at FROM order_items WHERE id = ?', [id]);
 
 // Another waiter may have paid or cancelled it a moment ago (on this phone,
-// or synced from theirs).
+// or synced from theirs). Their payment goes online just before the order is
+// closed there, so a sale with the order's id means it is paid too.
 async function mustBeOpen(tx: Transaction, orderId: string) {
   const row = await tx.getOptional<{ status: string }>('SELECT status FROM orders WHERE id = ?', [orderId]);
-  if (row?.status !== 'open') throw new OrderClosedError();
+  const paid = await tx.getOptional('SELECT id FROM sales WHERE id = ?', [orderId]);
+  if (row?.status !== 'open' || paid) throw new OrderClosedError();
 }
 
 export class OrderClosedError extends Error {

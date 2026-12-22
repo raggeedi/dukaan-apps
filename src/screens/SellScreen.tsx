@@ -29,7 +29,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
-import { OrderChangedError, OrderClosedError, addToOrder, closeAsPaid, orderCartLines } from '../restaurant/orderActions';
+import { OrderChangedError, OrderClosedError, addToOrder, orderCartLines, orderPayment } from '../restaurant/orderActions';
 import { lineTotal } from '../lib/units';
 import type { CartLine } from '../cart/useCart';
 import { reportError } from '../lib/errorReports';
@@ -282,7 +282,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         total: payingOrder.total,
         ...choice,
         noStock: true,
-        alsoSave: closeAsPaid(payingOrder.id, payingOrder.total),
+        ...orderPayment(payingOrder.id, payingOrder.total),
       });
       showMessage(saleMessage(saved, choice, payingOrder.total));
       setPayingOrder(null);
