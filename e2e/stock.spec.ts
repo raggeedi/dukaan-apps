@@ -28,6 +28,34 @@ test('add a new product with a barcode, find it on Sell, and sell it', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('products show the ready-made pictures, and one can be picked for a product', async ({ page }) => {
+  const errors = await openApp(page);
+  // Demo products only have an emoji. Bread shows its new picture; Sugar has
+  // the same emoji as Rice, so it keeps the emoji and never shows rice.
+  await expect(product(page, 'Bread').locator('img.product-photo')).toHaveAttribute('src', /bread/);
+  await expect(product(page, 'Rice').locator('img.product-photo')).toHaveAttribute('src', /rice/);
+  await expect(product(page, 'Sugar').locator('img')).toHaveCount(0);
+
+  await tab(page, 'Stock');
+  await page.locator('.add-product-bar').click();
+  await page.getByLabel('Name').fill('Test Shampoo');
+  await page.getByLabel('Selling price').fill('5000');
+  await page.locator('.pic-row').click();
+  await page.getByRole('button', { name: 'Shampoo', exact: true }).click();
+  await expect(page.locator('.pic-row img')).toHaveAttribute('src', /^data:image\/jpeg/);
+  await page.getByRole('button', { name: 'Save product' }).click();
+
+  // Saved with the product, and every picture on the Sell screen opens.
+  await tab(page, 'Sell');
+  await expect(product(page, 'Test Shampoo').locator('img')).toHaveAttribute('src', /^data:image\/jpeg/);
+  const broken = await page.locator('.product-card img').evaluateAll(async (all) => {
+    await Promise.all(all.map((i) => (i as HTMLImageElement).decode().catch(() => {})));
+    return all.filter((i) => (i as HTMLImageElement).naturalWidth !== 240).length;
+  });
+  expect(broken).toBe(0);
+  expect(errors).toEqual([]);
+});
+
 test('a delivery adds to stock', async ({ page }) => {
   await openApp(page);
   await tab(page, 'Stock');
@@ -87,32 +115,4 @@ test('a product changed from yards to pieces: the cart rounds it to whole pieces
   await tab(page, 'Sell');
   await expect(page.locator('.cart-bar')).toContainText('3 items');
   await expect(page.locator('.cart-bar')).toContainText('36,000');
-});
-
-test('products show the ready-made pictures, and one can be picked for a product', async ({ page }) => {
-  const errors = await openApp(page);
-  // Demo products only have an emoji. Bread shows its new picture; Sugar has
-  // the same emoji as Rice, so it keeps the emoji and never shows rice.
-  await expect(product(page, 'Bread').locator('img.product-photo')).toHaveAttribute('src', /bread/);
-  await expect(product(page, 'Rice').locator('img.product-photo')).toHaveAttribute('src', /rice/);
-  await expect(product(page, 'Sugar').locator('img')).toHaveCount(0);
-
-  await tab(page, 'Stock');
-  await page.locator('.add-product-bar').click();
-  await page.getByLabel('Name').fill('Test Shampoo');
-  await page.getByLabel('Selling price').fill('5000');
-  await page.locator('.pic-row').click();
-  await page.getByRole('button', { name: 'Shampoo', exact: true }).click();
-  await expect(page.locator('.pic-row img')).toHaveAttribute('src', /^data:image\/jpeg/);
-  await page.getByRole('button', { name: 'Save product' }).click();
-
-  // Saved with the product, and every picture on the Sell screen opens.
-  await tab(page, 'Sell');
-  await expect(product(page, 'Test Shampoo').locator('img')).toHaveAttribute('src', /^data:image\/jpeg/);
-  const broken = await page.locator('.product-card img').evaluateAll(async (all) => {
-    await Promise.all(all.map((i) => (i as HTMLImageElement).decode().catch(() => {})));
-    return all.filter((i) => (i as HTMLImageElement).naturalWidth !== 240).length;
-  });
-  expect(broken).toBe(0);
-  expect(errors).toEqual([]);
 });
