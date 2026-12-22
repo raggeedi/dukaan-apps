@@ -20,18 +20,20 @@ export const RESTAURANT_CATEGORIES = ['Rice & meat', 'Breakfast', 'Snacks', 'Dri
 // it comes back by itself tomorrow.
 export function MenuScreen() {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('All');
+  const [picked, setPicked] = useState('All');
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const { isOwner } = useSession();
   const today = todayKey();
+  const { data: categoryRows } = useQuery<{ category: string }>(
+    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' AND archived_at IS NULL ORDER BY category",
+  );
+  // The last dish of the picked group was deleted or moved: back to All.
+  const category = categoryRows.some((c) => c.category === picked) ? picked : 'All';
 
   const { data: dishes } = useQuery<Product>(
     `SELECT * FROM products WHERE (name LIKE ? OR ${foodNameSql('name')} LIKE ?) AND (? = 'All' OR category = ?) AND archived_at IS NULL ORDER BY category, name`,
     // The name as shown too: "Rice" finds Bariis when the app is in English.
     [`%${search}%`, `%${search}%`, category, category],
-  );
-  const { data: categoryRows } = useQuery<{ category: string }>(
-    "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category != '' AND archived_at IS NULL ORDER BY category",
   );
   const soldOut = dishes.filter((d) => d.sold_out_on === today).length;
 
@@ -51,13 +53,13 @@ export function MenuScreen() {
 
       <div className="chips page-chips">
         {['All', ...categoryRows.map((c) => c.category)].map((c) => (
-          <button key={c} className={c === category ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
+          <button key={c} className={c === category ? 'chip active' : 'chip'} onClick={() => setPicked(c)}>
             {tWord(c)}
           </button>
         ))}
       </div>
 
-      {dishes.length === 0 && <p className="empty">{t('No dishes yet. Tap + New dish.')}</p>}
+      {dishes.length === 0 && <p className="empty">{search ? t('No dishes found.') : isOwner ? t('No dishes yet. Tap + New dish.') : t('No dishes yet.')}</p>}
       <div className="stock-list">
         {dishes.map((d) => {
           const out = d.sold_out_on === today;

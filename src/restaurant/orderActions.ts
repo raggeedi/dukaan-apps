@@ -60,10 +60,21 @@ export function sameDish<T extends DishRow>(rows: T[]): DishLine<T>[] {
 export const orderTotal = (rows: DishRow[]) =>
   sameDish(rows.filter((r) => !r.removed_at)).reduce((sum, l) => sum + lineTotal(l.qty, l.unit_price), 0);
 
+// A label of 1 to 3 digits is a table. (More digits is a phone number.)
+export const isTable = (label: string | null) => /^\d{1,3}$/.test(label?.trim() ?? '');
+
+// What was typed as a label: "Table 4", "miis 4" and "04" are all table "4",
+// so one table can't get two orders. Other words stay as typed.
+export function tableLabel(text: string) {
+  const words = text.trim();
+  const table = /^(?:table|miiska|miis)?\s*(\d{1,3})$/i.exec(words);
+  return table ? String(Number(table[1])) : words;
+}
+
 // "Table 4", "blue shirt", or "#12" when nothing was written.
 export function orderName(o: { label: string | null; number: number | null }) {
   const label = o.label?.trim();
-  if (label && /^\d+$/.test(label)) return t('Table {n}', { n: label });
+  if (label && isTable(label)) return t('Table {n}', { n: label });
   return label || `#${o.number ?? ''}`;
 }
 

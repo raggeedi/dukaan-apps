@@ -68,7 +68,7 @@ export function formatShort(amount: number, code = currency): string {
   const n = Math.abs(amount) / scaleOf(code);
   const s = currencySign(code);
   const join = (text: string) => (s === '$' ? `${sign}$${text}` : `${sign}${s} ${text}`);
-  if (n >= 1_000_000) return join(`${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`);
+  if (n >= 999_500) return join(`${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`);
   if (n >= 10_000) return join(`${Math.round(n / 1000)}k`);
   // Dollars: show cents only for small amounts ($6.50, but $186).
   if (decimalsOf(code) > 0 && n < 100) return join(n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));

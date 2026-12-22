@@ -31,6 +31,7 @@ describe('money', () => {
     setCurrency('UGX');
     expect(formatShort(186000)).toBe('UGX 186k');
     expect(formatShort(1240000)).toBe('UGX 1.24M');
+    expect(formatShort(999700)).toBe('UGX 1M');
     setCurrency('USD');
     expect(formatShort(650)).toBe('$6.50');
     expect(formatShort(18600)).toBe('$186');
