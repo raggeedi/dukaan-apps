@@ -337,25 +337,18 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
             <em className="c-amb">{t('Not paid yet')}</em>
           </div>
         </div>
-        {isOwner && profit.unknown_qty > 0 && (
+        {/* A restaurant's profit comes from its costs, not from dish costs. */}
+        {isOwner && !restaurant && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {restaurant && !costs.foodInDishes
-              ? t('No dish on the Menu has a cost yet, so market shopping is taken off the profit instead.')
-              : restaurant
-              ? tn(
-                  profit.unknown_qty,
-                  '{n} dish sold has no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.',
-                  '{n} dishes sold have no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.',
-                )
-              : tn(
-                  profit.unknown_qty,
-                  '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
-                  '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
-                )}
+            {tn(
+              profit.unknown_qty,
+              '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
+              '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
+            )}
           </p>
         )}
 
-        {/* Restaurant: profit after food cost and money spent. */}
+        {/* Restaurant: profit after daily and monthly costs. */}
         {restaurant && <RestaurantReport start={start} end={end} onSeeCosts={() => setShowCosts(true)} />}
 
         <div className="card">

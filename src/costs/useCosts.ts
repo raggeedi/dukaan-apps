@@ -1,7 +1,7 @@
 import { useQuery } from '@powersync/react';
-import { useFoodLost } from '../restaurant/PayLater';
 import { useCostTypes } from './costActions';
-import { daysIn, isSpread, monthlyShare, typeIdOf, type CostType } from './costTypes';
+import { daysBetween, findType, monthStart, monthlyShare, typeIdOf, type CostType } from './costTypes';
+import { dayStart, parseDbTime, toDbTime } from '../lib/dates';
 
 export type CostRow = {
   id: string;
@@ -17,68 +17,79 @@ export type CostRow = {
   staff_name: string | null;
 };
 
-export type CostLine = CostRow & { typeId: string; costType: CostType | undefined };
+export type CostLine = CostRow & { typeId: string; costType: CostType | undefined; monthly: boolean };
 
-// Everything about a restaurant's costs and profit for one period, worked out
-// from this phone's data (so it works offline):
+const COST_COLUMNS = `e.id, e.type, e.note, e.amount, e.qty, e.unit_price, e.paid_to, e.paid_by, e.created_at,
+  e.photo IS NOT NULL AS has_photo, st.name AS staff_name`;
+
+// Each cost with its type. A type this phone doesn't know (made on another
+// phone by an older version, not here yet) counts as Other, a daily cost.
+export function withTypes(rows: CostRow[], types: CostType[]): CostLine[] {
+  return rows.map((r) => {
+    const wanted = typeIdOf(r.type, r.note);
+    const costType = findType(types, wanted) ?? types.find((ty) => ty.id === 'other');
+    return { ...r, typeId: costType?.id ?? 'other', costType, monthly: !!costType?.monthly };
+  });
+}
+
+// Cash or mobile money (MTN MoMo, Airtel Money, a bank ...). A cost written
+// as owed by an older version is not paid yet, so it is neither.
+export const paidInCash = (l: { paid_by: string | null }) => (l.paid_by ?? 'cash') === 'cash';
+export const paidByMobile = (l: { paid_by: string | null }) => !paidInCash(l) && l.paid_by !== 'owed';
+export const sumOf = (list: { amount: number }[]) => list.reduce((total, l) => total + l.amount, 0);
+
+// A restaurant's costs and profit for one period, worked out from this
+// phone's data (so it works offline):
 //
-//   profit = sales − food cost (from the dish costs on the Menu)
-//                  − food cooked but not paid for
-//                  − costs written down (not food, not spread monthly ones)
-//                  − the period's share of the monthly costs (rent, staff pay ...)
+//   profit = sales − daily costs − the period's share of the monthly costs
 //
-// Food bought at the market is already in the dish costs, so it is not taken
-// off twice: it is shown next to the menu's food cost as a check instead.
-// (Unless no dish on the Menu has a cost: then nothing else takes the food
-// off, so the market shopping is.)
+// Each day carries its month's monthly costs ÷ the days in that month (see
+// monthlyShare). Dishes have no cost: the money spent is what counts.
 export function useCosts(start: string, end: string) {
   const { types } = useCostTypes();
-  const { data: totals } = useQuery<{ sales: number; food: number }>(
-    `SELECT (SELECT COALESCE(SUM(total), 0) FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?) AS sales,
-            (SELECT COALESCE(SUM(i.qty * i.unit_cost), 0) FROM sale_items i JOIN sales s ON s.id = i.sale_id
-             WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?) AS food`,
-    [start, end, start, end],
+  const { data: totals } = useQuery<{ sales: number }>(
+    'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
+    [start, end],
   );
   const { data: rows } = useQuery<CostRow>(
-    `SELECT e.id, e.type, e.note, e.amount, e.qty, e.unit_price, e.paid_to, e.paid_by, e.created_at,
-            e.photo IS NOT NULL AS has_photo, st.name AS staff_name
-     FROM expenses e LEFT JOIN staff st ON st.id = e.staff_id
+    `SELECT ${COST_COLUMNS} FROM expenses e LEFT JOIN staff st ON st.id = e.staff_id
      WHERE datetime(e.created_at) >= ? AND datetime(e.created_at) < ?
      ORDER BY julianday(e.created_at) DESC`,
     [start, end],
   );
-  const lost = useFoodLost(start, end);
-  const { data: known } = useQuery<{ first: string | null; dish_costs: number }>(
-    `SELECT (SELECT MIN(at) FROM (SELECT MIN(datetime(created_at)) AS at FROM sales
-                                  UNION ALL SELECT MIN(datetime(created_at)) FROM expenses)) AS first,
-            EXISTS (SELECT 1 FROM products WHERE cost_price > 0 AND archived_at IS NULL) AS dish_costs`,
+
+  // The days of the period, up to the end of today (not days still to come).
+  const from = parseDbTime(start);
+  const tomorrow = dayStart(new Date(), 1);
+  const to = end.startsWith('9999') ? tomorrow : new Date(Math.min(parseDbTime(end).getTime(), tomorrow.getTime()));
+  const days = daysBetween(from, to);
+  // Every cost in the months those days are in, for the monthly share.
+  const { data: monthRows } = useQuery<CostRow>(
+    `SELECT ${COST_COLUMNS} FROM expenses e LEFT JOIN staff st ON st.id = e.staff_id
+     WHERE datetime(e.created_at) >= ? AND datetime(e.created_at) < ?`,
+    [toDbTime(monthStart(from)), toDbTime(monthStart(days[days.length - 1] ?? from, 1))],
   );
 
-  const lines: CostLine[] = rows.map((r) => {
-    // A type this phone doesn't know (made on another phone, not here yet) counts as Other.
-    const wanted = typeIdOf(r.type, r.note);
-    const costType = types.find((ty) => ty.id === wanted) ?? types.find((ty) => ty.id === 'other');
-    return { ...r, typeId: costType?.id ?? 'other', costType };
-  });
-  const sum = (list: CostLine[]) => list.reduce((total, l) => total + l.amount, 0);
+  const lines = withTypes(rows, types);
+  const daily = lines.filter((l) => !l.monthly);
+  const monthlyPaid = withTypes(monthRows, types).filter((l) => l.monthly);
   const sales = totals[0]?.sales ?? 0;
-  const food = Math.round(totals[0]?.food ?? 0);
-  const spent = sum(lines);
-  const foodBought = sum(lines.filter((l) => l.costType?.food));
-  const foodInDishes = food > 0 || !!known[0]?.dish_costs;
-  const takenOff = (ty: CostType | undefined) => !isSpread(ty) && !(ty?.food && foodInDishes);
-  const counted = sum(lines.filter((l) => takenOff(l.costType)));
-  const days = daysIn(start, end, known[0]?.first ?? null);
-  const share = monthlyShare(types, days);
-  const profit = sales - food - lost - counted - share;
+  const dailyTotal = sumOf(daily);
+  const share = monthlyShare(monthlyPaid, days);
+  const profit = sales - dailyTotal - share;
 
-  // Totals per type, biggest first, for "Where the money went".
-  const byType = types
-    .map((ty) => ({ type: ty, amount: sum(lines.filter((l) => l.typeId === ty.id)) }))
-    .filter((x) => x.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
-
-  const countedTypes = byType.filter((x) => takenOff(x.type)); // the ones that make up `counted`
-
-  return { types, lines, sales, food, lost, spent, foodBought, foodInDishes, counted, countedTypes, share, days, profit, byType };
+  return {
+    types,
+    lines,
+    daily,
+    sales,
+    dailyTotal,
+    dailyCash: sumOf(daily.filter(paidInCash)),
+    dailyMobile: sumOf(daily.filter(paidByMobile)),
+    monthlyPaid, // in the months of the period, for "2,280,000 this month"
+    share,
+    days: days.length,
+    spent: dailyTotal + share, // what comes off the profit
+    profit,
+  };
 }

@@ -1053,44 +1053,25 @@ button:disabled { opacity: 0.45; cursor: default; }
 .math-line.soft { color: var(--mute); font-weight: 500; font-size: 13px; border-bottom-style: dashed; }
 .profit-math .see-all { width: 100%; }
 .field-label { font-size: 14px; font-weight: 700; margin-bottom: -6px; }
-.cost-kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.cost-kinds button {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px;
-  border-radius: 14px; background: var(--card); border: 2px solid transparent; font-weight: 700; font-size: 11.5px;
-  line-height: 1.2; color: var(--ink); overflow-wrap: anywhere; min-width: 0;
-}
-.cost-kinds button span { font-size: 21px; }
-.cost-kinds button.active { border-color: var(--brand); background: var(--soft); }
-.cost-kinds button.own::after { content: ''; position: absolute; top: 6px; right: 7px; width: 7px; height: 7px; border-radius: 4px; background: #84cc16; }
-.cost-kinds .new-kind { border: 2px dashed #a7d7c0; color: var(--brand); background: #f7fcf9; }
-.input-with-unit { display: flex; align-items: center; gap: 6px; }
-.input-with-unit em { font-style: normal; color: var(--mute); font-weight: 700; }
+.cost-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.cost-chips .chip { border: 2px solid transparent; font-size: 13.5px; padding: 6px 12px; }
+.cost-chips .chip.active { background: var(--soft); color: var(--ink); border-color: var(--brand); }
+.cost-chips .chip.add { border: 1.5px dashed #a7d7c0; color: var(--brand); }
+.cost-chips .chip.add.active { border: 2px solid var(--brand); }
 .big-input { font-size: 22px !important; font-weight: 800; }
-.pay-method.owed { flex-direction: row; justify-content: center; gap: 8px; margin-top: -4px; }
-.pay-method.owed span { font-size: 18px; }
-.pay-method.owed.active { border-color: var(--amber); }
-.photo-button { align-self: flex-start; }
-.receipt-photo { display: flex; align-items: center; gap: 12px; }
-.receipt-photo img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }
-.emoji-pick { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
-.emoji-pick button { background: var(--card); border-radius: 10px; padding: 6px 0; font-size: 19px; border: 2px solid transparent; }
-.emoji-pick button.active { border-color: var(--brand); }
-.cost-often { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.cost-often button { text-align: left; background: var(--card); border-radius: 14px; padding: 10px 12px; border: 2px solid transparent; color: var(--ink); }
-.cost-often button strong { display: block; font-size: 14px; }
-.cost-often button small { color: var(--mute); font-size: 12px; }
-.cost-often button.active { border-color: var(--brand); background: var(--soft); }
-.cost-bar { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 7px 0; }
-.cost-bar-emoji { font-size: 19px; grid-row: span 2; }
-.cost-bar-name { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
-.cost-bar-name small { color: var(--mute); font-weight: 600; margin-left: 6px; }
-.cost-bar .bar { grid-column: 2 / 4; height: 8px; }
-.bar-fill.cost { background: var(--neg); opacity: 0.75; }
-.check-box { border-radius: 14px; padding: 10px 12px; margin: 8px 0 10px; background: var(--soft); display: flex; flex-direction: column; gap: 3px; }
-.check-box small { color: var(--mute); font-size: 12.5px; line-height: 1.4; }
-.check-box.warn { background: #fff7ed; border: 1.5px solid #fed7aa; }
-.check-box.warn strong { color: var(--amber); }
-.check-box.ok strong { color: var(--pos); }
+.paid-via { display: inline-block; border-radius: 999px; padding: 0 7px; font-size: 11px; font-weight: 800; margin-left: 2px; background: #fef9c3; color: #854d0e; }
+.paid-via.cash { background: #dcfce7; color: #166534; }
+.paid-via.owed { background: #ffedd5; color: var(--amber); }
+.cost-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.cost-kpis div { background: rgba(255, 255, 255, 0.16); border-radius: 12px; padding: 8px 10px; font-size: 12px; min-width: 0; }
+.cost-kpis strong { display: block; font-size: 16px; margin-top: 2px; }
+.cost-kpis .total strong { color: #fde68a; }
+.month-nav { display: flex; align-items: center; justify-content: center; gap: 14px; font-weight: 800; font-size: 16px; margin-top: 10px; }
+.month-nav button { width: 34px; height: 34px; border-radius: 11px; background: rgba(255, 255, 255, 0.16); color: inherit; font-weight: 800; font-size: 18px; }
+.month-nav button:disabled { opacity: 0.35; }
+.cost-periods { margin: 0 0 2px; }
+.add-cost-dashed { width: 100%; background: var(--card); color: var(--brand); border: 1.5px dashed #a7d7c0; border-radius: 14px; padding: 12px; font-weight: 800; font-size: 15px; }
+.per-day { background: var(--soft); border-radius: 12px; padding: 10px 12px; margin-top: 8px; font-size: 13px; font-weight: 600; line-height: 1.4; }
 .day-title { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: 0.03em; margin: 2px 4px 6px; }
 .cost-row {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; background: none; text-align: left;
@@ -1103,11 +1084,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cost-row-text small { color: var(--mute); font-size: 12px; }
 .cost-row-amount { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-size: 14.5px; }
 .cost-row-amount small { font-size: 11.5px; font-weight: 700; }
-.type-pill { flex: none; background: var(--soft); color: var(--brand); border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 800; }
-.type-pill.month { background: #e0e7ff; color: #3730a3; }
-.type-pill.off { background: #eceeed; color: #6b7280; }
-.type-pill.pay { background: var(--brand); color: #fff; padding: 7px 12px; font-size: 13px; }
-.cost-types h4 { margin: 4px 0 0; font-size: 13px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.03em; }
 .cost-detail { padding: 2px 14px; margin-top: 12px; }
 .cost-detail .history-row strong { text-align: right; overflow-wrap: anywhere; }
 .receipt-big { width: 100%; border-radius: 14px; border: 1px solid var(--line); }

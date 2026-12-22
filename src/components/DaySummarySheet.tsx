@@ -57,6 +57,13 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
      WHERE paid_by = 'cash' AND datetime(COALESCE(paid_at, created_at)) >= ? AND datetime(COALESCE(paid_at, created_at)) < ?`,
     [start, end],
   );
+  // ... and costs paid by mobile money (MTN MoMo, Airtel Money ...) came off the phone.
+  const { data: mobileRows } = useQuery<{ paid_by: string; amount: number }>(
+    `SELECT paid_by, SUM(amount) AS amount FROM expenses
+     WHERE paid_by NOT IN ('cash', 'owed') AND datetime(COALESCE(paid_at, created_at)) >= ? AND datetime(COALESCE(paid_at, created_at)) < ?
+     GROUP BY paid_by`,
+    [start, end],
+  );
   const costs = useCosts(start, end);
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
@@ -85,6 +92,10 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   const inDrawer = moneyFor('cash') - cashSpent;
+  // Only for the owner: the drawer must add up for a cashier, but what was
+  // paid by phone (staff pay ...) is not for them to see.
+  const mobileSpent = isOwner ? mobileRows.reduce((sum, r) => sum + r.amount, 0) : 0;
+  const mobileIn = money.filter((m) => m.paid_by && m.paid_by !== 'cash').reduce((sum, m) => sum + m.amount, 0);
   const methods = methodsForReport(money.filter((m) => m.amount).map((m) => m.paid_by));
   // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.
   const title = sameDay(day, new Date()) ? `${t('Today')} · ${formatDay(day)}` : formatDay(day);
@@ -99,6 +110,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
     if (cashSpent > 0) lines.push(`${t('Taken from the drawer for costs')}: ${formatMoney(cashSpent)}`);
     lines.push(`${t('Cash in the drawer')}: ${formatMoney(inDrawer)}`);
+    if (mobileSpent > 0) lines.push(`${t('Paid by mobile money')}: ${formatMoney(mobileSpent)}`);
     if (isOwner && byStaff.length > 0) {
       lines.push('');
       for (const s of byStaff) lines.push(`${s.name ? staffName(s.name) : t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
@@ -176,6 +188,24 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
           </span>
           <strong>{formatMoney(inDrawer)}</strong>
         </div>
+
+        {mobileSpent > 0 && (
+          <>
+            <h3>📱 {t('Mobile money')}</h3>
+            <div className="history-row">
+              <span>{t('Mobile money sales')}</span>
+              <strong>{formatMoney(mobileIn)}</strong>
+            </div>
+            <div className="history-row">
+              <span>{t('Paid by mobile money')}</span>
+              <strong className="c-neg">− {formatMoney(mobileSpent)}</strong>
+            </div>
+            <div className="history-row">
+              <span>{t('Left on the phone from today')}</span>
+              <strong>{formatMoney(mobileIn - mobileSpent)}</strong>
+            </div>
+          </>
+        )}
 
         {isOwner && (
           <>

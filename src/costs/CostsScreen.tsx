@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
-import { t, tn, tWord } from '../i18n/i18n';
-import { formatMoney, formatShort, moneyNumber } from '../lib/money';
-import { clock, dayStart, formatDay, parseDbTime, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
+import { t, tWord } from '../i18n/i18n';
+import { formatMoney, moneyNumber } from '../lib/money';
+import { clock, dayStart, formatDay, monthYear, parseDbTime, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo } from '../lib/payments';
 import { staffName } from '../lib/staffName';
 import { useBusy } from '../lib/useBusy';
+import { shownEmoji } from '../lib/emoji';
 import { PayMethodPicker } from '../components/PayMethodPicker';
 import { payOwedCost, removeCost, useCostTypes } from './costActions';
-import { typeIdOf } from './costTypes';
-import { useCosts, type CostLine } from './useCosts';
+import { daysInMonth, findType, monthStart, typeIdOf } from './costTypes';
+import { paidByMobile, paidInCash, sumOf, useCosts, withTypes, type CostLine, type CostRow } from './useCosts';
 import { CostSheet, costDay, qtyText, typeName, type EditCost } from './CostSheets';
 
 const PERIODS = [
@@ -20,16 +21,69 @@ const PERIODS = [
 ] as const;
 const NO_END = '9999-12-31';
 
-// How a cost was paid: "Cash", "MTN MoMo" ... or "Not paid yet".
+// How a cost was paid: "Cash", "MTN MoMo" ... or "Not paid yet" (an older version).
 export const paidFromText = (paidBy: string | null) =>
   paidBy === 'owed' ? t('Not paid yet: we owe them') : tWord(methodInfo(paidBy ?? 'cash')?.label ?? paidBy ?? '');
 
-// Report → See all costs (owner only): sales, costs and profit for today,
-// 7 or 30 days, where the money went by type, the food check, and every cost.
-// It opens on the period the Report showed; `day` is a day picked there, which
-// gets its own button (the only way to a cost older than 30 days).
+// Report → See all costs (owner only). Two tabs:
+//   Daily: the costs of today (or 7 days, 30 days, a day picked on the
+//          Report), with how much was cash and how much mobile money;
+//   Monthly: the monthly costs of one month, and what that is a day.
 type Props = { startOn: string; day: Date | null; onBack: () => void; onMessage: (text: string) => void };
 export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Props) {
+  const [monthlyTab, setMonthlyTab] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // The green header, with the tabs and the totals of the tab shown.
+  const header = (lines: CostLine[], first: string, below?: React.ReactNode) => (
+    <header className="sell-header page-header">
+      <h1>
+        <button className="back-button" onClick={onBack} aria-label={t('Back')}>‹</button>
+        {t('Costs')}
+      </h1>
+      <div className="hero-seg">
+        <button className={!monthlyTab ? 'active' : ''} onClick={() => setMonthlyTab(false)}>
+          {t('Daily')}
+        </button>
+        <button className={monthlyTab ? 'active' : ''} onClick={() => setMonthlyTab(true)}>
+          {t('Monthly')}
+        </button>
+      </div>
+      {below}
+      <div className="cost-kpis">
+        <div className="total">
+          {first}
+          <strong>{moneyNumber(sumOf(lines))}</strong>
+        </div>
+        <div>
+          💵 {t('Cash')}
+          <strong>{moneyNumber(sumOf(lines.filter(paidInCash)))}</strong>
+        </div>
+        <div>
+          📱 {t('Mobile money')}
+          <strong>{moneyNumber(sumOf(lines.filter(paidByMobile)))}</strong>
+        </div>
+      </div>
+    </header>
+  );
+  return (
+    <div className="screen costs-screen">
+      {monthlyTab ? (
+        <MonthlyTab header={header} onOpen={setOpenId} onMessage={onMessage} />
+      ) : (
+        <DailyTab header={header} startOn={startOn} pickedDay={pickedDay} onOpen={setOpenId} onMessage={onMessage} />
+      )}
+      {openId && <CostDetail id={openId} onClose={() => setOpenId(null)} onMessage={onMessage} />}
+    </div>
+  );
+}
+
+type TabProps = {
+  header: (lines: CostLine[], first: string, below?: React.ReactNode) => React.ReactNode;
+  onOpen: (id: string) => void;
+  onMessage: (text: string) => void;
+};
+
+function DailyTab({ header, startOn, pickedDay, onOpen, onMessage }: TabProps & { startOn: string; pickedDay: Date | null }) {
   const [periodId, setPeriodId] = useState(startOn);
   const onDay = periodId === 'day' && pickedDay;
   const daysBack = PERIODS.find((p) => p.id === periodId)?.daysBack ?? 0;
@@ -40,164 +94,132 @@ export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Prop
   );
   const c = useCosts(start, end);
   const [adding, setAdding] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const max = Math.max(1, ...c.byType.map((x) => x.amount));
 
   // Costs grouped by day, newest day first.
   const days: { day: Date; lines: CostLine[] }[] = [];
-  for (const line of c.lines) {
+  for (const line of c.daily) {
     const day = costDay(line.created_at);
     const last = days[days.length - 1];
     if (last && sameDay(last.day, day)) last.lines.push(line);
     else days.push({ day, lines: [line] });
   }
   const dayTitle = (d: Date) => (sameDay(d, new Date()) ? t('Today') : formatDay(d));
+  const periodWord = onDay ? formatDay(onDay) : t(PERIODS.find((p) => p.id === periodId)?.label ?? 'Today');
 
   return (
-    <div className="screen costs-screen">
-      <header className="sell-header page-header">
-        <h1>
-          <button className="back-button" onClick={onBack} aria-label={t('Back')}>‹</button>
-          {t('Costs')}
-        </h1>
-        <div className={pickedDay ? 'hero-seg four' : 'hero-seg'}>
-          {PERIODS.map((p) => (
-            <button key={p.id} className={p.id === periodId ? 'active' : ''} onClick={() => setPeriodId(p.id)}>
-              {t(p.label)}
-            </button>
-          ))}
-          {pickedDay && (
-            <button className={periodId === 'day' ? 'active' : ''} onClick={() => setPeriodId('day')}>
-              {formatDay(pickedDay)}
-            </button>
-          )}
-        </div>
-        <div className="today costs-today">
-          <div>
-            <small>{t('Sales')}</small>
-            <strong>{formatShort(c.sales)}</strong>
-          </div>
-          <div className="warn">
-            <small>{t('Costs')}</small>
-            <strong>{formatShort(c.spent)}</strong>
-          </div>
-          <div>
-            <small>{t('Profit')}</small>
-            <strong>{formatShort(c.profit)}</strong>
-          </div>
-        </div>
-      </header>
-
-      <div className="report">
-        <button className="primary-button" onClick={() => setAdding(true)}>
-          ＋ {t('Add a cost')}
-        </button>
-
-        <div className="card">
-          <h3 className="card-title">{t('Where the money went')}</h3>
-          {c.byType.length === 0 && <p className="sheet-note">{t('Nothing written down yet.')}</p>}
-          {c.byType.map(({ type, amount }) => (
-            <div className="cost-bar" key={type.id}>
-              <span className="cost-bar-emoji">{type.emoji}</span>
-              <span className="cost-bar-name">
-                {typeName(type)}
-                <small>{c.spent > 0 ? Math.round((amount / c.spent) * 100) : 0}%</small>
-              </span>
-              <strong>{moneyNumber(amount)}</strong>
-              <div className="bar">
-                <div className="bar-fill cost" style={{ width: `${(amount / max) * 100}%` }} />
-              </div>
-            </div>
-          ))}
-          {c.share > 0 && (
-            <p className="sheet-note">
-              {t('Monthly costs, {days}: {money} (1/30 a day).', { days: tn(c.days, '{n} day', '{n} days'), money: formatMoney(c.share) })}
-            </p>
-          )}
-        </div>
-
-        <FoodCheck menu={c.food} bought={c.foodBought} fewDays={periodId === 'today' || periodId === 'day'} />
-
-        {days.map(({ day, lines }) => (
-          <div key={day.toISOString()}>
-            <div className="day-title">
-              {dayTitle(day)}
-              <span>{moneyNumber(lines.reduce((s, l) => s + l.amount, 0))}</span>
-            </div>
-            <div className="card">
-              {lines.map((l) => (
-                <button className="cost-row" key={l.id} onClick={() => setOpenId(l.id)}>
-                  <span className="cost-row-emoji">{l.costType?.emoji ?? '📦'}</span>
-                  <span className="cost-row-text">
-                    <strong>
-                      {typeName(l.costType)}
-                      {l.qty ? ` · ${qtyText(l.qty, null, l.costType?.unit)}` : ''}
-                    </strong>
-                    <small>
-                      {[l.paid_to || l.note, clock(parseDbTime(l.created_at)), l.staff_name && t('by {name}', { name: staffName(l.staff_name) })]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </small>
-                  </span>
-                  <span className="cost-row-amount">
-                    {l.has_photo ? '📎 ' : ''}
-                    <strong className={l.paid_by === 'owed' ? 'c-amb' : 'c-neg'}>−{moneyNumber(l.amount)}</strong>
-                    {l.paid_by === 'owed' && <small className="c-amb">{t('owed')}</small>}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+    <>
+    {header(c.daily, periodWord)}
+    <div className="report">
+      <div className="chiprow cost-periods">
+        {PERIODS.map((p) => (
+          <button key={p.id} className={p.id === periodId ? 'chip active' : 'chip'} onClick={() => setPeriodId(p.id)}>
+            {t(p.label)}
+          </button>
         ))}
-        {c.lines.length > 0 && <p className="sheet-note center">{t('Tap a cost to see it all, change it or remove it.')}</p>}
+        {pickedDay && (
+          <button className={periodId === 'day' ? 'chip active' : 'chip'} onClick={() => setPeriodId('day')}>
+            {formatDay(pickedDay)}
+          </button>
+        )}
       </div>
+      <button className="add-cost-dashed" onClick={() => setAdding(true)}>
+        ＋ {t('Add a daily cost')}
+      </button>
 
+      {days.length === 0 && <p className="sheet-note center">{t('Nothing written down yet.')}</p>}
+      {days.map(({ day, lines }) => (
+        <div key={day.toISOString()}>
+          <div className="day-title">
+            {dayTitle(day)}
+            <span>{moneyNumber(sumOf(lines))}</span>
+          </div>
+          <div className="card">
+            {lines.map((l) => (
+              <CostRowButton key={l.id} line={l} when={clock(parseDbTime(l.created_at))} onOpen={onOpen} />
+            ))}
+          </div>
+        </div>
+      ))}
+      {c.daily.length > 0 && <p className="sheet-note center">{t('Tap a cost to see it all, change it or remove it.')}</p>}
       {adding && <CostSheet startDay={onDay || undefined} onClose={() => setAdding(false)} onSaved={onMessage} />}
-      {openId && <CostDetail id={openId} onClose={() => setOpenId(null)} onMessage={onMessage} />}
     </div>
+    </>
   );
 }
 
-// The menu says what food should have cost; the market says what it really cost.
-// On one day alone, a sack of rice for the whole month is not a warning yet.
-function FoodCheck({ menu, bought, fewDays }: { menu: number; bought: number; fewDays: boolean }) {
-  const diff = bought - menu;
-  const pct = menu > 0 ? Math.round((Math.abs(diff) / menu) * 100) : 0;
-  return (
-    <div className="card food-check">
-      <h3 className="card-title">{t('Food check')}</h3>
-      <div className="history-row">
-        <span>{t('Your menu says food should cost')}</span>
-        <strong>{moneyNumber(menu)}</strong>
-      </div>
-      <div className="history-row">
-        <span>{t('You bought at the market')}</span>
-        <strong>{moneyNumber(bought)}</strong>
-      </div>
-      {bought === 0 ? (
-        <p className="sheet-note">{t('Write down market shopping as Market / food to compare it with the menu.')}</p>
-      ) : menu > 0 && pct > 5 && diff > 0 ? (
-        <div className={fewDays ? 'check-box' : 'check-box warn'}>
-          <strong>{fewDays ? '' : '⚠️ '}{t('{money} more than the menu ({pct}%)', { money: moneyNumber(diff), pct })}</strong>
-          <small>{fewDays ? t('One day’s shopping can be food for many days. Look at 7 or 30 days to compare.') : t('Check for waste, free meals, or market prices that went up. Then fix the dish costs on the Menu tab.')}</small>
-        </div>
-      ) : menu > 0 && pct > 5 ? (
-        <div className="check-box">
-          <strong>{t('{money} less than the menu ({pct}%)', { money: moneyNumber(-diff), pct })}</strong>
-          <small>{t('Food bought for later days counts here too. If it stays low, the dish costs on the Menu may be too high.')}</small>
-        </div>
-      ) : (
-        <div className="check-box ok">
-          <strong>✓ {t('Close to the menu')}</strong>
-        </div>
-      )}
+function MonthlyTab({ header, onOpen, onMessage }: TabProps) {
+  const thisMonth = monthStart(new Date()).getTime();
+  const [month, setMonth] = useState(thisMonth);
+  const [adding, setAdding] = useState(false);
+  const { types } = useCostTypes();
+  const from = new Date(month);
+  const { data } = useQuery<CostRow>(
+    `SELECT e.id, e.type, e.note, e.amount, e.qty, e.unit_price, e.paid_to, e.paid_by, e.created_at,
+            e.photo IS NOT NULL AS has_photo, st.name AS staff_name
+     FROM expenses e LEFT JOIN staff st ON st.id = e.staff_id
+     WHERE datetime(e.created_at) >= ? AND datetime(e.created_at) < ?
+     ORDER BY julianday(e.created_at)`,
+    [toDbTime(from), toDbTime(monthStart(from, 1))],
+  );
+  const lines = withTypes(data, types).filter((l) => l.monthly);
+  const total = sumOf(lines);
+  const days = daysInMonth(from);
+  const go = (plus: number) => setMonth(monthStart(from, plus).getTime());
+
+  const nav = (
+    <div className="month-nav">
+      <button onClick={() => go(-1)} aria-label={t('Back')}>‹</button>
+      <span>{monthYear(from)}</span>
+      <button disabled={month >= thisMonth} onClick={() => go(1)} aria-label={t('Next')}>›</button>
     </div>
+  );
+  return (
+    <>
+    {header(lines, t('Total'), nav)}
+    <div className="report">
+      <button className="add-cost-dashed" onClick={() => setAdding(true)}>
+        ＋ {t('Add a monthly cost')}
+      </button>
+      <div className="card">
+        {lines.length === 0 && <p className="sheet-note">{t('No monthly costs written down for this month. Add rent, staff pay, power ...')}</p>}
+        {lines.map((l) => (
+          <CostRowButton key={l.id} line={l} when={formatDay(parseDbTime(l.created_at))} onOpen={onOpen} />
+        ))}
+        {total > 0 && (
+          <p className="per-day">
+            {t('About {money} a day (÷ {n} days), taken off each day’s profit.', { money: moneyNumber(Math.round(total / days)), n: days })}
+          </p>
+        )}
+      </div>
+      {adding && <CostSheet startMonthly startMonth={from} onClose={() => setAdding(false)} onSaved={onMessage} />}
+    </div>
+    </>
+  );
+}
+
+// One cost in a list: what for, when, paid from where, how much.
+function CostRowButton({ line: l, when, onOpen }: { line: CostLine; when: string; onOpen: (id: string) => void }) {
+  const via = l.paid_by === 'owed' ? 'owed' : paidInCash(l) ? 'cash' : '';
+  return (
+    <button className="cost-row" onClick={() => onOpen(l.id)}>
+      <span className="cost-row-emoji">{shownEmoji(l.costType?.emoji ?? '📦')}</span>
+      <span className="cost-row-text">
+        <strong>{typeName(l.costType)}</strong>
+        <small>
+          {[when, l.note || l.paid_to, l.staff_name && t('by {name}', { name: staffName(l.staff_name) })].filter(Boolean).join(' · ')}{' '}
+          <span className={`paid-via ${via}`}>{paidFromText(l.paid_by)}</span>
+        </small>
+      </span>
+      <span className="cost-row-amount">
+        <strong className={l.paid_by === 'owed' ? 'c-amb' : 'c-neg'}>−{moneyNumber(l.amount)}</strong>
+      </span>
+    </button>
   );
 }
 
 // One cost: everything about it, its receipt, and Change / Remove.
 function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => void; onMessage: (text: string) => void }) {
-  const { data } = useQuery<EditCost & { staff_name: string | null; note: string | null }>(
+  const { data } = useQuery<EditCost & { qty: number | null; unit_price: number | null; paid_to: string | null; photo: string | null; paid_at: string | null; staff_name: string | null }>(
     'SELECT e.*, st.name AS staff_name FROM expenses e LEFT JOIN staff st ON st.id = e.staff_id WHERE e.id = ?',
     [id],
   );
@@ -207,7 +229,7 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
   const busy = useBusy();
   const cost = data[0];
   if (!cost) return null;
-  const ty = types.find((x) => x.id === typeIdOf(cost.type, cost.note));
+  const ty = findType(types, typeIdOf(cost.type, cost.note));
   const when = parseDbTime(cost.created_at);
 
   function remove() {
@@ -231,15 +253,16 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>
-            {ty?.emoji ?? '📦'} {typeName(ty)}
+            {shownEmoji(ty?.emoji ?? '📦')} {typeName(ty)}
           </h2>
           <button className="link-button" onClick={onClose}>
             {t('Close')}
           </button>
         </div>
         <div className="card cost-detail">
+          {ty?.monthly && <Row label={t('Month')} value={monthYear(when)} />}
           <Row label={t('Amount')} value={<strong className="c-neg">{formatMoney(cost.amount)}</strong>} />
-          {cost.qty ? <Row label={t('How much')} value={qtyText(cost.qty, cost.unit_price, ty?.unit)} /> : null}
+          {cost.qty ? <Row label={t('How much')} value={qtyText(cost.qty, cost.unit_price)} /> : null}
           {cost.paid_to && <Row label={t('Paid to')} value={cost.paid_to} />}
           <Row label={t('Day')} value={`${formatDay(when)} · ${clock(when)}`} />
           <Row label={t('Paid from')} value={[paidFromText(cost.paid_by), cost.paid_at && t('Paid {day}', { day: formatDay(parseDbTime(cost.paid_at)) })].filter(Boolean).join(' · ')} />

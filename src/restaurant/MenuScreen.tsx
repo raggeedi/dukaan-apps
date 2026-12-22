@@ -16,8 +16,7 @@ import { fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 // Dish groups offered on the form. Groups already used show too.
 export const RESTAURANT_CATEGORIES = ['Rice & meat', 'Breakfast', 'Snacks', 'Drinks', 'Other'];
 
-// The Menu tab: every dish with its price, and (for the owner) its rough cost
-// and the profit on each plate. One switch hides a dish that ran out today;
+// The Menu tab: every dish with its price. One switch hides a dish that ran out today;
 // it comes back by itself tomorrow.
 export function MenuScreen() {
   const [search, setSearch] = useState('');
@@ -75,15 +74,6 @@ export function MenuScreen() {
                     <small>
                       {t('Price')} {moneyNumber(price)}
                       {isMeasured(d) && ` / ${t('plate')}`}
-                      {isOwner && d.cost_price != null && (
-                        <>
-                          {' · '}
-                          {t('cost')} {moneyNumber(d.cost_price)}
-                          <b className="c-pos dish-profit">
-                            {t('profit')} {moneyNumber(price - d.cost_price)}
-                          </b>
-                        </>
-                      )}
                     </small>
                   )}
                 </span>
@@ -111,18 +101,17 @@ export function MenuScreen() {
   );
 }
 
-// Add or change a dish: name, price, rough cost per plate, group and picture.
+// Add or change a dish: name, how it is sold, price, group and picture.
+// No cost: a restaurant's profit is its sales minus the costs it writes down.
 function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void }) {
   const [name, setName] = useState(dish?.name ?? '');
   const [price, setPrice] = useState(dish?.price ? fromMinor(dish.price) : '');
-  const [cost, setCost] = useState(dish?.cost_price != null ? fromMinor(dish.cost_price) : '');
   const [category, setCategory] = useState(dish?.category ?? RESTAURANT_CATEGORIES[0]);
   const [emoji, setEmoji] = useState(dish?.emoji ?? '🍽️');
   const [photo, setPhoto] = useState<string | null>(dish?.photo ?? null);
   // Sold by the plate (¼, ½, ¾, 1…) like rice and meat, or one by one like chapati and tea.
   const [plate, setPlate] = useState(dish ? isMeasured(dish) : true);
   const canSave = name.trim() !== '' && toMinor(price) > 0;
-  const profit = toMinor(price) - toMinor(cost);
 
   const saving = useBusy(); // a double tap must not add the dish twice
   // Delete asks once more ("Yes, delete …") before the dish goes. Old bills
@@ -144,7 +133,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
       id: dish?.id,
       name: name.trim(),
       price: toMinor(price),
-      costPrice: cost === '' ? null : toMinor(cost),
+      costPrice: dish?.cost_price ?? null, // dishes have no cost any more; an old one is kept
       category,
       emoji: emoji.trim(),
       photo,
@@ -185,18 +174,6 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
           {plate ? t('Price of a full plate') : t('Price')} *
           <input inputMode={moneyInputMode()} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} />
         </label>
-        <label>
-          {plate ? t('Cost of a full plate (rough)') : t('Cost of one (rough)')}
-          <input inputMode={moneyInputMode()} value={cost} onChange={(e) => setCost(e.target.value.replace(/[^\d.]/g, ''))} />
-          <small className="sheet-note">{t('Meat, rice, oil, gas for one plate. Used to work out profit.')}</small>
-        </label>
-        {cost !== '' && toMinor(price) > 0 && (
-          <p className={profit >= 0 ? 'good-text' : 'error-text'}>
-            {plate
-              ? t('Profit per full plate: {money}', { money: moneyNumber(profit) })
-              : t('Profit on each: {money}', { money: moneyNumber(profit) })}
-          </p>
-        )}
         <label>
           {t('Group')}
           <select value={category} onChange={(e) => setCategory(e.target.value)}>

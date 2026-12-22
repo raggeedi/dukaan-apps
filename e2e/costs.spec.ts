@@ -10,112 +10,103 @@ async function makeRestaurant(page: Page) {
   await expect(page.locator('nav')).toContainText('Menu');
 }
 
-test('restaurant costs: own type, details, monthly rent, change and remove', async ({ page }) => {
+const daysInMonth = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+};
+const money = (n: number) => n.toLocaleString('en-US');
+const ugx = (n: number) => (n < 0 ? `-UGX ${money(-n)}` : `UGX ${money(n)}`);
+
+test('a daily cost with a name of your own, paid by mobile money; change and remove it', async ({ page }) => {
   const errors = await openApp(page);
   page.on('dialog', (d) => d.accept());
   await makeRestaurant(page);
 
-  // Rent once a month: each day carries 1/30 of it.
-  await page.getByRole('button', { name: /Monthly costs/ }).click();
-  await page.locator('.cost-types .cost-row', { hasText: 'Rent' }).locator('.cost-row-text').click();
-  await page.locator('.sheet label', { hasText: 'Amount each month' }).locator('input').fill('300000');
-  await page.getByRole('button', { name: 'Save type' }).click();
-  await expect(page.locator('.cost-types .cost-row', { hasText: 'Rent' })).toContainText('300,000');
-  await expect(page.locator('.cost-types')).toContainText('UGX 10,000 a day');
-
-  // A new type of cost, made from Add a cost, with how much and price each.
+  // "＋ Other": the owner types a name, and it is kept for next time.
   await tab(page, 'Report');
   await page.getByRole('button', { name: /Add a cost/ }).click();
-  await page.getByRole('button', { name: /New type/ }).click();
+  await expect(page.locator('.cost-sheet .segmented .active')).toContainText('Daily');
+  await page.locator('.cost-chips .chip', { hasText: 'Other' }).click();
   await page.getByPlaceholder('e.g. Camel meat, Boda delivery').fill('Generator fuel');
-  await page.locator('.sheet .chip', { hasText: 'litre' }).click();
-  await page.locator('.sheet label', { hasText: 'Usual price of 1 litre' }).locator('input').fill('6500');
-  await page.locator('.sheet label', { hasText: 'Usual seller' }).locator('input').fill('Total station');
-  await page.getByRole('button', { name: 'Save type' }).click();
-  await expect(page.locator('.cost-kinds button.active')).toContainText('Generator fuel');
-  await page.locator('.cost-sheet label', { hasText: 'How much' }).locator('input').fill('3');
-  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('19500');
-  await expect(page.locator('.cost-sheet label', { hasText: 'Paid to' }).locator('input')).toHaveValue('Total station');
+  await page.locator('.cost-sheet .big-input').fill('19500');
+  await page.locator('.cost-sheet').getByRole('button', { name: /MTN/ }).click();
+  await page.locator('.cost-sheet label', { hasText: 'Note' }).locator('input').fill('3 litres');
   await page.getByRole('button', { name: 'Save · UGX 19,500' }).click();
   await expect(page.getByText('Generator fuel saved · UGX 19,500')).toBeVisible();
 
-  // Profit takes off the cost and today's share of the rent.
-  const card = page.locator('.profit-math');
-  await expect(card.locator('.math-line', { hasText: 'Costs written down' })).toContainText('19,500');
-  await expect(card.locator('.math-line', { hasText: 'Share of monthly costs' })).toContainText('10,000');
+  // Profit takes it off, as mobile money.
+  const daily = page.locator('.profit-math .math-line', { hasText: 'Daily costs' });
+  await expect(daily).toContainText('− 19,500');
+  await expect(daily).toContainText('Mobile money 19,500');
 
-  // The Costs page lists it; one cost shows everything, and can be changed.
+  // The name is a chip now, with the daily ones (not the monthly ones).
+  await page.getByRole('button', { name: /Add a cost/ }).click();
+  await expect(page.locator('.cost-chips .chip', { hasText: 'Generator fuel' })).toBeVisible();
+  await page.locator('.cost-sheet .segmented').getByRole('button', { name: /Monthly/ }).click();
+  await expect(page.locator('.cost-chips .chip', { hasText: 'Generator fuel' })).toHaveCount(0);
+  await expect(page.locator('.cost-chips .chip', { hasText: 'Rent' })).toBeVisible();
+  await page.locator('.cost-sheet').getByRole('button', { name: 'Cancel' }).click();
+
+  // The Costs page: the Daily tab lists it with where the money came from.
   await page.getByRole('button', { name: /See all costs/ }).click();
-  await expect(page.locator('.cost-bar', { hasText: 'Generator fuel' })).toContainText('19,500');
-  await page.locator('.cost-row', { hasText: 'Generator fuel' }).click();
-  await expect(page.locator('.cost-detail')).toContainText('3 litre × 6,500');
-  await expect(page.locator('.cost-detail')).toContainText('Total station');
+  const row = page.locator('.cost-row', { hasText: 'Generator fuel' });
+  await expect(row).toContainText('19,500');
+  await expect(row).toContainText('MTN MoMo');
+  await expect(row).toContainText('3 litres');
+  await expect(page.locator('.cost-kpis')).toContainText('19,500');
+  await row.click();
   await page.getByRole('button', { name: /Change/ }).click();
-  await page.locator('.cost-sheet label', { hasText: 'How much' }).locator('input').fill('4');
+  await page.locator('.cost-sheet .big-input').fill('26000');
   await page.getByRole('button', { name: 'Save · UGX 26,000' }).click();
-  await expect(page.locator('.cost-row', { hasText: 'Generator fuel' })).toContainText('26,000');
+  await expect(row).toContainText('26,000');
 
-  // Remove it.
-  await page.locator('.cost-row', { hasText: 'Generator fuel' }).click();
+  await row.click();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(page.locator('.cost-row', { hasText: 'Generator fuel' })).toHaveCount(0);
+  await expect(row).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('a cost that was owed leaves the drawer when it is paid; Pay now asks where the money came from', async ({ page }) => {
+test('a monthly cost is shared over the days of its month; cash and mobile money leave the right place', async ({ page }) => {
   const errors = await openApp(page);
   await makeRestaurant(page);
-  const openSummary = async () => {
-    await tab(page, 'Report');
-    await page.getByRole('button', { name: /Today's summary/ }).click();
-  };
-  const taken = page.locator('.summary-portal .history-row', { hasText: 'Taken from the drawer for costs' });
-
-  // Picking another type replaces what the first one filled in.
-  await page.getByRole('button', { name: /Monthly costs/ }).click();
-  await page.locator('.cost-types .cost-row', { hasText: 'Rent' }).locator('.cost-row-text').click();
-  await page.locator('.sheet label', { hasText: 'Amount each month' }).locator('input').fill('300000');
-  await page.locator('.sheet label', { hasText: 'Paid to' }).locator('input').fill('Landlord');
-  await page.getByRole('button', { name: 'Save type' }).click();
   await tab(page, 'Report');
+
+  // Rent, from the drawer. Charcoal, by Airtel Money.
   await page.getByRole('button', { name: /Add a cost/ }).click();
-  await page.locator('.cost-kinds button', { hasText: 'Rent' }).click();
-  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('300000');
-  await page.locator('.cost-kinds button', { hasText: 'Gas / charcoal' }).click();
-  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('');
-  await expect(page.locator('.cost-sheet label', { hasText: 'Paid to' }).locator('input')).toHaveValue('');
-
-  // Charcoal, owed: a cost today, but nothing out of the drawer yet.
-  await page.locator('.cost-sheet .big-input').fill('15000');
-  await page.locator('.cost-sheet .owed').click();
-  await page.getByRole('button', { name: 'Save · UGX 15,000' }).click();
-  await expect(page.locator('.profit-math .math-line', { hasText: 'Costs written down' })).toContainText('15,000');
-  await openSummary();
-  await expect(page.locator('.summary-portal')).toBeVisible();
-  await expect(taken).toHaveCount(0);
-  await page.locator('.summary-portal').getByRole('button', { name: 'Close' }).click();
-
-  await page.getByRole('button', { name: /See all costs/ }).click();
-  await page.locator('.cost-row', { hasText: 'charcoal' }).click();
-  await page.getByRole('button', { name: /Save payment · UGX 15,000/ }).click();
-  await expect(page.locator('.cost-detail')).toContainText(/Cash · Paid /);
-  await page.locator('.sheet').getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await openSummary();
-  await expect(taken).toContainText('15,000');
-  await page.locator('.summary-portal').getByRole('button', { name: 'Close' }).click();
-
-  // Rent by phone money: paid, and the drawer doesn't change.
-  await tab(page, 'More');
-  await page.getByRole('button', { name: /Monthly costs/ }).click();
-  await page.locator('.cost-row', { hasText: 'Rent' }).getByRole('button', { name: 'Pay now' }).click();
-  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('300000');
-  await page.locator('.cost-sheet').getByRole('button', { name: /MTN/ }).click();
+  await page.locator('.cost-sheet .segmented').getByRole('button', { name: /Monthly/ }).click();
+  await page.locator('.cost-chips .chip', { hasText: 'Rent' }).click();
+  await page.locator('.cost-sheet .big-input').fill('300000');
   await page.getByRole('button', { name: 'Save · UGX 300,000' }).click();
-  await expect(page.locator('.cost-row', { hasText: 'Rent' })).toContainText('Paid ');
-  await openSummary();
-  await expect(taken).toContainText('15,000');
-  await expect(taken).not.toContainText('315,000');
+  await page.getByRole('button', { name: /Add a cost/ }).click();
+  await page.locator('.cost-chips .chip', { hasText: 'Gas / charcoal' }).click();
+  await page.locator('.cost-sheet .big-input').fill('15000');
+  await page.locator('.cost-sheet').getByRole('button', { name: /Airtel/ }).click();
+  await page.getByRole('button', { name: 'Save · UGX 15,000' }).click();
+  await expect(page.locator('.cost-sheet')).toHaveCount(0);
+
+  // Today carries one day of the rent, not all of it.
+  const share = Math.round(300000 / daysInMonth());
+  const monthly = page.locator('.profit-math .math-line', { hasText: 'Monthly costs' });
+  await expect(monthly).toContainText(`− ${money(share)}`);
+  await expect(monthly).toContainText(`300,000 this month ÷ ${daysInMonth()} days`);
+  await expect(page.locator('.profit-math .math-line', { hasText: 'Daily costs' })).toContainText('− 15,000');
+
+  // The rent came out of the drawer; the charcoal off the phone.
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  const summary = page.locator('.summary-portal');
+  await expect(summary.locator('.history-row', { hasText: 'Taken from the drawer for costs' })).toContainText('300,000');
+  await expect(summary.locator('.history-row', { hasText: 'Paid by mobile money' })).toContainText('15,000');
+  await summary.getByRole('button', { name: 'Close' }).click();
+
+  // The Monthly tab: this month's rent and what it is a day; last month has none.
+  await page.getByRole('button', { name: /See all costs/ }).click();
+  await page.locator('.hero-seg').getByRole('button', { name: 'Monthly' }).click();
+  await expect(page.locator('.cost-row', { hasText: 'Rent' })).toContainText('300,000');
+  await expect(page.locator('.per-day')).toContainText(`About ${money(share)} a day (÷ ${daysInMonth()} days)`);
+  await expect(page.locator('.cost-row', { hasText: 'charcoal' })).toHaveCount(0);
+  await page.locator('.month-nav').getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByText(/No monthly costs written down for this month/)).toBeVisible();
+  await expect(page.locator('.month-nav').getByRole('button', { name: 'Next' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
@@ -148,24 +139,19 @@ test('a day of sales, credit, food lost and costs adds up everywhere', async ({ 
   await page.getByRole('button', { name: 'Yes, delete it' }).click();
   await expect(page.getByRole('button', { name: /Clear demo sales/ })).toHaveCount(0);
   await makeRestaurant(page);
-  await page.getByRole('button', { name: /Monthly costs/ }).click();
-  await page.locator('.cost-types .cost-row', { hasText: 'Rent' }).locator('.cost-row-text').click();
-  await page.locator('.sheet label', { hasText: 'Amount each month' }).locator('input').fill('300000');
-  await page.getByRole('button', { name: 'Save type' }).click();
 
-  // The menu: a full plate 10,000 (costs 6,000), and a tea with no cost.
+  // The menu: a full plate 10,000 and a tea 1,000. Dishes have no cost.
   await tab(page, 'Menu');
   await page.getByRole('button', { name: /New dish/ }).click();
+  await expect(page.locator('.sheet label', { hasText: 'Cost' })).toHaveCount(0);
   await page.locator('.sheet label', { hasText: 'Name' }).locator('input').fill('Test plate');
   await page.locator('.sheet label', { hasText: 'Price of a full plate' }).locator('input').fill('10000');
-  await page.locator('.sheet label', { hasText: 'Cost of a full plate' }).locator('input').fill('6000');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: /New dish/ }).click();
   await page.locator('.sheet label', { hasText: 'Name' }).locator('input').fill('Test tea');
   await page.getByRole('button', { name: 'One by one' }).click();
   await page.locator('.sheet label', { hasText: 'Price' }).locator('input').fill('1000');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-
   await tab(page, 'Sell');
   const plate = async (size: string) => {
     await page.locator('.product-card', { hasText: 'Test plate' }).click();
@@ -212,11 +198,13 @@ test('a day of sales, credit, food lost and costs adds up everywhere', async ({ 
   await page.getByRole('button', { name: /Yes, food was made/ }).click();
   await page.getByRole('button', { name: 'Cancel the order' }).click();
 
-  // Costs: market 1,500 and charcoal 2,000 in cash, other 3,000 owed, rent paid by phone money.
+  // Daily costs: market 1,500 and charcoal 2,000 in cash, transport 3,000 by MTN.
+  // Monthly: rent 300,000 by MTN.
   await tab(page, 'Report');
-  const addCost = async (type: string, amount: string, from?: RegExp) => {
+  const addCost = async (type: string, amount: string, from?: RegExp, monthly = false) => {
     await page.getByRole('button', { name: /Add a cost/ }).click();
-    await page.locator('.cost-kinds button', { hasText: type }).click();
+    if (monthly) await page.locator('.cost-sheet .segmented').getByRole('button', { name: /Monthly/ }).click();
+    await page.locator('.cost-chips .chip', { hasText: type }).click();
     await page.locator('.cost-sheet .big-input').fill(amount);
     if (from) await page.locator('.cost-sheet').getByRole('button', { name: from }).click();
     await page.locator('.cost-sheet .primary-button').click();
@@ -224,42 +212,67 @@ test('a day of sales, credit, food lost and costs adds up everywhere', async ({ 
   };
   await addCost('Market / food', '1500');
   await addCost('Gas / charcoal', '2000');
-  await addCost('Other', '3000', /we owe them/);
-  await addCost('Rent', '300000', /MTN/);
+  await addCost('Transport', '3000', /MTN/);
+  await addCost('Rent', '300000', /MTN/, true);
 
-  // Sales 6,000 + 10,000 + 10,000. Food ½ + 1 + 1 plates × 6,000. Lost 1 plate.
-  // Written down 2,000 + 3,000 (not the market, not the rent). Rent 300,000 ÷ 30.
+  // Sales 6,000 + 10,000 + 10,000 = 26,000. Daily costs 6,500.
+  // Each day carries 300,000 ÷ the days in this month.
+  const day = Math.round(300000 / daysInMonth());
   const line = (words: string) => page.locator('.profit-math .math-line', { hasText: words });
-  const profitCard = async () => {
+  const profitCard = async (share: number) => {
     await expect(line('Sales')).toContainText('26,000');
-    await expect(line('Food cost (from your menu)')).toContainText('15,000');
-    await expect(line('Market shopping')).toContainText('1,500');
-    await expect(line('Food cooked but not paid for')).toContainText('6,000');
-    await expect(line('Costs written down')).toContainText('− 5,000');
-    await expect(line('Share of monthly costs')).toContainText('− 10,000');
-    await expect(page.locator('.profit-math .total')).toContainText('-UGX 10,000');
+    await expect(line('Daily costs')).toContainText('− 6,500');
+    await expect(line('Daily costs')).toContainText('Cash 3,500 · Mobile money 3,000');
+    await expect(line('Monthly costs')).toContainText(`− ${money(share)}`);
+    await expect(page.locator('.profit-math .total')).toContainText(ugx(19500 - share));
   };
-  await profitCard();
-  await expect(page.locator('.kpi.profit')).toContainText('You lost money');
-  await expect(page.getByText(/1 dish sold has no cost on the Menu/)).toBeVisible();
-  // It only started today: 30 days carries one day of rent, not a month.
+  await profitCard(day);
+  await expect(page.getByText(/has no cost on the Menu/)).toHaveCount(0);
+  // 30 days: every day of this month so far carries its part (no rent was written for last month).
   await page.getByRole('button', { name: '30 days' }).click();
-  await profitCard();
-  // The Costs page opens on the same period, with the same profit.
-  await page.getByRole('button', { name: /See all costs/ }).click();
-  await expect(page.locator('.hero-seg .active')).toHaveText('30 days');
-  await expect(page.locator('.costs-today')).toContainText('−UGX 10k');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  const share30 = Math.round((300000 * Math.min(new Date().getDate(), 30)) / daysInMonth());
+  await profitCard(share30);
   await page.getByRole('button', { name: 'Today', exact: true }).click();
 
-  // The drawer: 6,000 + 4,000 in, 1,500 + 2,000 out.
+  // The drawer: 6,000 + 4,000 in, 1,500 + 2,000 out. The phone: 10,000 in, 303,000 out.
   await page.getByRole('button', { name: /Today's summary/ }).click();
   const summary = page.locator('.summary-portal');
   await expect(summary.locator('.history-row', { hasText: 'Cash taken in' })).toContainText('10,000');
   await expect(summary.locator('.history-row', { hasText: 'Should be in the drawer' })).toContainText('UGX 6,500');
-  await expect(summary.locator('.summary-total')).toContainText('-UGX 10,000');
+  await expect(summary.locator('.history-row', { hasText: 'Mobile money sales' })).toContainText('10,000');
+  await expect(summary.locator('.history-row', { hasText: 'Paid by mobile money' })).toContainText('303,000');
+  await expect(summary.locator('.summary-total')).toContainText(ugx(19500 - day));
   await summary.getByRole('button', { name: 'Close' }).click();
   await tab(page, 'Sell');
   await expect(page.locator('.today')).toContainText('UGX 6,500');
   expect(errors).toEqual([]);
+});
+
+test('a cashier on the owner’s phone does not see what was paid by phone', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  await page.getByRole('button', { name: /Staff/ }).click();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Hodan');
+  await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Add a cost/ }).click();
+  await page.locator('.cost-sheet .segmented').getByRole('button', { name: /Monthly/ }).click();
+  await page.locator('.cost-chips .chip', { hasText: 'Staff pay' }).click();
+  await page.locator('.cost-sheet .big-input').fill('700000');
+  await page.locator('.cost-sheet').getByRole('button', { name: /MTN/ }).click();
+  await page.locator('.cost-sheet .primary-button').click();
+  const summary = page.locator('.summary-portal');
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  await expect(summary).toContainText('700,000');
+  await summary.getByRole('button', { name: 'Close' }).click();
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Switch user/ }).click();
+  await page.locator('.client-row', { hasText: 'Test Hodan' }).click();
+  await page.locator('.pin-input').fill('4321');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  await expect(summary).toContainText('Cash in the drawer');
+  await expect(summary).not.toContainText('700,000');
 });

@@ -46,6 +46,8 @@ function makeRandom(seed: number) {
   };
 }
 
+const dayStartOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 // A time as the UTC text SQLite saves: `daysAgo` days back at a local hour.
 function at(daysAgo: number, hour: number, minute: number) {
   const d = new Date();
@@ -211,22 +213,48 @@ export async function fillRestaurantDemo() {
         await bill(lines, createdAt, whoServes(), client, onCredit);
       }
 
-      // Costs that day (see src/costs/). The market shopping is a little
-      // more than the menu says the day's food cost, like in a real kitchen.
+      // Daily costs (see src/costs/). The market shopping is a little more
+      // than the food in the day's dishes, like in a real kitchen.
       const round = (n: number) => Math.round(n / demoAmount(1000)) * demoAmount(1000);
       const spend: [string, number, string, string][] = [
-        ['charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000), 'Axmed', ''],
-        ['market', round(dayFood * (1.02 + random() * 0.08)), 'Suuq Waheen', 'Meat, rice, vegetables'],
+        ['charcoal', demoAmount(15000 + Math.floor(random() * 4) * 5000), 'cash', ''],
+        ['market', round(dayFood * (1.02 + random() * 0.08)), 'cash', 'Meat, rice, vegetables'],
       ];
-      if (daysAgo % 7 === 3) spend.push(['staff', demoAmount(150000), 'Cabdi, Xamda', '']);
+      if (daysAgo % 3 === 1) spend.push(['water', demoAmount(24000), phoneMoney[0] ?? 'cash', '']);
       if (daysAgo === 0 && nowHour < 10) spend.length = 0;
-      for (const [type, amount, paidTo, note] of spend) {
+      for (const [type, amount, paidBy, note] of spend) {
         if (!(amount > 0)) continue;
         const id = await newId();
         await tx.execute(
-          `INSERT INTO expenses (id, shop_id, type, amount, paid_to, note, paid_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'cash', ?)`,
-          [id, shop, type, amount, paidTo, note || null, at(daysAgo, 7, 30)],
+          `INSERT INTO expenses (id, shop_id, type, amount, note, paid_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [id, shop, type, amount, note || null, paidBy, at(daysAgo, 7, 30)],
         );
+        remember('expenses', id);
+      }
+    }
+
+    // Monthly costs, paid on the 1st of each month the two weeks touch.
+    const today = new Date();
+    const firsts = [new Date(today.getFullYear(), today.getMonth(), 1)];
+    const twoWeeksAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 14);
+    if (twoWeeksAgo.getMonth() !== today.getMonth()) firsts.push(new Date(twoWeeksAgo.getFullYear(), twoWeeksAgo.getMonth(), 1));
+    const monthly: [string, number, string][] = [
+      ['rent', demoAmount(900000), 'cash'],
+      ['staff', demoAmount(1200000), phoneMoney[0] ?? 'cash'],
+      ['power', demoAmount(180000), phoneMoney[1] ?? phoneMoney[0] ?? 'cash'],
+    ];
+    for (const first of firsts) {
+      const daysAgo = Math.round((dayStartOf(today) - first.getTime()) / 86_400_000);
+      for (const [type, amount, paidBy] of monthly) {
+        const id = await newId();
+        await tx.execute(`INSERT INTO expenses (id, shop_id, type, amount, paid_by, created_at) VALUES (?, ?, ?, ?, ?, ?)`, [
+          id,
+          shop,
+          type,
+          amount,
+          paidBy,
+          at(daysAgo, 8, 0),
+        ]);
         remember('expenses', id);
       }
     }
