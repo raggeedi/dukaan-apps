@@ -1,5 +1,5 @@
 import type { Transaction } from '@powersync/web';
-import { db, shopId } from '../db/database';
+import { LOCAL_SHOP_ID, db, shopId } from '../db/database';
 import { setBusinessType } from './restaurantActions';
 import { DEMO_MENU, demoDishPhotos } from './demoMenu';
 import { demoAmount } from '../lib/shopMoney';
@@ -15,9 +15,20 @@ import { payMethods } from '../lib/payments';
 
 const DEMO_KEY = 'dukaan.restaurantDemo';
 
-type Made = Record<string, string[]>; // table name → ids of the rows the demo made
+type Made = Record<string, string[]>; // table name → ids of the rows the demo made (and 'shop': where)
 
-export const hasRestaurantDemo = () => localStorage.getItem(DEMO_KEY) !== null;
+// The list also says which shop it was made in: after logging in to another
+// shop on this phone, that shop has no demo to remove.
+export function hasRestaurantDemo() {
+  const saved = localStorage.getItem(DEMO_KEY);
+  if (saved === null) return false;
+  try {
+    const madeIn = (JSON.parse(saved) as Made).shop?.[0];
+    return !madeIn || madeIn === LOCAL_SHOP_ID || madeIn === shopId();
+  } catch {
+    return true;
+  }
+}
 
 const CLIENTS: [string, string][] = [
   ['Faadumo Warsame', '0772 418905'],
@@ -221,7 +232,7 @@ export async function fillRestaurantDemo() {
     }
   });
 
-  localStorage.setItem(DEMO_KEY, JSON.stringify(made));
+  localStorage.setItem(DEMO_KEY, JSON.stringify({ ...made, shop: [shop] }));
 }
 
 // Deletes exactly the rows the demo made (online too, once synced).

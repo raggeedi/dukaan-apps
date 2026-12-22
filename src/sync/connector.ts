@@ -176,7 +176,8 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       const patch: Row = {};
       for (const key of SHOP_SETTINGS) if (data[key] !== undefined) patch[key] = data[key];
       if (Object.keys(patch).length === 0) return;
-      result = await supabase!.from('shops').update(patch).eq('id', realShop);
+      result = await supabase!.from('shops').update(patch, { count: 'exact' }).eq('id', realShop);
+      await this.keepIfLocked(result);
     } else if (change.op === UpdateType.PUT) {
       result = await supabase!.from(change.table).insert(data);
       // Already online (we sent it before, then lost the connection): fine.
@@ -187,7 +188,8 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         return;
       }
     } else if (change.op === UpdateType.PATCH) {
-      result = await supabase!.from(change.table).update(data).eq('id', change.id);
+      result = await supabase!.from(change.table).update(data, { count: 'exact' }).eq('id', change.id);
+      await this.keepIfLocked(result);
       // A closed order refuses changes. When it is this same change, sent
       // before the connection dropped, there is nothing to tell anyone.
       if (result.error?.code === '42501' && /^order/.test(change.table) && (await this.alreadyOnline(change, data))) return;
@@ -202,6 +204,17 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     console.error('Supabase refused this change, so it was skipped:', result.error);
     reportError(result.error, 'sync', `${change.table} ${change.op}`);
     rememberRefused(change.table, result.error);
+  }
+
+  // A shop whose month ended may not write. For a new row the database says
+  // so, but an edit just changes nothing, with no error: a cancelled order or
+  // a new price would be lost without a word. So when no row was changed, ask
+  // if the shop is on; if not, the edit stays on the phone until it is.
+  // (Shop on: the row was deleted on another phone, so there is nothing to do.)
+  private async keepIfLocked(result: { error: DbError | null; count: number | null }) {
+    if (result.error || result.count !== 0) return;
+    if ((await refreshAccess()) && currentAccess().kind === 'active') return;
+    throw new Error(t('The shop is not switched on now. This change stays on the phone and goes up later.'));
   }
 
   // A sale with this id is already online. Sent by this phone before the
