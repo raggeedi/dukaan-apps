@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { lineTotal, measureNice, qtyForMoney, roundQty, stockText } from './units';
+import { lineTotal, measureNice, measureText, moreThan, qtyForMoney, roundQty, stockText } from './units';
 
 describe('weights and lengths', () => {
   it('keeps 4 decimals for stock, like the online database', () => {
     expect(roundQty(0.1 + 0.2)).toBe(0.3);
     expect(roundQty(1 / 3)).toBe(0.3333);
+  });
+
+  it('a hair more or less than nothing is nothing', () => {
+    expect(measureText(-0.00001)).toBe('0 kg');
+    // The last third of a kilo: stock has 0.3333, the sale 0.33333333.
+    expect(moreThan(1 / 3, 0.333)).toBe(false);
+    expect(moreThan(0.34, 0.333)).toBe(true);
   });
 
   it('money typed for a weight gives back the same money', () => {

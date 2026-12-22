@@ -36,6 +36,14 @@ export function unitWord(qty = 1, unit: string | null | undefined = 'kg') {
 // Stock and typed weights are kept to 4 decimals (0.3333 kg), the same as online.
 export const roundQty = (qty: number) => Math.round(qty * 10000) / 10000;
 
+// SQL: a product's stock from the sum of its moves, to the 3 decimals the
+// screens show. Three sales of a third of a kilo leave 0.0001 of 1 kg, which
+// is "None left", not "Only 0 kg left".
+export const onHandSql = (sum: string) => `ROUND(COALESCE(${sum}, 0), 3)`;
+
+// More than what is in stock, as far as the screens show?
+export const moreThan = (qty: number, onHand: number) => Number(qty.toFixed(3)) > Number(onHand.toFixed(3));
+
 // What is sold is kept to 8 decimals, also online: 10,000 of a 30,000 plate is
 // 0.33333333, which comes back to exactly 10,000 (0.3333 made it 9,999).
 export const exactQty = (qty: number) => Math.round(qty * 1e8) / 1e8;
@@ -49,7 +57,8 @@ export const qtyForMoney = (amount: number, pricePerUnit: number) => (pricePerUn
 
 // Plain amount with up to 3 decimals: 24.5 → "24.5 kg", 0.3333 → "0.333 kg".
 export function measureText(qty: number, unit: string | null | undefined = 'kg') {
-  return `${Number(qty.toFixed(3)).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unitWord(qty, unit)}`;
+  // ("+ 0": a hair under nothing is "0 kg", not "-0 kg".)
+  return `${(Number(qty.toFixed(3)) + 0).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unitWord(qty, unit)}`;
 }
 
 const FRACTIONS: Record<string, string> = { '0.25': '¼', '0.5': '½', '0.75': '¾' };

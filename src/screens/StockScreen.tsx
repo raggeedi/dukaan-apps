@@ -6,7 +6,7 @@ import { Money } from '../components/MoneySign';
 import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
-import { isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
+import { isMeasured, lineTotal, measureText, onHandSql, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 import { foodName, foodNameSql } from '../lib/foodNames';
 
@@ -25,7 +25,7 @@ export function StockScreen() {
   // Because useQuery watches both tables, the numbers change by themselves
   // after a sale on the Sell screen or a restock here.
   const { data: products, isLoading } = useQuery<ProductWithStock>(
-    `SELECT p.*, COALESCE(SUM(m.qty_change), 0) AS on_hand
+    `SELECT p.*, ${onHandSql('SUM(m.qty_change)')} AS on_hand
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
      WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?) AND p.archived_at IS NULL

@@ -960,4 +960,7 @@ export const SO = {
   "{money} this month ÷ {n} days": "{money} bishan ÷ {n} maalmood",
   "{n} day of your monthly costs": "{n} maalin oo kharashkaaga bille ah",
   "{n} days of your monthly costs": "{n} maalmood oo kharashkaaga bille ah",
+  "The shop is not switched on now. This change stays on the phone and goes up later.": "Dukaanku hadda ma shaqaynayo. Isbeddelkan telefoonka ayuu ku harayaa, dib ayuuna u kici doonaa.",
+  "1 order is waiting to pay. Take the money or cancel it first.": "1 dalab ayaa lacag sugaya. Marka hore lacagta qaado ama jooji.",
+  "{n} orders are waiting to pay. Take the money or cancel them first.": "{n} dalab ayaa lacag sugaya. Marka hore lacagta qaado ama jooji.",
 } as const;

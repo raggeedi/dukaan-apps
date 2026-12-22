@@ -23,7 +23,7 @@ import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
-import { isMeasured } from '../lib/units';
+import { isMeasured, onHandSql } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
@@ -113,7 +113,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // The "?" marks are filled in, in order, from the list after the SQL.
   // on_hand (how many are left) is the sum of the product's stock moves.
   const { data: products, isLoading } = useQuery<SellProduct>(
-    `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
+    `SELECT p.*, ${onHandSql('(SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id)')} AS on_hand
      FROM products p
      WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?)
        AND (? = 'All' OR p.category = ?)
@@ -139,7 +139,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     `SELECT COUNT(*) AS low FROM (
        SELECT p.id FROM products p LEFT JOIN stock_moves m ON m.product_id = p.id
        WHERE p.archived_at IS NULL
-       GROUP BY p.id HAVING COALESCE(SUM(m.qty_change), 0) <= COALESCE(p.low_stock_at, 0))`,
+       GROUP BY p.id HAVING ${onHandSql('SUM(m.qty_change)')} <= COALESCE(p.low_stock_at, 0))`,
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
   const lowCount = lowRows[0]?.low ?? 0;
@@ -170,7 +170,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   async function gotBarcode(code: string) {
     setScanning(false);
     const product = await db.getOptional<SellProduct>(
-      `SELECT p.*, COALESCE((SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id), 0) AS on_hand
+      `SELECT p.*, ${onHandSql('(SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id)')} AS on_hand
        FROM products p WHERE p.barcode = ? AND p.archived_at IS NULL`,
       [code],
     );

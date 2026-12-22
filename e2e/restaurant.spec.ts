@@ -201,3 +201,30 @@ test('bill: shown and printed before paying, then the receipt names the table an
   await expect(paper).not.toContainText('NOT PAID YET');
   expect(errors).toEqual([]);
 });
+
+test('a restaurant with a table waiting to pay can’t be switched to a shop', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  await product(page, 'Sambusa').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await page.getByPlaceholder('e.g. blue shirt, outside, Ahmed').fill('Test open');
+  await page.getByRole('button', { name: /Save · Test open/ }).click();
+  await expect(page.locator('.wait-chip', { hasText: 'Test open' })).toBeVisible();
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Shop name and type/ }).click();
+  await page.getByLabel('Business type').selectOption('shop');
+  await expect(page.getByText(/1 order is waiting to pay/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.getByLabel('Business type').selectOption('restaurant');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+});
+
+test('a shop: opening a weight bought by money again keeps the money', async ({ page }) => {
+  await openApp(page);
+  await product(page, 'Rice').click();
+  await page.getByRole('spinbutton', { name: 'Money' }).fill('1000');
+  await page.getByRole('button', { name: /^Add .*1,000/ }).click();
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Type how much' }).click();
+  await expect(page.getByRole('button', { name: /^Set .*UGX 1,000/ })).toBeVisible();
+});

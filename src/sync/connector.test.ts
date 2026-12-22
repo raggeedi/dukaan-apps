@@ -13,7 +13,7 @@ const fakeSupabase = {
         await new Promise((r) => setTimeout(r, table === 'orders' ? 1 : 20));
         log.push(`end ${table}/${id}`);
         sent.push({ table, id, data });
-        return { error: null, data };
+        return { error: null, data, count: 1 };
       },
     }),
   }),

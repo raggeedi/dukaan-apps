@@ -16,7 +16,7 @@ import {
   setStaffEmail,
   setStaffPin,
 } from '../settings/settingsActions';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
@@ -259,6 +259,11 @@ function ShopSettings() {
     }
   }, [shop?.id]);
 
+  // Tables still waiting to pay: a shop has no list of them, so they would
+  // be forgotten. They are paid or cancelled first.
+  const { data: openRows } = useQuery<{ n: number }>("SELECT count(*) AS n FROM orders WHERE status = 'open'");
+  const unpaid = shop?.business_type === 'restaurant' && type === 'shop' ? (openRows[0]?.n ?? 0) : 0;
+
   async function save() {
     await saveShop(name.trim() || t('My Shop'));
     if (type !== (shop?.business_type === 'restaurant' ? 'restaurant' : 'shop')) await setBusinessType(type);
@@ -281,7 +286,12 @@ function ShopSettings() {
           </select>
         </label>
         <p className="sheet-note">{t('A restaurant gets a Menu in place of Stock, and food can be sold by ¼, ½ or ¾ plate. Sales and credit stay.')}</p>
-        <button className="secondary-button" onClick={save}>
+        {unpaid > 0 && (
+          <p className="form-warning">
+            {tn(unpaid, '1 order is waiting to pay. Take the money or cancel it first.', '{n} orders are waiting to pay. Take the money or cancel them first.')}
+          </p>
+        )}
+        <button className="secondary-button" onClick={save} disabled={unpaid > 0}>
           {saved ? t('Saved ✓') : t('Save')}
         </button>
       </div>

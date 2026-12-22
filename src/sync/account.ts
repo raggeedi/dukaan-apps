@@ -145,7 +145,7 @@ async function okToReplacePhoneData(): Promise<boolean> {
   if (isOnlineShop()) count = (await db.getUploadQueueStats()).count;
   else if (demoWasCleared()) {
     const row = await db.get<{ n: number }>(
-      'SELECT (SELECT count(*) FROM sales) + (SELECT count(*) FROM credit_entries) + (SELECT count(*) FROM stock_moves) AS n',
+      'SELECT (SELECT count(*) FROM sales) + (SELECT count(*) FROM credit_entries) + (SELECT count(*) FROM stock_moves) + (SELECT count(*) FROM orders) + (SELECT count(*) FROM expenses) AS n',
     );
     count = row.n;
   }

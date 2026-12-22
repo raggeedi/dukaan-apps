@@ -4,7 +4,7 @@ import type { Product } from '../db/schema';
 import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
 import { MoneySign } from './MoneySign';
 import { ProductPic } from './ProductPic';
-import { qtyForMoney, measureNice, measureText, lineTotal, roundQty, unitWord } from '../lib/units';
+import { qtyForMoney, measureNice, measureText, moreThan, lineTotal, roundQty, unitWord } from '../lib/units';
 import type { Text } from '../i18n/i18n';
 import { t } from '../i18n/i18n';
 
@@ -40,10 +40,14 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
   // The weight that will go in the cart. When money was typed we keep
   // 8 decimals (1,000 at 3,000/kg = 0.33333333 kg) so the line comes to 1,000 exactly.
   const [fromMoney, setFromMoney] = useState(false);
-  const qty = fromMoney ? qtyForMoney(toMinor(money), price) : roundQty(Number(kg) || 0);
+  // Until something is typed or tapped, it stays exactly what the cart has:
+  // the box shows 0.333, and 0.333 of 3,000 would be 999.
+  const [touched, setTouched] = useState(false);
+  const qty = !touched && initialQty ? initialQty : fromMoney ? qtyForMoney(toMinor(money), price) : roundQty(Number(kg) || 0);
   const total = lineTotal(qty, price);
 
   function pickKg(value: string) {
+    setTouched(true);
     setFromMoney(false);
     setKg(value);
     const q = roundQty(Number(value) || 0);
@@ -51,6 +55,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
   }
 
   function typeMoney(value: string) {
+    setTouched(true);
     setFromMoney(true);
     setMoney(value);
     const q = qtyForMoney(toMinor(value), price);
@@ -125,7 +130,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
           />
         </label>
 
-        {!plates && qty > onHand && qty > 0 && (
+        {!plates && moreThan(qty, onHand) && qty > 0 && (
           <p className="form-warning">
             {t('That is more than the {qty} in stock.', {
               qty: measureText(Math.max(0, onHand), unit),
