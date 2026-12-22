@@ -2,6 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { PaymentMethod } from '../lib/payments';
+import { roundQty } from '../lib/units';
 import { bookEntries, saleMoney } from './saleMoney';
 
 export type SaleInput = {
@@ -77,7 +78,7 @@ export async function saveSale(sale: SaleInput) {
       await tx.execute(
         `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
          VALUES (uuid(), ?, ?, ?, 'sale', ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-        [shopId(), line.product.id, -line.qty, currentStaffId()],
+        [shopId(), line.product.id, -roundQty(line.qty), currentStaffId()],
       );
     }
     if (sale.alsoSave) await sale.alsoSave(tx, saleId);

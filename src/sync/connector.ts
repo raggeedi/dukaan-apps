@@ -193,6 +193,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       if (result.error?.code === '42501' && /^order/.test(change.table) && (await this.alreadyOnline(change, data))) return;
     } else {
       result = await supabase!.from(change.table).delete().eq('id', change.id);
+      // Another phone used it meanwhile (a sample dish that was really sold):
+      // it stays, and comes back to this phone. That is right, not a problem.
+      if (result.error?.code === '23503') return;
     }
     if (!result.error) return;
     if (!(await refusedForGoodNow(result.error))) throw result.error;

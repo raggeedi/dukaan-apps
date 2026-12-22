@@ -103,6 +103,23 @@ test('order: quick double taps count right, and adding survives a look at anothe
   await expect(line.locator('.qty-controls span')).toHaveText('1');
   await expect(page.locator('.order-line.gone')).toHaveCount(0);
 
+  // + three times stays one line of 4. Two taken off are one crossed-out line, and Undo brings both back.
+  for (const n of ['2', '3', '4']) {
+    await line.getByRole('button', { name: 'Add one' }).click();
+    await expect(line.locator('.qty-controls span')).toHaveText(n);
+  }
+  await expect(page.getByRole('button', { name: /Pay UGX 5,000/ })).toBeVisible();
+  await line.getByRole('button', { name: 'Remove one' }).click();
+  await page.locator('.how-many').getByRole('button', { name: '2', exact: true }).click();
+  await page.getByRole('button', { name: /Changed his mind/ }).click();
+  await page.locator('.sheet .primary-button').click();
+  await expect(page.locator('.order-line.gone')).toHaveCount(1);
+  await expect(page.locator('.order-line.gone')).toContainText('2×');
+  await expect(page.getByRole('button', { name: /Pay UGX 3,000/ })).toBeVisible();
+  await undo.click();
+  await expect(page.locator('.order-line.gone')).toHaveCount(0);
+  await expect(line.locator('.qty-controls span')).toHaveText('4');
+
   // A dish is found on the Menu by the name it shows.
   await tab(page, 'Menu');
   await page.getByPlaceholder('Find a dish').fill('Chapati');

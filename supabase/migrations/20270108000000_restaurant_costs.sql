@@ -48,3 +48,8 @@ drop policy if exists "members read expenses" on public.expenses;
 drop policy if exists "owner reads expenses" on public.expenses;
 create policy "owner reads expenses" on public.expenses
   for select using (public.is_shop_owner(shop_id));
+
+-- 5. What is sold is kept to 8 decimals (stock stays at 4). "10,000 of the
+--    30,000 plate" is a third of it: kept as 0.3333 it came to 9,999.
+alter table public.sale_items  alter column qty type numeric(16, 8);
+alter table public.order_items alter column qty type numeric(16, 8);

@@ -2,7 +2,7 @@ import type { Transaction } from '@powersync/web';
 import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { Product } from '../db/schema';
-import { lineTotal, roundQty } from '../lib/units';
+import { exactQty, lineTotal } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 // Pay later: a restaurant customer often pays only when the food has come.
@@ -14,6 +14,10 @@ import { t } from '../i18n/i18n';
 // A dish is never deleted from an order: taking it off keeps the row with
 // who took it off and why, so the owner sees every change on the Report.
 // (Undo, right after a mistake, puts it back.)
+//
+// Adding is always a new row, never a bigger number on an old one: two
+// waiters with no internet can both add tea to one table, and both teas stay.
+// The screens, the bill and the sale show those rows as one line (sameDish).
 
 // Why a dish was taken off. 'cooked' is food lost: the owner sees its cost.
 export type RemoveReason = 'changed' | 'left' | 'mistake' | 'cooked';
@@ -34,6 +38,27 @@ export type OrderLine = {
   photo: string | null;
   unit: string | null;
 };
+
+// One line on the screen: every row of the same dish at the same price (and,
+// for dishes taken off, taken off together). `ids` are its rows.
+export type DishLine<T> = T & { ids: string[] };
+type DishRow = { id: string; order_id?: string; product_id: string; qty: number; unit_price: number; removed_at?: string | null; removed_reason?: string | null };
+export function sameDish<T extends DishRow>(rows: T[]): DishLine<T>[] {
+  const lines = new Map<string, DishLine<T>>();
+  for (const row of rows) {
+    const key = [row.order_id, row.product_id, row.unit_price, row.removed_at, row.removed_reason].join('|');
+    const line = lines.get(key);
+    if (line) {
+      line.qty = exactQty(line.qty + row.qty);
+      line.ids.push(row.id);
+    } else lines.set(key, { ...row, ids: [row.id] });
+  }
+  return [...lines.values()];
+}
+
+// What the dishes still on an order come to, line by line like the bill.
+export const orderTotal = (rows: DishRow[]) =>
+  sameDish(rows.filter((r) => !r.removed_at)).reduce((sum, l) => sum + lineTotal(l.qty, l.unit_price), 0);
 
 // "Table 4", "blue shirt", or "#12" when nothing was written.
 export function orderName(o: { label: string | null; number: number | null }) {
@@ -61,10 +86,7 @@ export async function saveOrder(lines: CartLine[], label: string) {
   });
 }
 
-// "Add more dishes": the cart goes into an open order. A dish already on it
-// (at the same price, written by the same waiter) gets more; anything else is
-// a new line. Two waiters each get their own line: adding to one line on two
-// phones with no internet kept only one of the two changes.
+// "Add more dishes": the cart goes into an open order.
 export async function addToOrder(orderId: string, lines: CartLine[]) {
   await db.writeTransaction(async (tx) => {
     await mustBeOpen(tx, orderId);
@@ -73,79 +95,75 @@ export async function addToOrder(orderId: string, lines: CartLine[]) {
 }
 
 async function addLines(tx: Transaction, orderId: string, lines: CartLine[]) {
-  for (const line of lines) {
-    const price = line.product.price ?? 0;
-    const same = await tx.getOptional<{ id: string; qty: number }>(
-      'SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND unit_price = ? AND staff_id IS ? AND removed_at IS NULL',
-      [orderId, line.product.id, price, currentStaffId()],
-    );
-    if (same) {
-      await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(same.qty + line.qty), same.id]);
-    } else {
-      await tx.execute(
-        `INSERT INTO order_items (id, shop_id, order_id, product_id, qty, unit_price, staff_id, created_at)
-         VALUES (uuid(), ?, ?, ?, ?, ?, ?, datetime('now'))`,
-        [shopId(), orderId, line.product.id, roundQty(line.qty), price, currentStaffId()],
-      );
-    }
-  }
+  for (const line of lines) await addRow(tx, orderId, line.product.id, line.qty, line.product.price ?? 0);
 }
 
+const addRow = (tx: Transaction, orderId: string, productId: string, qty: number, price: number) =>
+  tx.execute(
+    `INSERT INTO order_items (id, shop_id, order_id, product_id, qty, unit_price, staff_id, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, ?, ?, datetime('now'))`,
+    [shopId(), orderId, productId, exactQty(qty), price, currentStaffId()],
+  );
+
+// The dish of a line on the screen, and its rows as they are right now, the
+// newest first. (Read again inside each write: the screen may be a moment
+// behind a quick second tap or another waiter's change.)
+type Dish = Pick<OrderLine, 'order_id' | 'product_id' | 'unit_price'>;
+const rowsNow = (tx: Transaction, d: Dish) =>
+  tx.getAll<{ id: string; qty: number; staff_id: string | null; created_at: string }>(
+    `SELECT id, qty, staff_id, created_at FROM order_items
+     WHERE order_id = ? AND product_id = ? AND unit_price = ? AND removed_at IS NULL ORDER BY julianday(created_at) DESC, id`,
+    [d.order_id, d.product_id, d.unit_price],
+  );
+
 // + on a line of the order.
-// (The amount is read again inside the write, here and below: the screen may
-// be a moment behind a quick second tap or another waiter's change.)
-export async function addMore(item: { id: string; order_id: string }, qty: number) {
+export async function addMore(dish: Dish, qty: number) {
   await db.writeTransaction(async (tx) => {
-    await mustBeOpen(tx, item.order_id);
-    const now = await itemNow(tx, item.id);
-    if (!now || now.removed_at) return;
-    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(now.qty + qty), item.id]);
+    await mustBeOpen(tx, dish.order_id);
+    if ((await rowsNow(tx, dish)).length === 0) return; // just taken off
+    await addRow(tx, dish.order_id, dish.product_id, qty, dish.unit_price);
   });
 }
 
-// Takes `qty` of a line off the order, with the reason. All of it: the line
-// is crossed out. Part of it: the line keeps the rest, and a new crossed-out
-// line holds what was taken off.
-export async function removeFromOrder(item: OrderLine, qty: number, reason: RemoveReason) {
+// Takes `qty` of a line off the order, with the reason: whole rows are
+// crossed out. When only part of a row goes, it keeps the rest, and a new
+// crossed-out row holds what was taken off.
+export async function removeFromOrder(dish: Dish, qty: number, reason: RemoveReason) {
   await db.writeTransaction(async (tx) => {
-    await mustBeOpen(tx, item.order_id);
-    const now = await itemNow(tx, item.id);
-    if (!now || now.removed_at) return; // already taken off
-    const take = roundQty(Math.min(qty, now.qty));
-    if (take <= 0) return;
-    if (take >= now.qty) {
+    await mustBeOpen(tx, dish.order_id);
+    // One time for all of it, so it shows as one crossed-out line.
+    const { at } = await tx.get<{ at: string }>("SELECT datetime('now') AS at");
+    let left = exactQty(qty);
+    for (const row of await rowsNow(tx, dish)) {
+      if (left <= 0) return;
+      if (left >= row.qty) {
+        await tx.execute('UPDATE order_items SET removed_at = ?, removed_reason = ?, removed_by = ? WHERE id = ?', [
+          at, reason, currentStaffId(), row.id,
+        ]);
+        left = exactQty(left - row.qty);
+        continue;
+      }
+      await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [exactQty(row.qty - left), row.id]);
       await tx.execute(
-        "UPDATE order_items SET removed_at = datetime('now'), removed_reason = ?, removed_by = ? WHERE id = ? AND removed_at IS NULL",
-        [reason, currentStaffId(), item.id],
+        `INSERT INTO order_items (id, shop_id, order_id, product_id, qty, unit_price, staff_id, created_at,
+           removed_at, removed_reason, removed_by)
+         VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [shopId(), dish.order_id, dish.product_id, left, dish.unit_price, row.staff_id, row.created_at, at, reason, currentStaffId()],
       );
       return;
     }
-    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(now.qty - take), item.id]);
-    await tx.execute(
-      `INSERT INTO order_items (id, shop_id, order_id, product_id, qty, unit_price, staff_id, created_at,
-         removed_at, removed_reason, removed_by)
-       VALUES (uuid(), ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, ?)`,
-      [shopId(), item.order_id, item.product_id, take, item.unit_price, currentStaffId(), item.created_at, reason, currentStaffId()],
-    );
   });
 }
 
-// Undo on a crossed-out line: it goes back on the order (into the same dish's
-// line if there is one).
-export async function undoRemove(item: OrderLine) {
+// Undo on a crossed-out line: its rows go back on the order.
+export async function undoRemove(line: { order_id: string; ids: string[] }) {
   await db.writeTransaction(async (tx) => {
-    await mustBeOpen(tx, item.order_id);
-    const now = await itemNow(tx, item.id);
-    if (!now?.removed_at) return; // a second tap on Undo: it is already back
-    const same = await tx.getOptional<{ id: string; qty: number }>(
-      'SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND unit_price = ? AND removed_at IS NULL',
-      [item.order_id, item.product_id, item.unit_price],
-    );
-    if (same) {
-      await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(same.qty + now.qty), same.id]);
-      await tx.execute('DELETE FROM order_items WHERE id = ?', [item.id]);
-    } else {
-      await tx.execute('UPDATE order_items SET removed_at = NULL, removed_reason = NULL, removed_by = NULL WHERE id = ?', [item.id]);
+    await mustBeOpen(tx, line.order_id);
+    for (const id of line.ids) {
+      await tx.execute(
+        'UPDATE order_items SET removed_at = NULL, removed_reason = NULL, removed_by = NULL WHERE id = ? AND removed_at IS NOT NULL',
+        [id],
+      );
     }
   });
 }
@@ -169,14 +187,17 @@ export async function cancelOrder(orderId: string, foodMade: boolean, note: stri
 // The order's dishes as cart lines, to save as a sale. Each line keeps the
 // price it was ordered at.
 export async function orderCartLines(orderId: string): Promise<CartLine[]> {
-  const rows = await db.getAll<Product & { item_qty: number; item_price: number }>(
-    `SELECT p.*, i.qty AS item_qty, i.unit_price AS item_price
+  const rows = await db.getAll<Product & { id: string; product_id: string; qty: number; unit_price: number }>(
+    `SELECT p.*, i.product_id, i.id, i.qty, i.unit_price
      FROM order_items i JOIN products p ON p.id = i.product_id
      WHERE i.order_id = ? AND i.removed_at IS NULL
-     ORDER BY datetime(i.created_at)`,
+     ORDER BY julianday(i.created_at)`,
     [orderId],
   );
-  return rows.map(({ item_qty, item_price, ...product }) => ({ product: { ...product, price: item_price }, qty: item_qty }));
+  return sameDish(rows).map(({ ids: _ids, product_id, qty, unit_price, ...product }) => ({
+    product: { ...product, id: product_id, price: unit_price },
+    qty,
+  }));
 }
 
 // What paying an order adds to the sale (see saveSale), all in one transaction.
@@ -191,20 +212,13 @@ export const orderPayment = (orderId: string, total: number) => ({
   saleId: orderId,
   before: async (tx: Transaction) => {
     await mustBeOpen(tx, orderId);
-    const live = await tx.getAll<{ qty: number; unit_price: number }>(
-      'SELECT qty, unit_price FROM order_items WHERE order_id = ? AND removed_at IS NULL',
-      [orderId],
-    );
-    if (live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0) !== total) throw new OrderChangedError();
+    const rows = await tx.getAll<DishRow>('SELECT id, product_id, qty, unit_price, removed_at FROM order_items WHERE order_id = ?', [orderId]);
+    if (orderTotal(rows) !== total) throw new OrderChangedError();
   },
   alsoSave: async (tx: Transaction, saleId: string) => {
     await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);
   },
 });
-
-// A line of an order as it is in the database right now.
-const itemNow = (tx: Transaction, id: string) =>
-  tx.getOptional<{ qty: number; removed_at: string | null }>('SELECT qty, removed_at FROM order_items WHERE id = ?', [id]);
 
 // Another waiter may have paid or cancelled it a moment ago (on this phone,
 // or synced from theirs). Their payment goes online just before the order is

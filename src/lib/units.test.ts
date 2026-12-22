@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lineTotal, measureNice, qtyForMoney, roundQty, stockText } from './units';
 
 describe('weights and lengths', () => {
-  it('keeps 4 decimals, like the online database', () => {
+  it('keeps 4 decimals for stock, like the online database', () => {
     expect(roundQty(0.1 + 0.2)).toBe(0.3);
     expect(roundQty(1 / 3)).toBe(0.3333);
   });
@@ -10,7 +10,10 @@ describe('weights and lengths', () => {
   it('money typed for a weight gives back the same money', () => {
     // "1,000 of maize" at 3,000 a kg
     const qty = qtyForMoney(1000, 3000);
-    expect(qty).toBe(0.3333);
+    expect(qty).toBe(0.33333333);
+    // Dear plates too: 10,000 of 30,000, and 50,000 of 1,300,000.
+    expect(lineTotal(qtyForMoney(10_000, 30_000), 30_000)).toBe(10_000);
+    expect(lineTotal(qtyForMoney(50_000, 1_300_000), 1_300_000)).toBe(50_000);
     expect(lineTotal(qty, 3000)).toBe(1000);
     // $1.00 of rice at $4.80 a kg (480 cents)
     expect(lineTotal(qtyForMoney(100, 480), 480)).toBe(100);

@@ -6,7 +6,7 @@ import { lineTotal, qtyNice, isMeasuredUnit } from '../lib/units';
 import { staffName } from '../lib/staffName';
 import { t, tWord } from '../i18n/i18n';
 import { USED_CREDIT } from '../sales/saleMoney';
-import { orderName } from '../restaurant/orderActions';
+import { orderName, sameDish } from '../restaurant/orderActions';
 import { receiptSettings, type ReceiptSettings } from './receiptSettings';
 
 // One sale, ready to print or send: everything a receipt shows.
@@ -146,13 +146,13 @@ export async function loadBill(orderId: string, settings: ReceiptSettings = rece
     [orderId],
   );
   if (!order) return null;
-  const items = await db.getAll<ItemRow>(
-    `SELECT i.qty, i.unit_price, p.name, p.unit FROM order_items i LEFT JOIN products p ON p.id = i.product_id
+  const items = await db.getAll<ItemRow & { id: string; product_id: string }>(
+    `SELECT i.id, i.product_id, i.qty, i.unit_price, p.name, p.unit FROM order_items i LEFT JOIN products p ON p.id = i.product_id
      WHERE i.order_id = ? AND i.removed_at IS NULL ORDER BY datetime(i.created_at)`,
     [orderId],
   );
   const shop = await currentShop();
-  const lines = items.map(receiptLine);
+  const lines = sameDish(items).map(receiptLine);
   return {
     code: '',
     bill: true,

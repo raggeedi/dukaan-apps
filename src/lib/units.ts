@@ -33,15 +33,19 @@ export function unitWord(qty = 1, unit: string | null | undefined = 'kg') {
   return plates ? (qty > 1 ? t('plates') : t('plate')) : 'kg';
 }
 
-// Quantities are kept to 4 decimals (0.3333 kg), the same as online.
+// Stock and typed weights are kept to 4 decimals (0.3333 kg), the same as online.
 export const roundQty = (qty: number) => Math.round(qty * 10000) / 10000;
+
+// What is sold is kept to 8 decimals, also online: 10,000 of a 30,000 plate is
+// 0.33333333, which comes back to exactly 10,000 (0.3333 made it 9,999).
+export const exactQty = (qty: number) => Math.round(qty * 1e8) / 1e8;
 
 // The money for one cart line, rounded to whole money units:
 // 0.5 kg × 4,850 = 2,425. Pieces are already whole.
 export const lineTotal = (qty: number, price: number) => Math.round(qty * price);
 
-// How much money buys → how much of the product: 1,000 of maize at 3,000/kg = 0.3333 kg.
-export const qtyForMoney = (amount: number, pricePerUnit: number) => (pricePerUnit > 0 ? roundQty(amount / pricePerUnit) : 0);
+// How much money buys → how much of the product: 1,000 of maize at 3,000/kg = 0.33333333 kg.
+export const qtyForMoney = (amount: number, pricePerUnit: number) => (pricePerUnit > 0 ? exactQty(amount / pricePerUnit) : 0);
 
 // Plain amount with up to 3 decimals: 24.5 → "24.5 kg", 0.3333 → "0.333 kg".
 export function measureText(qty: number, unit: string | null | undefined = 'kg') {
