@@ -1,4 +1,3 @@
-import { formatMoney } from '../lib/money';
 import { useEffect, useState, type ReactNode } from 'react';
 import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
@@ -21,9 +20,6 @@ import { t } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
-import { CostTypesPanel, MonthlyCostsPanel } from '../costs/CostSettings';
-import { useCostTypes } from '../costs/costActions';
-import { monthlyTotal } from '../costs/costTypes';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
@@ -31,21 +27,9 @@ import { ReceiptSettingsPanel, ReceiptSummary } from '../receipts/ReceiptSetting
 import { PhotoCredits } from '../components/FoodPhotos';
 import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
 
-// The short line under "Cost types" and "Monthly costs".
-function CostTypesSummary() {
-  const { types } = useCostTypes();
-  const own = types.filter((ty) => !ty.builtin).length;
-  return <>{own ? t('{n} of your own + ready-made', { n: own }) : t('Market, charcoal, rent ... add your own')}</>;
-}
-function MonthlySummary() {
-  const { types } = useCostTypes();
-  const total = monthlyTotal(types);
-  return <>{total ? t('{money} a month', { money: formatMoney(total) }) : t('Rent, staff pay, power: not set yet')}</>;
-}
-
 // The More tab: who is using the app, shop settings, staff and demo data.
 // A cashier only sees "Switch user"; the rest is for the owner.
-type Row = 'shop' | 'money' | 'staff' | 'receipts' | 'costTypes' | 'monthly' | 'demo' | 'restaurantDemo';
+type Row = 'shop' | 'money' | 'staff' | 'receipts' | 'demo' | 'restaurantDemo';
 type Props = { restaurant?: boolean };
 
 export function MoreScreen({ restaurant = false }: Props) {
@@ -131,26 +115,6 @@ export function MoreScreen({ restaurant = false }: Props) {
                   onClick={() => toggle('receipts')}
                 />
                 {open === 'receipts' && <ReceiptSettingsPanel />}
-                {restaurant && (
-                  <>
-                    <ShopRow
-                      icon="🧾"
-                      label={t('Cost types')}
-                      value={<CostTypesSummary />}
-                      open={open === 'costTypes'}
-                      onClick={() => toggle('costTypes')}
-                    />
-                    {open === 'costTypes' && <CostTypesPanel />}
-                    <ShopRow
-                      icon="📅"
-                      label={t('Monthly costs')}
-                      value={<MonthlySummary />}
-                      open={open === 'monthly'}
-                      onClick={() => toggle('monthly')}
-                    />
-                    {open === 'monthly' && <MonthlyCostsPanel />}
-                  </>
-                )}
                 {restaurant && (
                   <>
                     <ShopRow

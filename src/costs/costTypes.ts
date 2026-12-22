@@ -1,44 +1,41 @@
 import { db, shopId } from '../db/database';
 import type { Text } from '../i18n/i18n';
+import { parseDbTime } from '../lib/dates';
 
-// The kinds of cost a restaurant writes down: the ready-made ones below and
-// the owner's own (camel meat, boda delivery, generator fuel ...).
-// They live on the shop row (column `cost_types`, JSON text), like the
-// receipt settings, so every owner phone of the shop gets the same list.
+// What a restaurant spends money on. There are two kinds:
+//   - daily costs: market, charcoal, water, transport ... bought as you go;
+//   - monthly costs: rent, staff pay, power ... paid once a month.
+// Each kind has ready-made names (below), and the owner can type their own
+// with "＋ Other". Those are kept on the shop row (column `cost_types`,
+// JSON text) so they show next time, on every owner phone of the shop.
 // Only the owner's phones get this column (see powersync/sync-config.yaml).
-//
-// A ready-made type is saved there only once the owner changes it (a monthly
-// amount for Rent, or hidden); until then the default below is used.
-
-export type CostUnit = 'kg' | 'sack' | 'litre' | 'piece' | '';
 
 export type CostType = {
-  id: string; // 'market', 'charcoal' ... for ready-made ones, a random id for the owner's own
+  id: string; // 'market', 'rent' ... for ready-made ones, a random id for the owner's own
   name: string; // English for ready-made ones (shown in the phone's language), as typed for the owner's own
   emoji: string;
-  monthly: boolean; // paid every month (rent, staff pay): spread over each day
-  unit: CostUnit; // what it is counted in, for "4 kg × 12,000"
-  price: number | null; // usual price of one unit; for a monthly type, the amount each month
-  seller: string; // usual seller, filled in on a new cost
-  food: boolean; // part of the food cost: already in the dish costs on the Menu, so not taken off profit again
-  hidden: boolean; // ready-made types can be hidden, not deleted
+  monthly: boolean; // a monthly cost (rent, staff pay): shared over the days of its month
+  price: number | null; // the usual amount, filled in when it is picked (an older version set this for monthly ones)
+  hidden: boolean; // not offered in Add a cost any more (old costs keep it)
   builtin: boolean;
 };
 
 const ready = (id: string, name: Text, emoji: string, extra: Partial<CostType> = {}): CostType => ({
-  id, name, emoji, monthly: false, unit: '', price: null, seller: '', food: false, hidden: false, builtin: true, ...extra,
+  id, name, emoji, monthly: false, price: null, hidden: false, builtin: true, ...extra,
 });
 
 export const READY_MADE: CostType[] = [
-  ready('market', 'Market / food', '🥩', { food: true }),
+  ready('market', 'Market / food', '🥩'),
   ready('charcoal', 'Gas / charcoal', '🔥'),
-  ready('staff', 'Staff pay', '👥', { monthly: true }),
+  ready('water', 'Water', '💧'),
+  ready('transport', 'Transport', '🛵'),
   ready('rent', 'Rent', '🏠', { monthly: true }),
+  ready('staff', 'Staff pay', '👥', { monthly: true }),
   ready('power', 'Water / power', '💡', { monthly: true }),
-  ready('other', 'Other', '📦'),
+  // Costs written as "Other" before own names existed. Not offered any more:
+  // "＋ Other" now asks for a name.
+  ready('other', 'Other', '📦', { hidden: true }),
 ];
-
-export const COST_UNITS: CostUnit[] = ['kg', 'sack', 'litre', 'piece', ''];
 
 // Costs written down before cost types existed only have a note
 // ("Gas / charcoal", "Market (vegetables, spices)"). Their type is guessed
@@ -57,6 +54,7 @@ export function typeIdOf(type: string | null | undefined, note: string | null | 
 }
 
 // The shop column → every type: ready-made first (with the owner's changes), then the owner's own.
+// Settings saved by an older version (unit, seller, food ...) are ignored.
 export function readCostTypes(text: string | null | undefined): CostType[] {
   let saved: Partial<CostType>[] = [];
   try {
@@ -69,12 +67,9 @@ export function readCostTypes(text: string | null | undefined): CostType[] {
     ...base,
     name: base.builtin ? base.name : typeof s.name === 'string' && s.name.trim() ? s.name.slice(0, 40) : base.name,
     emoji: typeof s.emoji === 'string' && s.emoji ? s.emoji : base.emoji,
-    monthly: typeof s.monthly === 'boolean' ? s.monthly : base.monthly,
-    unit: COST_UNITS.includes(s.unit as CostUnit) ? (s.unit as CostUnit) : base.unit,
+    monthly: base.builtin ? base.monthly : typeof s.monthly === 'boolean' ? s.monthly : base.monthly,
     price: typeof s.price === 'number' && s.price > 0 ? Math.round(s.price) : s.price === null ? null : base.price,
-    seller: typeof s.seller === 'string' ? s.seller.slice(0, 60) : base.seller,
-    food: typeof s.food === 'boolean' ? s.food : base.food,
-    hidden: typeof s.hidden === 'boolean' ? s.hidden : false,
+    hidden: typeof s.hidden === 'boolean' ? s.hidden : base.hidden,
   });
   const readyMade = READY_MADE.map((base) => {
     const s = saved.find((x) => x.id === base.id);
@@ -91,12 +86,12 @@ export function costTypesText(types: CostType[]): string {
   const changed = types.filter((ty) => {
     if (!ty.builtin) return true;
     const base = READY_MADE.find((r) => r.id === ty.id)!;
-    return (['emoji', 'monthly', 'unit', 'price', 'seller', 'food', 'hidden'] as const).some((k) => ty[k] !== base[k]);
+    return (['emoji', 'price', 'hidden'] as const).some((k) => ty[k] !== base[k]);
   });
   return JSON.stringify(
     changed.map((ty) => {
-      const { builtin, name, ...rest } = ty;
-      return builtin ? rest : { ...rest, name };
+      const { builtin, name, monthly, ...rest } = ty;
+      return builtin ? rest : { ...rest, name, monthly };
     }),
   );
 }
@@ -110,31 +105,45 @@ export async function changeCostTypes(change: (types: CostType[]) => CostType[])
   });
 }
 
-// A monthly type with an amount set is spread over each day (1/30 of it a
-// day), so the day the rent is paid doesn't look like a loss. Its real
-// payments are then not taken off again. A monthly type with no amount set
-// is taken off on the day it is paid, like any other cost.
-export const isSpread = (ty: CostType | undefined) => !!ty && ty.monthly && !ty.hidden && (ty.price ?? 0) > 0;
-export const monthlyTotal = (types: CostType[]) => types.filter(isSpread).reduce((sum, ty) => sum + (ty.price ?? 0), 0);
-export const DAYS_IN_MONTH = 30;
-
-// How many days a report period covers: Today = 1, 7 days = 7, a picked day = 1.
-// The period runs from `start` to `end` (or to the end of today).
-// `first` is when the restaurant's first sale or cost was written: days before
-// it don't count, so a restaurant that started 3 days ago carries 3 days of
-// rent under "30 days", not a whole month. Nothing written yet: 0 days.
-export function daysIn(start: string, end: string, first: string | null, now = new Date()): number {
-  if (!first) return 0;
-  const opened = new Date(first.replace(' ', 'T').replace(/Z$/, '') + 'Z');
-  opened.setHours(0, 0, 0, 0);
-  const from = new Date(Math.max(new Date(start.replace(' ', 'T') + 'Z').getTime(), opened.getTime()));
-  const midnight = new Date(now);
-  midnight.setHours(24, 0, 0, 0);
-  const endDate = end.startsWith('9999') ? midnight : new Date(end.replace(' ', 'T') + 'Z');
-  return Math.max(0, Math.round((Math.min(endDate.getTime(), midnight.getTime()) - from.getTime()) / 86_400_000));
+// The type the owner typed with "＋ Other": the one with that name if it is
+// there already (same kind), else a new one. Not saved yet: see changeCostTypes.
+export function typeNamed(types: CostType[], name: string, monthly: boolean, shownName: (ty: CostType) => string): CostType {
+  const wanted = name.trim().slice(0, 40);
+  const found = types.find((ty) => ty.monthly === monthly && shownName(ty).toLowerCase() === wanted.toLowerCase());
+  if (found) return { ...found, hidden: false };
+  return { id: newTypeId(), name: wanted, emoji: monthly ? '🧾' : '📦', monthly, price: null, hidden: false, builtin: false };
 }
-
-export const monthlyShare = (types: CostType[], days: number) => Math.round((monthlyTotal(types) * days) / DAYS_IN_MONTH);
 
 // A new own type gets a random id (no clash with another phone's new type).
 export const newTypeId = () => `own-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// ---------- Monthly costs: each day's share ----------
+
+const monthKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`;
+export const daysInMonth = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+export const monthStart = (d: Date, plusMonths = 0) => new Date(d.getFullYear(), d.getMonth() + plusMonths, 1);
+
+// Every day (phone time, at midnight) from `from` up to, not including, `to`.
+export function daysBetween(from: Date, to: Date): Date[] {
+  const days: Date[] = [];
+  const day = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  while (day < to) {
+    days.push(new Date(day));
+    day.setDate(day.getDate() + 1);
+  }
+  return days;
+}
+
+// The monthly costs of a month are shared over its days: rent of 900,000 in
+// a 30-day month is 30,000 a day. So the day the rent is paid doesn't look
+// like a loss, and every day carries its part. `paid` are the monthly costs
+// (each in the month it was written in); `days` the days of the period.
+export function monthlyShare(paid: { amount: number; created_at: string }[], days: Date[]): number {
+  const totals = new Map<string, number>();
+  for (const p of paid) {
+    const key = monthKey(parseDbTime(p.created_at));
+    totals.set(key, (totals.get(key) ?? 0) + p.amount);
+  }
+  const share = days.reduce((sum, day) => sum + (totals.get(monthKey(day)) ?? 0) / daysInMonth(day), 0);
+  return Math.round(share);
+}

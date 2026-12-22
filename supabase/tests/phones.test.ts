@@ -32,7 +32,7 @@ const { saveSale } = await import('../../src/sales/saveSale');
 const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
-const { changeCostTypes } = await import('../../src/costs/costTypes');
+const { daysInMonth } = await import('../../src/costs/costTypes');
 const { recordRepayment, addCustomer } = await import('../../src/customers/customerActions');
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
@@ -139,7 +139,7 @@ describe('two phones and one table', () => {
     expect(await asAdminSql('select status, sale_id from orders where id = $1', [order])).toEqual([{ status: 'paid', sale_id: order }]);
     expect(refused(amina)).toEqual([]);
     expect(refused(bilal)).toHaveLength(1);
-    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600, profit: 4400 });
+    expect(report(boss)).toMatchObject({ sales: 10000, profit: 10000 });
   });
 
   it('the owner is the second one, for a client who owes: the client owes nothing', async () => {
@@ -165,7 +165,7 @@ describe('two phones and one table', () => {
     await pay(order);
     await online(amina);
     await allAgree();
-    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600 });
+    expect(report(boss)).toMatchObject({ sales: 10000 });
   });
 
   it('a dish added just before another phone’s payment arrived: the owner sees it was not paid', async () => {
@@ -209,7 +209,7 @@ describe('two phones and one table', () => {
     expect(refused(amina)).toEqual([]);
   });
 
-  it('a cancelled order sent again after a dropped connection: nobody is told, the food lost is right', async () => {
+  it('a cancelled order sent again after a dropped connection: nobody is told, nothing is sold', async () => {
     use(amina);
     await orders.cancelOrder(order, true, '');
     const again = structuredClone(amina.queue);
@@ -217,7 +217,7 @@ describe('two phones and one table', () => {
     amina.queue = again;
     await allAgree();
     expect(refused(amina)).toEqual([]);
-    expect(report(boss)).toMatchObject({ sales: 0, lost: 5600 });
+    expect(report(boss)).toMatchObject({ sales: 0, profit: 0 });
   });
 
   it('the payment is online but the order still looks open: it can’t be paid again', async () => {
@@ -241,7 +241,7 @@ describe('two phones and one table', () => {
     await pay(order);
     await online(boss);
     await allAgree();
-    expect(report(boss)).toMatchObject({ sales: 10000, food: 5600, lost: 0, profit: 4400 });
+    expect(report(boss)).toMatchObject({ sales: 10000, profit: 10000 });
   });
 
   it('two waiters add the same dish with no internet: both are on the bill', async () => {
@@ -265,14 +265,13 @@ describe('two phones and one table', () => {
 
 describe('a whole day on three phones', () => {
   it('every action arrives online, and every phone and the profit agree', async () => {
-    // The owner sets up: the rent, a sold out dish, a new dish, a client.
+    // The owner sets up: a sold out dish, a new dish, a client, the costs.
     use(boss);
-    await changeCostTypes((types) => types.map((ty) => (ty.id === 'rent' ? { ...ty, price: 300_000 } : ty)));
     await saveDish({ name: 'Hilib', price: 12_000, costPrice: 7_000, category: 'Rice & meat', emoji: '', plate: true });
     const halima = await addCustomer('Halima', '063 1');
-    const cost = { qty: null, unitPrice: null, paidTo: 'Xaliimo', note: '', photo: null, day: new Date() };
+    const cost = { note: '', day: new Date() };
     await costs.saveCost({ ...cost, type: 'market', amount: 20_000, paidBy: 'cash' });
-    await costs.saveCost({ ...cost, type: 'charcoal', amount: 3_000, paidBy: 'owed', qty: 1.5, unitPrice: 2_000 });
+    await costs.saveCost({ ...cost, type: 'charcoal', amount: 3_000, paidBy: 'owed' }); // as an older version could write
     await costs.saveCost({ ...cost, type: 'rent', amount: 300_000, paidBy: 'evc' });
     await costs.saveCost({ ...cost, type: 'other', amount: 999, paidBy: 'cash' });
     await everyoneOnline();
@@ -315,10 +314,11 @@ describe('a whole day on three phones', () => {
     await allAgree();
 
     for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
-    // Sales 20,000 + 8,000 + 2,000. Food: 4 teas 1,200, ½ rice 2,500, 1 hilib
-    // 7,000, 1 rice 5,000, 2 teas 600. Lost: 1 tea 300 and ¾ rice 3,750.
-    // Costs: charcoal 3,000 (the market is in the dish costs). Rent 10,000 a day.
-    expect(report(boss)).toMatchObject({ sales: 30_000, food: 16_300, lost: 4_050, counted: 3_000, share: 10_000, profit: -3_350 });
+    // Sales 20,000 + 8,000 + 2,000. Daily costs: market 25,000, charcoal 3,000.
+    // Rent 300,000 this month: each day of it so far carries 1/(days in the month).
+    const now = new Date();
+    const share = Math.round((300_000 * now.getDate()) / daysInMonth(now));
+    expect(report(boss)).toMatchObject({ sales: 30_000, dailyTotal: 28_000, dailyCash: 28_000, dailyMobile: 0, share, profit: 2_000 - share });
     // A waiter's phone: cash costs only, without what they were for.
     use(bilal);
     expect(await phoneDb.getAll('SELECT amount, type, paid_to FROM expenses ORDER BY amount')).toEqual([
@@ -344,7 +344,7 @@ describe('a whole day on three phones', () => {
     await pay(open);
     await allAgree();
     for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
-    expect(report(boss)).toMatchObject({ sales: 1000, food: 560 });
+    expect(report(boss)).toMatchObject({ sales: 1000 });
     use(boss);
     await clearDemoData(true);
     await allAgree();

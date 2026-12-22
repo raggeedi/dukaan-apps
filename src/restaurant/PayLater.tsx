@@ -582,18 +582,6 @@ type RemovedRow = {
 // took its payment (the sale has the order's id): that food was paid for.
 const NOT_PAID_AFTER_ALL = 'NOT EXISTS (SELECT 1 FROM orders c JOIN sales s ON s.id = c.id WHERE c.id = i.order_id AND c.status = \'cancelled\')';
 
-// Food cooked but never paid for, at its cost: shown in the profit too.
-export function useFoodLost(start: string, end: string) {
-  const { data } = useQuery<{ lost: number }>(
-    `SELECT COALESCE(SUM(ROUND(i.qty * COALESCE(p.cost_price, 0))), 0) AS lost
-     FROM order_items i JOIN products p ON p.id = i.product_id
-     WHERE i.removed_reason = 'cooked' AND datetime(i.removed_at) >= ? AND datetime(i.removed_at) < ?
-       AND ${NOT_PAID_AFTER_ALL}`,
-    [start, end],
-  );
-  return data[0]?.lost ?? 0;
-}
-
 // Dishes that reached an order after its bill was paid on another phone with no
 // internet: they were served, but nobody paid for them. By how many is on the
 // order against how many was sold.
@@ -632,7 +620,6 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
     [start, end],
   );
   const rows = sameDish(removed); // 3 teas taken off together are one line
-  const foodLost = useFoodLost(start, end);
   const notOnBill = useNotOnBill(start, end);
   const waiting = orders.reduce((sum, o) => sum + o.total, 0);
   const money = (r: RemovedRow) => lineTotal(r.qty, r.unit_price);
@@ -698,15 +685,6 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
             <strong>{formatMoney(r.money)}</strong>
           </div>
         ))}
-        {foodLost > 0 && (
-          <div className="history-row">
-            <span>
-              <strong className="c-neg">{t('Food lost (cost)')}</strong>
-              <small>{t('Cooked but not paid for')}</small>
-            </span>
-            <strong className="c-neg">−{formatMoney(foodLost)}</strong>
-          </div>
-        )}
       </div>
 
       {rows.length > 0 && (

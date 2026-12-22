@@ -1,9 +1,10 @@
 import { formatMoney, moneyNumber } from '../lib/money';
 import { useSession } from '../session/SessionContext';
-import { t } from '../i18n/i18n';
+import { t, tn } from '../i18n/i18n';
 import { OrdersReport } from './PayLater';
-import { useCosts } from '../costs/useCosts';
-import { typeName } from '../costs/CostSheets';
+import { sumOf, useCosts } from '../costs/useCosts';
+import { daysInMonth } from '../costs/costTypes';
+import { parseDbTime } from '../lib/dates';
 
 type Props = { start: string; end: string; onSeeCosts: () => void };
 
@@ -14,8 +15,12 @@ export function RestaurantReport({ start, end, onSeeCosts }: Props) {
   const { isOwner } = useSession();
   const c = useCosts(start, end);
   if (!isOwner) return null;
-  // Costs taken off profit, by type: "Gas / charcoal 30,000 · Other 5,000".
-  const counted = c.countedTypes;
+  // "2,280,000 this month ÷ 31 days" for one day; "7 days of your monthly costs" for more.
+  const monthTotal = sumOf(c.monthlyPaid);
+  const shareNote =
+    c.days === 1
+      ? t('{money} this month ÷ {n} days', { money: moneyNumber(monthTotal), n: daysInMonth(parseDbTime(start)) })
+      : tn(c.days, '{n} day of your monthly costs', '{n} days of your monthly costs');
 
   return (
     <>
@@ -26,39 +31,21 @@ export function RestaurantReport({ start, end, onSeeCosts }: Props) {
           <strong className="c-pos">{formatMoney(c.sales)}</strong>
         </div>
         <div className="math-line">
-          <span>{t('Food cost (from your menu)')}</span>
-          <strong className="c-neg">− {moneyNumber(c.food)}</strong>
+          <span>
+            {t('Daily costs')}
+            <small>
+              {t('Cash')} {moneyNumber(c.dailyCash)} · {t('Mobile money')} {moneyNumber(c.dailyMobile)}
+            </small>
+          </span>
+          <strong className="c-neg">− {moneyNumber(c.dailyTotal)}</strong>
         </div>
-        {c.foodBought > 0 && c.foodInDishes && (
-          <div className="math-line soft">
-            <span>
-              {t('Market shopping: {money}', { money: moneyNumber(c.foodBought) })}
-              <small>{t('already in the food cost, not taken off twice')}</small>
-            </span>
-          </div>
-        )}
-        {c.lost > 0 && (
-          <div className="math-line">
-            <span>{t('Food cooked but not paid for')}</span>
-            <strong className="c-neg">− {moneyNumber(c.lost)}</strong>
-          </div>
-        )}
         <div className="math-line">
           <span>
-            {t('Costs written down')}
-            {counted.length > 0 && <small>{counted.map((x) => `${typeName(x.type)} ${moneyNumber(x.amount)}`).join(' · ')}</small>}
+            {c.days === 1 ? t('Monthly costs, this day’s share') : t('Monthly costs, share')}
+            <small>{monthTotal > 0 || c.share > 0 ? shareNote : t('None written down for this month yet')}</small>
           </span>
-          <strong className="c-neg">− {moneyNumber(c.counted)}</strong>
+          <strong className="c-neg">− {moneyNumber(c.share)}</strong>
         </div>
-        {c.share > 0 && (
-          <div className="math-line">
-            <span>
-              {t('Share of monthly costs')}
-              <small>{t('rent, staff pay ... ÷ 30 days × {n}', { n: c.days })}</small>
-            </span>
-            <strong className="c-neg">− {moneyNumber(c.share)}</strong>
-          </div>
-        )}
         <div className="math-line total">
           <span>{t('Profit')}</span>
           <strong className={c.profit < 0 ? 'c-neg' : 'c-pos'}>{formatMoney(c.profit)}</strong>

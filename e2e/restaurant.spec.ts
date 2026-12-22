@@ -69,7 +69,7 @@ test('pay later: the customer left, the order is cancelled and not charged', asy
 
   // Nothing was charged, and the owner sees the food lost on the Report.
   await tab(page, 'Report');
-  await expect(page.getByText(/Food lost/).first()).toBeVisible();
+  await expect(page.getByText(/Already cooked, not eaten/).first()).toBeVisible();
 });
 
 test('order: quick double taps count right, and adding survives a look at another tab', async ({ page }) => {
