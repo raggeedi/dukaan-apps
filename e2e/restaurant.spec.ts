@@ -80,3 +80,69 @@ test('a plate dish: half a plate of rice', async ({ page }) => {
   await page.getByRole('button', { name: /^Add ½ plate/ }).click();
   await expect(page.locator('.cart-bar')).toContainText('2,500');
 });
+
+test('bill: shown and printed before paying, then the receipt names the table and waiter', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { printed: number; opened: string[] };
+    w.printed = 0;
+    w.opened = [];
+    window.print = () => void w.printed++;
+    window.open = ((url: string) => {
+      w.opened.push(url);
+      return null;
+    }) as typeof window.open;
+  });
+  const errors = await openApp(page);
+  await makeRestaurant(page);
+  const openTable = async () => {
+    await product(page, 'Chapati').click();
+    await product(page, 'Tea with milk').click();
+    await page.getByRole('button', { name: 'Save, pay later' }).click();
+    await page.locator('.table-grid').getByRole('button', { name: '4', exact: true }).click();
+    await page.getByRole('button', { name: /Save · Table 4/ }).click();
+    await page.locator('.wait-chip', { hasText: 'Table 4' }).click();
+  };
+  await openTable();
+  // Receipts are off at the start: no Bill button. Dishes read in the app's language.
+  await expect(page.getByRole('button', { name: /Pay UGX 2,000/ })).toBeVisible();
+  await expect(page.locator('.order-line').first()).toContainText('Chapati');
+  await expect(page.getByRole('button', { name: /Bill/ })).toHaveCount(0);
+
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Receipts/ }).click();
+  await page.getByRole('switch', { name: 'Give receipts' }).click();
+  await page.getByRole('switch', { name: 'We have a printer' }).click();
+  await tab(page, 'Sell');
+  await page.locator('.wait-chip', { hasText: 'Table 4' }).click();
+
+  // A dish taken off is not on the bill.
+  await page.locator('.order-line', { hasText: 'Tea with milk' }).getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('button', { name: /Changed his mind/ }).click();
+  await page.locator('.sheet .primary-button').click();
+  await page.getByRole('button', { name: /Bill/ }).click();
+  const bill = page.locator('.receipt-sheet');
+  await expect(bill).toContainText('Bill · Table 4');
+  await expect(bill).toContainText('Chapati');
+  await expect(bill).not.toContainText('Tea with milk');
+  await expect(bill).toContainText('NOT PAID YET');
+
+  await bill.getByRole('button', { name: /WhatsApp/ }).click();
+  await page.getByRole('button', { name: /Open WhatsApp/ }).click();
+  const opened = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+  expect(decodeURIComponent(opened[0])).toContain('NOT PAID YET');
+
+  await page.getByRole('button', { name: /Bill/ }).click();
+  await bill.getByRole('button', { name: /Print/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  // The bill changed nothing: the order still waits. Pay it with a receipt.
+  await page.getByRole('button', { name: /^Pay UGX/ }).click();
+  await page.getByRole('button', { name: 'Exact' }).click();
+  await page.locator('.receipt-choice').getByRole('button', { name: /Print/ }).click();
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  const paper = page.locator('.receipt-portal .receipt-paper');
+  await expect(paper).toContainText(/Table 4 · Waiter: /);
+  await expect(paper).not.toContainText('NOT PAID YET');
+  expect(errors).toEqual([]);
+});

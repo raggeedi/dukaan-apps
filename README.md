@@ -57,7 +57,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/cart/useCart.ts` | Cart logic: add, remove, clear, total. |
 | `src/lib/money.ts` | Money: amounts are saved in the smallest unit (cents for the dollar), shown as `UGX 5,500` or `$6.50`, and changed between currencies at today's rate. |
 | `src/receipts/receiptSettings.ts` | Receipts are optional: off until the owner switches them on in More → Receipts. Printer yes/no, paper 58/80 mm, shop phone, words at the bottom. |
-| `src/receipts/receipt.ts` | One sale as a receipt: read from the database, written as rows (paper and screen) and as a WhatsApp message. |
+| `src/receipts/receipt.ts` | One sale as a receipt: read from the database, written as rows (paper and screen) and as a WhatsApp message. Also a restaurant's bill: an order not paid yet. |
 | `src/receipts/ReceiptSheet.tsx` | After a sale (or from Report → 🧾): print the receipt or send it on WhatsApp. The print page works with any printer, a USB receipt printer on a computer too, or PDF. |
 | `src/receipts/escpos.ts`, `bluetoothPrinter.ts` | Small Bluetooth receipt printers (Chrome on Android or a computer): the receipt as printer bytes, sent over Bluetooth. |
 | `src/lib/useScannerKeys.ts` | A USB barcode scanner on a computer: scanning anywhere on the Sell screen puts the product in the cart. |

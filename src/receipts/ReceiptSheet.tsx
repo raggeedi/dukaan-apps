@@ -5,7 +5,7 @@ import type { Shop } from '../db/schema';
 import { shopId } from '../db/database';
 import { t } from '../i18n/i18n';
 import { whatsAppNumber } from '../customers/creditReminder';
-import { loadReceipt, receiptMessage, receiptRows, whatsAppLink, type Receipt, type Row } from './receipt';
+import { loadBill, loadReceipt, receiptMessage, receiptRows, whatsAppLink, type Receipt, type Row } from './receipt';
 import { receiptSettings } from './receiptSettings';
 import { escPos } from './escpos';
 import { choosePrinter, NoPrinterError, NotAPrinterError, printBytes } from './bluetoothPrinter';
@@ -25,7 +25,7 @@ export function ReceiptPaper({ rows, paper }: { rows: Row[]; paper: 58 | 80 }) {
             <span>{row.right}</span>
           </div>
         ) : (
-          <div key={i} className={`r-${row.kind}`}>
+          <div key={i} className={`r-${row.kind}${row.kind === 'text' && row.bold ? ' bold' : ''}`}>
             {row.text}
           </div>
         ),
@@ -36,7 +36,8 @@ export function ReceiptPaper({ rows, paper }: { rows: Row[]; paper: 58 | 80 }) {
 
 type Mode = 'preview' | 'print' | 'whatsapp';
 type Props = {
-  saleId: string;
+  saleId?: string;
+  orderId?: string; // a restaurant order not paid yet: shows its bill instead of a receipt
   // preview: from the Report (choose WhatsApp or Print); print / whatsapp:
   // right after a sale, as picked at Checkout.
   start: Mode;
@@ -46,7 +47,7 @@ type Props = {
 };
 
 // Sends or prints one sale's receipt.
-export function ReceiptSheet({ saleId, start, onClose, onMessage, sample }: Props) {
+export function ReceiptSheet({ saleId = '', orderId, start, onClose, onMessage, sample }: Props) {
   const settings = receiptSettings();
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [mode, setMode] = useState<Mode | 'connect' | 'page'>(start === 'print' ? 'preview' : start);
@@ -55,7 +56,7 @@ export function ReceiptSheet({ saleId, start, onClose, onMessage, sample }: Prop
 
   useEffect(() => {
     let live = true;
-    void (sample ? Promise.resolve(sample) : loadReceipt(saleId)).then((r) => {
+    void (sample ? Promise.resolve(sample) : orderId ? loadBill(orderId) : loadReceipt(saleId)).then((r) => {
       if (!live) return;
       setReceipt(r);
       if (r && start === 'print') void print(r);
@@ -63,7 +64,7 @@ export function ReceiptSheet({ saleId, start, onClose, onMessage, sample }: Prop
     return () => {
       live = false;
     };
-  }, [saleId]);
+  }, [saleId, orderId]);
 
   // Print: to the Bluetooth printer if this phone uses one, otherwise the
   // browser's print page (any printer, a USB one on a computer, or PDF).
@@ -77,7 +78,7 @@ export function ReceiptSheet({ saleId, start, onClose, onMessage, sample }: Prop
     setProblem('');
     try {
       await printBytes(escPos(receiptRows(r), settings.paper));
-      onMessage?.(t('Receipt printed'));
+      onMessage?.(r.bill ? t('Bill printed') : t('Receipt printed'));
       onClose();
     } catch (error) {
       setMode('connect');
@@ -113,7 +114,7 @@ export function ReceiptSheet({ saleId, start, onClose, onMessage, sample }: Prop
     <div className="sheet-backdrop top" onClick={onClose}>
       <div className="sheet receipt-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>{mode === 'connect' ? t('Connect receipt printer') : `🧾 ${t('Receipt')} ${receipt.code}`}</h2>
+          <h2>{mode === 'connect' ? t('Connect receipt printer') : receipt.bill ? `🧾 ${t('Bill')} · ${receipt.table}` : `🧾 ${t('Receipt')} ${receipt.code}`}</h2>
           <button className="link-button" onClick={onClose}>
             {t('Close')}
           </button>
@@ -213,7 +214,7 @@ function WhatsAppSheet({ receipt, onBack, onSent }: { receipt: Receipt; onBack: 
     <div className="sheet-backdrop top" onClick={onBack}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>{t('Send receipt on WhatsApp')}</h2>
+          <h2>{receipt.bill ? t('Send bill on WhatsApp') : t('Send receipt on WhatsApp')}</h2>
           <button className="link-button" onClick={onBack}>
             {t('Back')}
           </button>
