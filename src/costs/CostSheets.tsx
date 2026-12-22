@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t, type Text } from '../i18n/i18n';
@@ -153,7 +154,7 @@ export function CostSheet({ cost, startType, startDay, onClose, onSaved }: CostS
         <div className="cost-kinds">
           {shown.map((x) => (
             <button key={x.id} type="button" className={`${x.id === typeId ? 'active' : ''}${x.builtin ? '' : ' own'}`} onClick={() => pickType(x)}>
-              <span>{x.emoji}</span>
+              <span>{shownEmoji(x.emoji)}</span>
               {typeName(x)}
             </button>
           ))}
@@ -248,7 +249,7 @@ export function CostSheet({ cost, startType, startDay, onClose, onSaved }: CostS
   );
 }
 
-const TYPE_EMOJIS = '🐪🥩🐐🐔🐟🍚🌾🧅🍅🥔🫒🥛🍞☕🧂🛢️⛽🔥🛵🚚💧💡🧽🧼🔧🪑🍽️👥🏠📱🧾📦';
+const TYPE_EMOJIS = '🐪🥩🐐🐔🐟🍚🌾🧅🍅🥔🥕🥛🍞☕🧂🛢️⛽🔥🛵🚚💧💡🧽🧼🔧🪑🍽️👥🏠📱🧾📦';
 const split = (s: string) => [...new Intl.Segmenter().segment(s)].map((x) => x.segment);
 
 // A new type of cost (or change one): name, picture, how often, what it is

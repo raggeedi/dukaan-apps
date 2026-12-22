@@ -7,6 +7,7 @@ const OLDER: Record<string, string> = {
   '🪣': '🧺', // bucket
   '🫘': '🥜', // beans
   '🫙': '🥫', // jar
+  '🫒': '🥕', // olive (a cost type picked before it was taken out of the list)
 };
 
 const known = new Map<string, boolean>();

@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { t } from '../i18n/i18n';
@@ -17,7 +18,7 @@ export function CostTypesPanel() {
 
   const row = (ty: CostType) => (
     <button className="cost-row" key={ty.id} onClick={() => setEditing(ty)}>
-      <span className="cost-row-emoji">{ty.emoji}</span>
+      <span className="cost-row-emoji">{shownEmoji(ty.emoji)}</span>
       <span className="cost-row-text">
         <strong>{typeName(ty)}</strong>
         <small>
@@ -82,7 +83,7 @@ export function MonthlyCostsPanel() {
         const when = mine.find((p) => p.paid_by !== 'owed')?.created_at;
         return (
           <div className="cost-row" key={ty.id}>
-            <span className="cost-row-emoji">{ty.emoji}</span>
+            <span className="cost-row-emoji">{shownEmoji(ty.emoji)}</span>
             <button className="cost-row-text" onClick={() => setEditing(ty)}>
               <strong>{typeName(ty)}</strong>
               <small>{ty.price ? `${moneyNumber(ty.price)} / ${t('month')}` : t('Tap to set the amount')}</small>

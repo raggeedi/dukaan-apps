@@ -1,3 +1,4 @@
+import { shownEmoji } from '../lib/emoji';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
@@ -98,7 +99,7 @@ export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Prop
           {c.byType.length === 0 && <p className="sheet-note">{t('Nothing written down yet.')}</p>}
           {c.byType.map(({ type, amount }) => (
             <div className="cost-bar" key={type.id}>
-              <span className="cost-bar-emoji">{type.emoji}</span>
+              <span className="cost-bar-emoji">{shownEmoji(type.emoji)}</span>
               <span className="cost-bar-name">
                 {typeName(type)}
                 <small>{c.spent > 0 ? Math.round((amount / c.spent) * 100) : 0}%</small>
@@ -127,7 +128,7 @@ export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Prop
             <div className="card">
               {lines.map((l) => (
                 <button className="cost-row" key={l.id} onClick={() => setOpenId(l.id)}>
-                  <span className="cost-row-emoji">{l.costType?.emoji ?? '📦'}</span>
+                  <span className="cost-row-emoji">{shownEmoji(l.costType?.emoji ?? '📦')}</span>
                   <span className="cost-row-text">
                     <strong>
                       {typeName(l.costType)}
@@ -231,7 +232,7 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>
-            {ty?.emoji ?? '📦'} {typeName(ty)}
+            {shownEmoji(ty?.emoji ?? '📦')} {typeName(ty)}
           </h2>
           <button className="link-button" onClick={onClose}>
             {t('Close')}
