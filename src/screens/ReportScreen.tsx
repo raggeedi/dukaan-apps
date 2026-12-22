@@ -15,6 +15,9 @@ import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { owedSql } from '../sales/saleMoney';
 import { receiptSettings } from '../receipts/receiptSettings';
+import { useCosts } from '../costs/useCosts';
+import { CostsScreen } from '../costs/CostsScreen';
+import { CostSheet } from '../costs/CostSheets';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -98,6 +101,14 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   // A past sale's receipt, to send on WhatsApp or print again.
   const [receiptOf, setReceiptOf] = useState<string | null>(null);
   const receiptsOn = receiptSettings().on;
+  // Restaurant costs (owner only): the Costs page, the Add a cost form, and a short message after saving.
+  const [showCosts, setShowCosts] = useState(false);
+  const [addingCost, setAddingCost] = useState(false);
+  const [toast, setToast] = useState('');
+  function showMessage(text: string) {
+    setToast(text);
+    window.setTimeout(() => setToast(''), 2500);
+  }
   // Cashiers can see sales but not profit.
   const { isOwner } = useSession();
   const period = PERIODS.find((p) => p.id === periodId)!;
@@ -206,9 +217,15 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
     [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );
 
+  // A restaurant's profit takes off its costs too (see src/costs/useCosts.ts).
+  const costs = useCosts(start, end);
+  const withCosts = restaurant && isOwner;
+
   const summary = summaryRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0] ?? { profit: 0, unknown_qty: 0 };
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
+  // A restaurant owner sees the profit after costs (the same as on the Profit after costs card).
+  const shownProfit = withCosts ? costs.profit : profit.profit;
   const methodLabel = (id: string) => methodInfo(id);
 
   // Bars by money, so kg products and pieces can be compared.
@@ -218,6 +235,16 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const prevSales = prevRows[0]?.sales ?? 0;
   // In money, not percent: "▲ UGX 12k more than yesterday". Hidden when both are 0.
   const change = prevSales > 0 || summary.sales > 0 ? summary.sales - prevSales : null;
+
+  const toastBox = toast && <div className="toast">{toast}</div>;
+  if (showCosts && withCosts) {
+    return (
+      <>
+        <CostsScreen onBack={() => setShowCosts(false)} onMessage={showMessage} />
+        {toastBox}
+      </>
+    );
+  }
 
   return (
     <div className="screen">
@@ -255,12 +282,19 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
       </header>
 
       <div className="report">
-        <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
-          📄{' '}
-          {isDay && !isToday
-            ? t('Summary for {day}', { day: `${pickedDay.getDate()} ${monthShort(pickedDay)}` })
-            : t("Today's summary")}
-        </button>
+        <div className={withCosts ? 'report-buttons' : undefined}>
+          <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
+            📄{' '}
+            {isDay && !isToday
+              ? t('Summary for {day}', { day: `${pickedDay.getDate()} ${monthShort(pickedDay)}` })
+              : t("Today's summary")}
+          </button>
+          {withCosts && (
+            <button className="secondary-button add-cost" onClick={() => setAddingCost(true)}>
+              ＋ {t('Add a cost')}
+            </button>
+          )}
+        </div>
 
         {/* Colours have one job each: near-black totals, green profit,
             amber for credit (money not in yet), red when going down. */}
@@ -279,15 +313,23 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
           {isOwner && (
             <div className="kpi profit">
               <small>{t('Profit')}</small>
-              <strong className={profit.profit < 0 ? 'c-neg' : ''}>{formatShort(profit.profit)}</strong>
+              <strong className={shownProfit < 0 ? 'c-neg' : ''}>{formatShort(shownProfit)}</strong>
               <em className="c-pos">{t('Money you made')}</em>
             </div>
           )}
-          <div className="kpi">
-            <small>{t('Money in')}</small>
-            <strong>{formatShort(moneyIn)}</strong>
-            <em>{t('Cash and phone money')}</em>
-          </div>
+          {withCosts ? (
+            <button className="kpi kpi-button" onClick={() => setShowCosts(true)}>
+              <small>{t('Costs')}</small>
+              <strong className="c-neg">{formatShort(costs.spent)}</strong>
+              <em>{t('{n} written down', { n: costs.lines.length })} ›</em>
+            </button>
+          ) : (
+            <div className="kpi">
+              <small>{t('Money in')}</small>
+              <strong>{formatShort(moneyIn)}</strong>
+              <em>{t('Cash and phone money')}</em>
+            </div>
+          )}
           <div className="kpi credit">
             <small>{t('Sold on credit')}</small>
             <strong>{formatShort(summary.credit_given)}</strong>
@@ -311,7 +353,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         )}
 
         {/* Restaurant: profit after food cost and money spent. */}
-        {restaurant && <RestaurantReport start={start} end={end} />}
+        {restaurant && <RestaurantReport start={start} end={end} onSeeCosts={() => setShowCosts(true)} />}
 
         <div className="card">
           <h3 className="card-title">{t('Money in by method')}</h3>
@@ -399,9 +441,11 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         </div>
       </div>
       {showSummary && (
-        <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} onClose={() => setShowSummary(false)} />
+        <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} restaurant={restaurant} onClose={() => setShowSummary(false)} />
       )}
       {receiptOf && <ReceiptSheet saleId={receiptOf} start="preview" onClose={() => setReceiptOf(null)} />}
+      {addingCost && <CostSheet onClose={() => setAddingCost(false)} onSaved={showMessage} />}
+      {toastBox}
       {showCalendar && <CalendarSheet value={pickedDay} onPick={pickDay} onClose={() => setShowCalendar(false)} />}
     </div>
   );

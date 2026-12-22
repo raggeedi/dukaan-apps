@@ -229,6 +229,36 @@ describe('a cashier (worker logged in on their own phone)', () => {
     await as(cashierA, `insert into expenses (id, shop_id, amount, note) values ($1, $2, 500, 'gas')`, [e, shopA]);
     expect(await as(cashierA, 'delete from expenses where id = $1 returning id', [e])).toEqual([]);
   });
+
+  it("cannot read the restaurant's cost types (rent, salaries)", async () => {
+    await as(ownerA, `update shops set cost_types = '[{"id":"rent","price":900000}]' where id = $1`, [shopA]);
+    await expect(as(cashierA, 'select cost_types from shops where id = $1', [shopA])).rejects.toThrow(/permission denied/);
+    expect(await as(cashierA, 'select name from shops where id = $1', [shopA])).toEqual([{ name: 'Shop A' }]);
+  });
+});
+
+describe('restaurant costs', () => {
+  it('the owner saves a cost with all its details and changes it', async () => {
+    const e = id();
+    await as(
+      ownerA,
+      `insert into expenses (id, shop_id, type, amount, qty, unit_price, paid_to, paid_by, note, photo)
+       values ($1, $2, 'own-camel', 48000, 4, 12000, 'Xaliimo', 'owed', 'lunch', 'data:image/jpeg;base64,AAA')`,
+      [e, shopA],
+    );
+    const rows = await as(ownerA, `update expenses set qty = 4.5, amount = 54000 where id = $1 returning id`, [e], false);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('refuses a huge receipt photo', async () => {
+    await expect(
+      as(ownerA, `insert into expenses (id, shop_id, amount, photo) values ($1, $2, 1, $3)`, [id(), shopA, 'x'.repeat(300001)]),
+    ).rejects.toThrow(/expenses_photo_small/);
+  });
+
+  it('another shop cannot see them', async () => {
+    expect(await as(ownerB, `select id from expenses where type = 'own-camel'`)).toEqual([]);
+  });
 });
 
 describe('joining a shop and leaving it', () => {

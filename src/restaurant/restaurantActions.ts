@@ -1,10 +1,10 @@
-import { currentStaffId, db, demoWasCleared, shopId } from '../db/database';
+import { db, demoWasCleared, shopId } from '../db/database';
 import { DEMO_MENU, demoDishPhotos } from './demoMenu';
 import { DISH_PHOTO_MOVES, REPLACED_PHOTOS, foodPhotoById, foodPhotoData, photoHash } from '../lib/foodPhotos';
 import { demoAmount } from '../lib/shopMoney';
 
 // Everything Restaurant mode writes: the business type, the menu, "sold out
-// today" and money spent. Bills are normal sales, saved by the Sell screen.
+// today". Costs are in src/costs/. Bills are normal sales, saved by the Sell screen.
 // Like the rest of the app, it all goes to the phone's own database first,
 // so it works offline and syncs later.
 
@@ -77,19 +77,7 @@ export async function setSoldOut(productId: string, soldOut: boolean) {
   await db.execute('UPDATE products SET sold_out_on = ? WHERE id = ?', [soldOut ? todayKey() : null, productId]);
 }
 
-// ---------- Expenses ----------
-
-export async function addExpense(amount: number, note: string, paidBy: string) {
-  await db.execute(
-    `INSERT INTO expenses (id, shop_id, amount, note, paid_by, staff_id, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, ?, datetime('now'))`,
-    [shopId(), amount, note.trim() || null, paidBy, currentStaffId()],
-  );
-}
-
-export async function removeExpense(id: string) {
-  await db.execute('DELETE FROM expenses WHERE id = ?', [id]);
-}
+// Costs (money spent) are written in src/costs/costActions.ts.
 
 // Sample dishes added before the food photos existed still show an emoji.
 // Gives each one its photo, once per app start. Only a sample dish the owner

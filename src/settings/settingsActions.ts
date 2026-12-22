@@ -1,3 +1,4 @@
+import { costTypesText, readCostTypes } from '../costs/costTypes';
 import { db, shopId, markDemoCleared } from '../db/database';
 
 // The shop row this phone uses now. On the first phone of an online shop the
@@ -74,7 +75,14 @@ async function scaleAllMoney(tx: Tx, factor: number, rateFactor: number) {
   await update('products', ['price', 'cost_price']);
   await update('sale_items', ['unit_price', 'unit_cost']);
   await update('credit_entries', ['amount']);
-  await update('expenses', ['amount']);
+  await update('expenses', ['amount', 'unit_price']);
+  // Usual prices and monthly amounts of the restaurant's cost types.
+  const shops = await tx.getAll<{ id: string; cost_types: string | null }>('SELECT id, cost_types FROM shops');
+  for (const shop of shops) {
+    if (!shop.cost_types) continue;
+    const types = readCostTypes(shop.cost_types).map((ty) => (ty.price ? { ...ty, price: Math.round(ty.price * factor) } : ty));
+    await tx.execute('UPDATE shops SET cost_types = ? WHERE id = ?', [costTypesText(types), shop.id]);
+  }
   await update('orders', ['delivery_fee']);
   await update('order_items', ['unit_price']);
   // A sale paid in other money keeps what was handed over; its rate is

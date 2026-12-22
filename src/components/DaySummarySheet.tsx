@@ -13,6 +13,7 @@ import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
 import { owedSql } from '../sales/saleMoney';
+import { useCosts } from '../costs/useCosts';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -21,7 +22,7 @@ type ItemRow = { product_id: string; name: string; emoji: string | null; unit: s
 
 // "Today's summary" (or any day picked on the calendar): one page for the end of the day, to read, share on
 // WhatsApp or print. Everything comes from this phone's data, so it works offline.
-export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => void }) {
+export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Date; restaurant?: boolean; onClose: () => void }) {
   const { isOwner } = useSession(); // profit and staff are only for the owner
   // From midnight at the start of the day to midnight at its end.
   const start = useMemo(() => toDbTime(dayStart(day)), [day]);
@@ -50,6 +51,12 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
+  // Restaurant: costs paid in cash came out of the drawer (see src/costs/).
+  const { data: spentRows } = useQuery<{ cash: number }>(
+    `SELECT COALESCE(SUM(amount), 0) AS cash FROM expenses WHERE paid_by = 'cash' AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
+    [start, end],
+  );
+  const costs = useCosts(start, end);
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
@@ -71,8 +78,12 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
 
   const shopName = shops[0]?.name ?? t('My Shop');
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
-  const profit = profitRows[0]?.profit ?? 0;
+  const cashSpent = spentRows[0]?.cash ?? 0;
+  // A restaurant's profit takes off its costs, like on the Report.
+  const profit = restaurant ? costs.profit : (profitRows[0]?.profit ?? 0);
+
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
+  const inDrawer = moneyFor('cash') - cashSpent;
   const methods = methodsForReport(money.filter((m) => m.amount).map((m) => m.paid_by));
   // "Today · Wed 16 Dec" for today, just "Mon 15 Dec" for another day.
   const title = sameDay(day, new Date()) ? `${t('Today')} · ${formatDay(day)}` : formatDay(day);
@@ -85,7 +96,8 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
     lines.push('');
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
-    lines.push(`${t('Cash in the drawer')}: ${formatMoney(moneyFor('cash'))}`);
+    if (cashSpent > 0) lines.push(`${t('Taken from the drawer for costs')}: ${formatMoney(cashSpent)}`);
+    lines.push(`${t('Cash in the drawer')}: ${formatMoney(inDrawer)}`);
     if (isOwner && byStaff.length > 0) {
       lines.push('');
       for (const s of byStaff) lines.push(`${s.name ? staffName(s.name) : t('Unknown')}: ${formatMoney(s.amount)} (${salesWord(s.count)})`);
@@ -144,12 +156,24 @@ export function DaySummarySheet({ day, onClose }: { day: Date; onClose: () => vo
         </div>
 
         <h3>{t('Cash in the drawer')}</h3>
+        {cashSpent > 0 && (
+          <>
+            <div className="history-row">
+              <span>{t('Cash taken in')}</span>
+              <strong>{formatMoney(moneyFor('cash'))}</strong>
+            </div>
+            <div className="history-row">
+              <span>{t('Taken from the drawer for costs')}</span>
+              <strong className="c-neg">− {formatMoney(cashSpent)}</strong>
+            </div>
+          </>
+        )}
         <div className="history-row">
           <span>
             {t('Should be in the drawer')}
-            <small>{t('cash sales − change + credit paid back in cash')}</small>
+            <small>{cashSpent > 0 ? t('cash sales − change + credit paid back in cash − costs paid in cash') : t('cash sales − change + credit paid back in cash')}</small>
           </span>
-          <strong>{formatMoney(moneyFor('cash'))}</strong>
+          <strong>{formatMoney(inDrawer)}</strong>
         </div>
 
         {isOwner && (

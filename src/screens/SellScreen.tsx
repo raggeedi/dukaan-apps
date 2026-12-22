@@ -107,8 +107,10 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     `SELECT
        (SELECT COALESCE(SUM(total), 0) FROM sales WHERE datetime(created_at) >= ?) AS sales,
        (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND datetime(created_at) >= ?)
-       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?) AS cash`,
-    [todayStart, todayStart, todayStart],
+       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?)
+       -- money for costs taken from the drawer (restaurant)
+       - (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE paid_by = 'cash' AND datetime(created_at) >= ?) AS cash`,
+    [todayStart, todayStart, todayStart, todayStart],
   );
   const { data: lowRows } = useQuery<{ low: number }>(
     `SELECT COUNT(*) AS low FROM (
