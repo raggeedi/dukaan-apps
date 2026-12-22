@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // receipt.ts reads sales from the phone's database; these tests only build
 // receipts from ready data, so the database is left out.
-vi.mock('../db/database', () => ({ db: {}, shopId: () => 'shop' }));
+vi.mock('../db/database', () => ({ db: {}, shopId: () => 'shop', currentStaffId: () => null }));
 
 const { receiptRows, receiptMessage, inPaidMoney, receiptCode } = await import('./receipt');
 const { escPos, plain, receiptLines, pairLine } = await import('./escpos');
@@ -107,6 +107,28 @@ describe('receipt', () => {
     expect(text).toContain('1½ kg Sonkor  $1.80');
     expect(text).toContain('*Total: $29.80*');
     expect(text).toContain('Cash $30.00 · Change given $0.20');
+  });
+
+  it('a restaurant receipt names the table and the waiter', () => {
+    const r = sale({ restaurant: true, table: 'Table 4', staff: 'Cabdi' });
+    const lines = receiptLines(receiptRows(r), 58);
+    expect(lines).toContain('Table 4 - Waiter: Cabdi');
+    expect(lines.some((l) => l.startsWith('Cashier'))).toBe(false);
+    expect(receiptMessage(r)).toContain('Table 4 · Waiter: Cabdi');
+    // Paid straight away, with no table: only the waiter.
+    expect(receiptLines(receiptRows(sale({ restaurant: true })), 58)).toContain('Waiter: Amina');
+  });
+
+  it('a bill says what to pay and that it is not paid, and never how it was paid', () => {
+    const r = sale({ bill: true, restaurant: true, code: '', table: 'Table 4', cashGiven: null, change: 0, method: '' });
+    const lines = receiptLines(receiptRows(r), 58);
+    expect(lines).toContain('Table 4           21/12/26 14:32');
+    expect(lines).toContain('TO PAY' + ' '.repeat(20) + '$29.80');
+    expect(lines.at(-1)?.trim()).toBe('NOT PAID YET');
+    expect(lines.join('\n')).not.toMatch(/Paid with|TOTAL|Receipt/);
+    const text = receiptMessage(r);
+    expect(text).toContain('*To pay: $29.80*\nNOT PAID YET');
+    expect(text).not.toMatch(/Paid with|Receipt/);
   });
 
   it('turns change into the money it was paid in', () => {

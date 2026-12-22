@@ -3,6 +3,7 @@ import { currentStaffId, db, shopId } from '../db/database';
 import type { CartLine } from '../cart/useCart';
 import type { Product } from '../db/schema';
 import { lineTotal, roundQty } from '../lib/units';
+import { t } from '../i18n/i18n';
 
 // Pay later: a restaurant customer often pays only when the food has come.
 // The waiter saves the order with who it is for ("4" for table 4, or "blue
@@ -33,6 +34,13 @@ export type OrderLine = {
   photo: string | null;
   unit: string | null;
 };
+
+// "Table 4", "blue shirt", or "#12" when nothing was written.
+export function orderName(o: { label: string | null; number: number | null }) {
+  const label = o.label?.trim();
+  if (label && /^\d+$/.test(label)) return t('Table {n}', { n: label });
+  return label || `#${o.number ?? ''}`;
+}
 
 // Saves the cart as a new open order. Returns its id.
 export async function saveOrder(lines: CartLine[], label: string) {

@@ -5,6 +5,9 @@ import { formatTime } from '../lib/dates';
 import { Money } from '../components/MoneySign';
 import { shownEmoji } from '../lib/emoji';
 import { staffName } from '../lib/staffName';
+import { foodName } from '../lib/foodNames';
+import { ReceiptSheet } from '../receipts/ReceiptSheet';
+import { receiptSettings } from '../receipts/receiptSettings';
 import { isMeasuredUnit, lineTotal, measureNice } from '../lib/units';
 import { stepFor, type CartLine } from '../cart/useCart';
 import type { Product } from '../db/schema';
@@ -17,6 +20,7 @@ import {
   addMore,
   cancelOrder,
   minutesSince,
+  orderName,
   removeFromOrder,
   saveOrder,
   timeMs,
@@ -37,13 +41,6 @@ export type OpenOrder = {
   created_at: string;
   staff_name: string | null;
 };
-
-// "Table 4", "blue shirt", or "#12" when nothing was written.
-export function orderName(o: { label: string | null; number: number | null }) {
-  const label = o.label?.trim();
-  if (label && /^\d+$/.test(label)) return t('Table {n}', { n: label });
-  return label || `#${o.number ?? ''}`;
-}
 
 // "Abdi · 14 min ago"
 function takenText(o: OpenOrder, now: number) {
@@ -167,7 +164,7 @@ export function SaveOrderSheet({
         <div className="order-summary">
           {lines.map((line) => (
             <div key={line.product.id}>
-              <span>{qtyText(line.qty, line.product.unit)} {line.product.name}</span>
+              <span>{qtyText(line.qty, line.product.unit)} {foodName(line.product.name)}</span>
               <span>{formatMoney(lineTotal(line.qty, line.product.price ?? 0))}</span>
             </div>
           ))}
@@ -240,7 +237,7 @@ export function WaitingList({ onBack, onOpen, onPay }: { onBack: () => void; onO
                 <Money amount={o.total} size={15} className="order-amount" />
               </button>
               <p className="order-items">
-                {o.live.map((i) => `${qtyText(i.qty, i.unit)} ${i.name}`).join(' · ')}
+                {o.live.map((i) => `${qtyText(i.qty, i.unit)} ${foodName(i.name)}`).join(' · ')}
                 {o.removed > 0 && ` · ${tn(o.removed, '{n} removed', '{n} removed')}`}
               </p>
               <div className="order-buttons">
@@ -293,6 +290,7 @@ export function OrderScreen({
   );
   const [removing, setRemoving] = useState<{ item: OrderLine; qty: number } | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [showBill, setShowBill] = useState(false);
   const busy = useBusy();
   const order = orders[0];
 
@@ -345,7 +343,7 @@ export function OrderScreen({
             <div className="order-line" key={i.id}>
               <DishPic item={i} />
               <span className="order-line-name">
-                {i.name}
+                {foodName(i.name)}
                 <small>{formatMoney(i.unit_price)}{isMeasuredUnit(i.unit) ? ` / ${t('plate')}` : ''}</small>
                 {addedLater(i) && <em className="tag-new">{t('Added later')}</em>}
               </span>
@@ -370,7 +368,7 @@ export function OrderScreen({
           <div className="order-line gone" key={i.id}>
             <DishPic item={i} />
             <span className="order-line-name">
-              {qtyText(i.qty, i.unit)} {i.name}
+              {qtyText(i.qty, i.unit)} {foodName(i.name)}
               <em className="tag-why">{reasonLabel(i.removed_reason ?? '')}</em>
             </span>
             <button className="link-button" onClick={() => run(() => undoRemove(i))}>{t('Undo')}</button>
@@ -399,10 +397,20 @@ export function OrderScreen({
           </span>
           <Money amount={total} size={18} />
         </div>
-        <button className="primary-button" disabled={total <= 0} onClick={() => onPay(order.id)}>
-          {t('Pay')} {formatMoney(total)}
-        </button>
+        <div className="order-foot-buttons">
+          {/* The bill before paying (only when receipts are on in More → Receipts). */}
+          {receiptSettings().on && (
+            <button className="secondary-button" disabled={total <= 0} onClick={() => setShowBill(true)}>
+              🧾 {t('Bill')}
+            </button>
+          )}
+          <button className="primary-button" disabled={total <= 0} onClick={() => onPay(order.id)}>
+            {t('Pay')} {formatMoney(total)}
+          </button>
+        </div>
       </div>
+
+      {showBill && <ReceiptSheet orderId={order.id} start="preview" onMessage={onMessage} onClose={() => setShowBill(false)} />}
 
       {removing && (
         <RemoveSheet
@@ -461,7 +469,7 @@ function RemoveSheet({
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>{t('Remove {name}?', { name: item.name })}</h2>
+          <h2>{t('Remove {name}?', { name: foodName(item.name) })}</h2>
           <button className="link-button" onClick={onClose}>{t('Cancel')}</button>
         </div>
         {plate ? (
@@ -492,7 +500,7 @@ function RemoveSheet({
           </button>
         ))}
         <button className="primary-button danger-fill" disabled={!reason} onClick={() => reason && onRemove(qty, reason)}>
-          {reason ? t('Remove {qty} {name}', { qty: qtyText(qty, item.unit).replace('×', ''), name: item.name }) : t('Pick why')}
+          {reason ? t('Remove {qty} {name}', { qty: qtyText(qty, item.unit).replace('×', ''), name: foodName(item.name) }) : t('Pick why')}
         </button>
       </div>
     </div>
@@ -674,7 +682,7 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
               <div className="history-row" key={r.id}>
                 <span>
                   <strong>
-                    {qtyText(r.qty, r.unit)} {r.name}
+                    {qtyText(r.qty, r.unit)} {foodName(r.name)}
                   </strong>
                   <small>
                     {formatTime(r.removed_at)} · {orderName(r)} · {reasonLabel(r.removed_reason)} ·{' '}

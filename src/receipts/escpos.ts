@@ -99,7 +99,9 @@ export function escPos(rows: Row[], paper: 58 | 80): Uint8Array {
     } else if (row.kind === 'rule') {
       line('-'.repeat(width));
     } else if (row.kind === 'text') {
+      if (row.bold) bytes.push(ESC, 0x45, 1);
       for (const l of wrap(plain(row.text), width)) line(l);
+      if (row.bold) bytes.push(ESC, 0x45, 0);
     } else {
       if (row.bold) bytes.push(ESC, 0x45, 1);
       for (const l of pairLine(row.left, row.right, width)) line(l);

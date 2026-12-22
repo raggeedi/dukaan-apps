@@ -6,11 +6,15 @@ import { lineTotal, qtyNice, isMeasuredUnit } from '../lib/units';
 import { staffName } from '../lib/staffName';
 import { t, tWord } from '../i18n/i18n';
 import { USED_CREDIT } from '../sales/saleMoney';
+import { orderName } from '../restaurant/orderActions';
 import { receiptSettings, type ReceiptSettings } from './receiptSettings';
 
 // One sale, ready to print or send: everything a receipt shows.
 export type Receipt = {
-  code: string; // short number to find the sale again: "4F2A9C"
+  code: string; // short number to find the sale again: "4F2A9C" (empty on a bill)
+  bill?: boolean; // a restaurant's bill: what the table has to pay, not paid yet
+  restaurant?: boolean; // a restaurant says Waiter where a shop says Cashier
+  table?: string | null; // restaurant: the order it is for, "Table 4" or "blue shirt"
   shopName: string;
   phone: string;
   footer: string;
@@ -66,12 +70,18 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     [saleId],
   );
   if (!sale) return null;
-  const items = await db.getAll<{ qty: number; unit_price: number; name: string | null; unit: string | null }>(
+  const items = await db.getAll<ItemRow>(
     `SELECT i.qty, i.unit_price, p.name, p.unit FROM sale_items i LEFT JOIN products p ON p.id = i.product_id
      WHERE i.sale_id = ? ORDER BY p.name`,
     [saleId],
   );
-  const shop = await db.getOptional<{ name: string | null }>('SELECT name FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
+  const shop = await currentShop();
+  // A restaurant order that was paid: its table, and the waiter who took it.
+  const order = await db.getOptional<OrderRow>(
+    `SELECT o.label, o.number, st.name AS staff_name
+     FROM orders o LEFT JOIN staff st ON st.id = o.staff_id WHERE o.sale_id = ?`,
+    [saleId],
+  );
   // The client's own money used up on this sale: not "still to pay".
   const used = await db.get<{ used: number }>(
     'SELECT COALESCE(SUM(amount), 0) AS used FROM credit_entries WHERE sale_id = ? AND paid_by = ?',
@@ -82,20 +92,16 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
   const toPaid = (n: number) => (foreign ? inPaidMoney(n, main, foreign, sale.paid_rate!) : n);
   return {
     code: receiptCode(sale.id),
-    shopName: shop?.name || t('My Shop'),
+    restaurant: shop.restaurant,
+    table: order && orderName(order),
+    shopName: shop.name,
     phone: settings.phone,
     footer: settings.footer,
     time: new Date(sale.created_at.replace(' ', 'T').replace(/Z$/, '') + 'Z'),
-    staff: sale.staff_name ? staffName(sale.staff_name) : '',
+    staff: order ? waiterName(order) : sale.staff_name ? staffName(sale.staff_name) : '',
     customerName: sale.customer_name,
     customerPhone: sale.customer_phone,
-    lines: items.map((i) => ({
-      name: foodName(i.name) || '?',
-      qty: qtyNice(i.qty, i.unit),
-      measured: isMeasuredUnit(i.unit),
-      unitPrice: i.unit_price,
-      total: lineTotal(i.qty, i.unit_price),
-    })),
+    lines: items.map(receiptLine),
     total: sale.total,
     method: tWord(methodInfo(sale.paid_by)?.label ?? 'Cash'),
     paidCurrency: foreign,
@@ -110,11 +116,71 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
   };
 }
 
+type ItemRow = { qty: number; unit_price: number; name: string | null; unit: string | null };
+type OrderRow = { label: string | null; number: number | null; staff_name: string | null };
+
+const receiptLine = (i: ItemRow) => ({
+  name: foodName(i.name) || '?',
+  qty: qtyNice(i.qty, i.unit),
+  measured: isMeasuredUnit(i.unit),
+  unitPrice: i.unit_price,
+  total: lineTotal(i.qty, i.unit_price),
+});
+
+const waiterName = (o: OrderRow) => (o.staff_name ? staffName(o.staff_name) : t('Owner'));
+
+async function currentShop() {
+  const shop = await db.getOptional<{ name: string | null; business_type: string | null }>(
+    'SELECT name, business_type FROM shops ORDER BY id = ? DESC LIMIT 1',
+    [shopId()],
+  );
+  return { name: shop?.name || t('My Shop'), restaurant: shop?.business_type === 'restaurant' };
+}
+
+// The bill of an order still waiting to pay: what the table has to pay now.
+// Nothing is saved; dishes taken off the order are not on it.
+export async function loadBill(orderId: string, settings: ReceiptSettings = receiptSettings()): Promise<Receipt | null> {
+  const order = await db.getOptional<OrderRow>(
+    `SELECT o.label, o.number, st.name AS staff_name
+     FROM orders o LEFT JOIN staff st ON st.id = o.staff_id WHERE o.id = ?`,
+    [orderId],
+  );
+  if (!order) return null;
+  const items = await db.getAll<ItemRow>(
+    `SELECT i.qty, i.unit_price, p.name, p.unit FROM order_items i LEFT JOIN products p ON p.id = i.product_id
+     WHERE i.order_id = ? AND i.removed_at IS NULL ORDER BY datetime(i.created_at)`,
+    [orderId],
+  );
+  const shop = await currentShop();
+  const lines = items.map(receiptLine);
+  return {
+    code: '',
+    bill: true,
+    restaurant: true,
+    table: orderName(order),
+    shopName: shop.name,
+    phone: settings.phone,
+    footer: settings.footer,
+    time: new Date(),
+    staff: waiterName(order),
+    customerName: null,
+    customerPhone: null,
+    lines,
+    total: lines.reduce((sum, l) => sum + l.total, 0),
+    method: '',
+    paidCurrency: null,
+    paidAmount: null,
+    cashGiven: null,
+    change: 0,
+    bookChange: 0,
+  };
+}
+
 // ---- The receipt as rows, drawn the same way on paper, on screen and in PDF ----
 export type Row =
   | { kind: 'title'; text: string }
   | { kind: 'center'; text: string }
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; text: string; bold?: boolean }
   | { kind: 'pair'; left: string; right: string; bold?: boolean }
   | { kind: 'rule' };
 
@@ -126,8 +192,11 @@ export function receiptRows(r: Receipt): Row[] {
   const rows: Row[] = [{ kind: 'title', text: r.shopName }];
   if (r.phone) rows.push({ kind: 'center', text: r.phone });
   rows.push({ kind: 'rule' });
-  rows.push({ kind: 'pair', left: `${t('Receipt')} ${r.code}`, right: receiptDate(r.time) });
-  if (r.staff) rows.push({ kind: 'text', text: `${t('Cashier')}: ${r.staff}` });
+  if (r.bill) rows.push({ kind: 'pair', left: r.table ?? t('Bill'), right: receiptDate(r.time), bold: true });
+  else rows.push({ kind: 'pair', left: `${t('Receipt')} ${r.code}`, right: receiptDate(r.time) });
+  const staff = r.staff && `${r.restaurant ? t('Waiter') : t('Cashier')}: ${r.staff}`;
+  if (r.table && !r.bill) rows.push({ kind: 'text', text: [r.table, staff].filter(Boolean).join(' · '), bold: true });
+  else if (staff) rows.push({ kind: 'text', text: staff });
   if (r.customerName) rows.push({ kind: 'text', text: `${t('Client')}: ${r.customerName}` });
   rows.push({ kind: 'rule' });
   for (const l of r.lines) {
@@ -136,6 +205,12 @@ export function receiptRows(r: Receipt): Row[] {
     rows.push({ kind: 'pair', left: `  ${l.qty} x ${money(l.unitPrice, null, false)}`, right: money(l.total, null, false) });
   }
   rows.push({ kind: 'rule' });
+  if (r.bill) {
+    rows.push({ kind: 'pair', left: t('To pay').toUpperCase(), right: money(r.total), bold: true });
+    rows.push({ kind: 'rule' });
+    rows.push({ kind: 'center', text: t('NOT PAID YET') });
+    return rows;
+  }
   rows.push({ kind: 'pair', left: t('Total').toUpperCase(), right: money(r.total), bold: true });
   if (r.paidCurrency && r.paidAmount != null) {
     rows.push({ kind: 'pair', left: r.method, right: money(r.paidAmount, r.paidCurrency) });
@@ -166,8 +241,15 @@ function money(amount: number, code: string | null = null, sign = true) {
 // ---- The same receipt as a WhatsApp message ----
 // *bold* is WhatsApp's own way to write bold.
 export function receiptMessage(r: Receipt): string {
-  const out = [`*${r.shopName}* 🧾`, `${t('Receipt')} ${r.code} · ${receiptDate(r.time)}`, ''];
+  const out = [`*${r.shopName}* 🧾`, `${r.bill ? t('Bill') : `${t('Receipt')} ${r.code}`} · ${receiptDate(r.time)}`];
+  if (r.table) out.push([r.table, r.staff && `${t('Waiter')}: ${r.staff}`].filter(Boolean).join(' · '));
+  out.push('');
   for (const l of r.lines) out.push(`${l.measured ? `${l.qty} ` : `${l.qty}× `}${l.name}  ${money(l.total)}`);
+  if (r.bill) {
+    out.push('', `*${t('To pay')}: ${money(r.total)}*`, t('NOT PAID YET'));
+    if (r.phone) out.push('', r.phone);
+    return out.join('\n');
+  }
   out.push('', `*${t('Total')}: ${money(r.total)}*`);
   const pay: string[] = [];
   if (r.paidCurrency && r.paidAmount != null) pay.push(`${r.method} ${money(r.paidAmount, r.paidCurrency)}`);

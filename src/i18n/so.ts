@@ -800,6 +800,11 @@ export const SO = {
   "Open WhatsApp": "Fur WhatsApp",
   "Leave it empty to pick the person inside WhatsApp.": "Banaan u daa si aad qofka gudaha WhatsApp uga doorato.",
   "Paid with": "Lagu bixiyay",
+  // A restaurant's bill before paying, and the waiter on its receipts.
+  "Waiter": "Adeege",
+  "NOT PAID YET": "WELI LAMA BIXIN",
+  "Bill printed": "Biilka waa la daabacay",
+  "Send bill on WhatsApp": "Biilka ku dir WhatsApp",
   "Change given": "Baaqi",
   "Still to pay": "Weli la bixinayo",
   "Left with the shop": "Dukaanka loogu reebay",
