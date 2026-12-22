@@ -7,7 +7,8 @@ import { as, asAdminSql, freshDatabase, id, makeLogin, pool, type Login } from '
 vi.mock('@powersync/web', () => import('@powersync/common'));
 vi.mock('@powersync/react', async () => ({ useQuery: (await import('./phones')).useQueryNow }));
 vi.mock('../../src/sync/supabase', async () => ({ supabase: (await import('./phones')).phoneSupabase, POWERSYNC_URL: 'https://ps' }));
-vi.mock('../../src/access/access', () => ({ currentAccess: () => ({ kind: 'active' }), refreshAccess: async () => true }));
+let shopIsOn = true; // false: the month ended
+vi.mock('../../src/access/access', () => ({ currentAccess: () => ({ kind: shopIsOn ? 'active' : 'ended' }), refreshAccess: async () => true }));
 vi.mock('../../src/db/database', async () => {
   const { phoneDb, phoneInHand } = await import('./phones');
   return {
@@ -426,6 +427,41 @@ describe('random days on three phones', () => {
 });
 
 describe('the rest of the restaurant', () => {
+  it('changes made just before the month ended wait on the phone, and go up once the shop is on again', async () => {
+    use(amina);
+    const order = await orders.saveOrder([await line('Tea', 2)], '4');
+    await everyoneOnline();
+    use(amina);
+    await orders.cancelOrder(order, true, '');
+    use(boss);
+    await saveDish({ id: (await dish('Tea')).id, name: 'Tea', price: 1500, costPrice: 300, category: '', emoji: '', plate: false });
+    const paidUntil = (when: string) => asAdminSql(`update shop_access set paid_until = now() ${when} where shop_id = $1`, [shop]);
+    await paidUntil("- interval '30 days'");
+    shopIsOn = false;
+    try {
+      for (const p of [amina, boss]) await expect(sendUp(p, connector)).rejects.toThrow(/stays on the phone/);
+    } finally {
+      shopIsOn = true;
+    }
+    await paidUntil("+ interval '30 days'");
+    await allAgree();
+    expect(await asAdminSql('select status from orders where id = $1', [order])).toEqual([{ status: 'cancelled' }]);
+    expect(await asAdminSql("select price from products where shop_id = $1 and name = 'Tea'", [shop])).toEqual([{ price: 1500 }]);
+    expect(refused(amina).concat(refused(boss))).toEqual([]);
+  });
+
+  it('very small debts and costs stay right when the money changes to dollars', async () => {
+    use(boss);
+    const client = await addCustomer('Cali', '');
+    await recordRepayment(client, 5, 'cash');
+    await everyoneOnline();
+    use(boss);
+    await saveMoneySettings({ country: 'UG', currency: 'USD', extras: [], rates: {}, methods: ['cash'], convertFrom: { code: 'UGX', perDollar: { UGX: 3700 } } });
+    await allAgree();
+    expect(await asAdminSql('select amount from credit_entries where shop_id = $1', [shop])).toEqual([{ amount: -1 }]);
+    expect(refused(boss)).toEqual([]);
+  });
+
   it('sample data goes online and comes out again, and the real rows stay', async () => {
     use(amina);
     const order = await orders.saveOrder([await line('Tea', 1)], 'real');

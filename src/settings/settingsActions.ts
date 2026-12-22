@@ -70,12 +70,18 @@ type Tx = Parameters<Parameters<typeof db.writeTransaction>[0]>[0];
 // used for the rate saved on sales paid in other money.
 async function scaleAllMoney(tx: Tx, factor: number, rateFactor: number) {
   const scale = (col: string) => `${col} = CASE WHEN ${col} IS NULL THEN NULL ELSE CAST(round(${col} * ?) AS INTEGER) END`;
+  // An amount in the credit book or a cost can't be nothing: the database
+  // refuses 0, and kept 100 Sh.So as 100 cents ($1.00). It becomes 1 cent.
+  const scaleNotZero = (col: string) =>
+    `${col} = CASE WHEN ${col} <> 0 AND CAST(round(${col} * ?1) AS INTEGER) = 0 THEN (CASE WHEN ${col} < 0 THEN -1 ELSE 1 END)
+       ELSE CAST(round(${col} * ?1) AS INTEGER) END`;
   const update = (table: string, cols: string[]) =>
     tx.execute(`UPDATE ${table} SET ${cols.map(scale).join(', ')}`, cols.map(() => factor));
   await update('products', ['price', 'cost_price']);
   await update('sale_items', ['unit_price', 'unit_cost']);
-  await update('credit_entries', ['amount']);
-  await update('expenses', ['amount', 'unit_price']);
+  await tx.execute(`UPDATE credit_entries SET ${scaleNotZero('amount')}`, [factor]);
+  await tx.execute(`UPDATE expenses SET ${scaleNotZero('amount')}`, [factor]);
+  await update('expenses', ['unit_price']);
   // Usual prices and monthly amounts of the restaurant's cost types.
   const shops = await tx.getAll<{ id: string; cost_types: string | null }>('SELECT id, cost_types FROM shops');
   for (const shop of shops) {

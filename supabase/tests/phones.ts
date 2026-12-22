@@ -103,7 +103,7 @@ export const useQueryNow = (sql: string, params?: unknown[]) => ({ data: all(sql
 
 // ---------- Supabase, for the phone in hand ----------
 
-type Answer = { data: Row | Row[] | null; error: { code?: string; message?: string; details?: string } | null };
+type Answer = { data: Row | Row[] | null; count?: number | null; error: { code?: string; message?: string; details?: string } | null };
 const q = (name: string) => `"${name}"`;
 
 async function request(login: Login, sql: string, params: unknown[]): Promise<Answer> {
@@ -112,9 +112,9 @@ async function request(login: Login, sql: string, params: unknown[]): Promise<An
     await client.query('begin');
     await client.query('set local role authenticated');
     await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: login.id, email: login.email })]);
-    const { rows } = await client.query(sql, params);
+    const { rows, rowCount } = await client.query(sql, params);
     await client.query('commit');
-    return { data: rows as Row[], error: null };
+    return { data: rows as Row[], count: rowCount, error: null };
   } catch (error) {
     await client.query('rollback');
     const e = error as { code?: string; message?: string; detail?: string };

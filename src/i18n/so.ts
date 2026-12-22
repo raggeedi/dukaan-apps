@@ -933,4 +933,7 @@ export const SO = {
   "No dish on the Menu has a cost yet, so market shopping is taken off the profit instead.": "Weli cuntooyinka liiska midna kharash ma laha, markaa lacagta suuqa ayaa laga jaraa faa'iidada.",
   "{n} dish sold has no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash kuma laha liiska, markaa faa'iidada dhabta ahi way ka yar tahay tan. Kharashka ku dar bogga Cuntada.",
   "{n} dishes sold have no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash kuma laha liiska, markaa faa'iidada dhabta ahi way ka yar tahay tan. Kharashka ku dar bogga Cuntada.",
+  "The shop is not switched on now. This change stays on the phone and goes up later.": "Dukaanku hadda ma shaqaynayo. Isbeddelkan telefoonka ayuu ku harayaa, dib ayuuna u kici doonaa.",
+  "1 order is waiting to pay. Take the money or cancel it first.": "1 dalab ayaa lacag sugaya. Marka hore lacagta qaado ama jooji.",
+  "{n} orders are waiting to pay. Take the money or cancel them first.": "{n} dalab ayaa lacag sugaya. Marka hore lacagta qaado ama jooji.",
 } as const;
