@@ -240,7 +240,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   if (showCosts && withCosts) {
     return (
       <>
-        <CostsScreen onBack={() => setShowCosts(false)} onMessage={showMessage} />
+        <CostsScreen startOn={periodId} day={isDay ? pickedDay : null} onBack={() => setShowCosts(false)} onMessage={showMessage} />
         {toastBox}
       </>
     );
@@ -314,7 +314,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
             <div className="kpi profit">
               <small>{t('Profit')}</small>
               <strong className={shownProfit < 0 ? 'c-neg' : ''}>{formatShort(shownProfit)}</strong>
-              <em className="c-pos">{t('Money you made')}</em>
+              <em className={shownProfit < 0 ? 'c-neg' : 'c-pos'}>{shownProfit < 0 ? t('You lost money') : t('Money you made')}</em>
             </div>
           )}
           {withCosts ? (
@@ -338,11 +338,13 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         </div>
         {isOwner && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {restaurant
+            {restaurant && !costs.foodInDishes
+              ? t('No dish on the Menu has a cost yet, so market shopping is taken off the profit instead.')
+              : restaurant
               ? tn(
                   profit.unknown_qty,
-                  '{n} dish sold had no cost, so it is not in the profit. Add the cost on the Menu tab.',
-                  '{n} dishes sold had no cost, so they are not in the profit. Add the cost on the Menu tab.',
+                  '{n} dish sold has no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.',
+                  '{n} dishes sold have no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.',
                 )
               : tn(
                   profit.unknown_qty,
@@ -444,7 +446,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} restaurant={restaurant} onClose={() => setShowSummary(false)} />
       )}
       {receiptOf && <ReceiptSheet saleId={receiptOf} start="preview" onClose={() => setReceiptOf(null)} />}
-      {addingCost && <CostSheet onClose={() => setAddingCost(false)} onSaved={showMessage} />}
+      {addingCost && <CostSheet startDay={isDay ? pickedDay : undefined} onClose={() => setAddingCost(false)} onSaved={showMessage} />}
       {toastBox}
       {showCalendar && <CalendarSheet value={pickedDay} onPick={pickDay} onClose={() => setShowCalendar(false)} />}
     </div>

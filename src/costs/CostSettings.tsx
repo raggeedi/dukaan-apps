@@ -3,10 +3,9 @@ import { useQuery } from '@powersync/react';
 import { t } from '../i18n/i18n';
 import { formatMoney, moneyNumber } from '../lib/money';
 import { formatDay, parseDbTime, toDbTime } from '../lib/dates';
-import { useBusy } from '../lib/useBusy';
-import { payMonthly, useCostTypes } from './costActions';
+import { useCostTypes } from './costActions';
 import { DAYS_IN_MONTH, monthlyTotal, typeIdOf, type CostType } from './costTypes';
-import { CostTypeSheet, typeName, unitWord } from './CostSheets';
+import { CostSheet, CostTypeSheet, typeName, unitWord } from './CostSheets';
 
 // More → Cost types: the owner's own types and the ready-made ones.
 // Change, hide or add types. Ready-made ones can be hidden, not deleted.
@@ -57,28 +56,30 @@ export function CostTypesPanel() {
 }
 
 // More → Monthly costs: rent, staff pay, power ... set once. Each day of the
-// report carries 1/30 of the total. "Pay now" writes down this month's payment.
+// report carries 1/30 of the total. "Pay now" opens Add a cost with it filled
+// in, to check the amount and pick where the money comes from.
 export function MonthlyCostsPanel() {
   const { types } = useCostTypes();
   const [editing, setEditing] = useState<CostType | 'new' | null>(null);
-  const busy = useBusy();
+  const [paying, setPaying] = useState<CostType | null>(null);
   const monthly = types.filter((ty) => ty.monthly && !ty.hidden);
   const total = monthlyTotal(types);
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   // This month's payments, to show "Paid 1 Dec" or "Not paid yet".
-  const { data: paid } = useQuery<{ type: string | null; note: string | null; created_at: string }>(
-    'SELECT type, note, created_at FROM expenses WHERE datetime(created_at) >= ? ORDER BY julianday(created_at)',
+  const { data: paid } = useQuery<{ type: string | null; note: string | null; paid_by: string | null; created_at: string }>(
+    'SELECT type, note, paid_by, created_at FROM expenses WHERE datetime(created_at) >= ? ORDER BY julianday(created_at)',
     [toDbTime(monthStart)],
   );
-  const paidOn = (ty: CostType) => paid.find((p) => typeIdOf(p.type, p.note) === ty.id)?.created_at;
+  const thisMonth = (ty: CostType) => paid.filter((p) => typeIdOf(p.type, p.note) === ty.id);
 
   return (
     <div className="card settings-card cost-types">
       <p className="sheet-note">{t('Set once. Each day carries its share, so the day you pay rent does not look like a loss.')}</p>
       {monthly.map((ty) => {
-        const when = paidOn(ty);
+        const mine = thisMonth(ty);
+        const when = mine.find((p) => p.paid_by !== 'owed')?.created_at;
         return (
           <div className="cost-row" key={ty.id}>
             <span className="cost-row-emoji">{ty.emoji}</span>
@@ -88,8 +89,10 @@ export function MonthlyCostsPanel() {
             </button>
             {when ? (
               <span className="type-pill">✓ {t('Paid {day}', { day: formatDay(parseDbTime(when)) })}</span>
+            ) : mine.length > 0 ? (
+              <span className="type-pill off">{t('owed')}</span>
             ) : ty.price ? (
-              <button className="type-pill pay" disabled={busy.busy} onClick={() => busy.run(() => payMonthly(ty))}>
+              <button className="type-pill pay" onClick={() => setPaying(ty)}>
                 {t('Pay now')}
               </button>
             ) : null}
@@ -105,6 +108,7 @@ export function MonthlyCostsPanel() {
           <small>{t('= {money} a day, taken off each day’s profit.', { money: formatMoney(Math.round(total / DAYS_IN_MONTH)) })}</small>
         </div>
       )}
+      {paying && <CostSheet startType={paying} onClose={() => setPaying(null)} />}
       {editing && (
         <CostTypeSheet
           type={editing === 'new' ? undefined : editing}

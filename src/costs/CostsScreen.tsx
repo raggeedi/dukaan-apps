@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
 import { t, tn, tWord } from '../i18n/i18n';
 import { formatMoney, formatShort, moneyNumber } from '../lib/money';
-import { clock, formatDay, parseDbTime, periodStart, sameDay } from '../lib/dates';
+import { clock, dayStart, formatDay, parseDbTime, periodStart, sameDay, toDbTime } from '../lib/dates';
 import { methodInfo } from '../lib/payments';
 import { staffName } from '../lib/staffName';
 import { useBusy } from '../lib/useBusy';
-import { removeCost, useCostTypes } from './costActions';
+import { PayMethodPicker } from '../components/PayMethodPicker';
+import { payOwedCost, removeCost, useCostTypes } from './costActions';
 import { typeIdOf } from './costTypes';
 import { useCosts, type CostLine } from './useCosts';
 import { CostSheet, costDay, qtyText, typeName, type EditCost } from './CostSheets';
@@ -25,11 +26,18 @@ export const paidFromText = (paidBy: string | null) =>
 
 // Report → See all costs (owner only): sales, costs and profit for today,
 // 7 or 30 days, where the money went by type, the food check, and every cost.
-export function CostsScreen({ onBack, onMessage }: { onBack: () => void; onMessage: (text: string) => void }) {
-  const [periodId, setPeriodId] = useState<(typeof PERIODS)[number]['id']>('today');
-  const period = PERIODS.find((p) => p.id === periodId)!;
-  const start = useMemo(() => periodStart(period.daysBack), [period.daysBack]);
-  const c = useCosts(start, NO_END);
+// It opens on the period the Report showed; `day` is a day picked there, which
+// gets its own button (the only way to a cost older than 30 days).
+type Props = { startOn: string; day: Date | null; onBack: () => void; onMessage: (text: string) => void };
+export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Props) {
+  const [periodId, setPeriodId] = useState(startOn);
+  const onDay = periodId === 'day' && pickedDay;
+  const daysBack = PERIODS.find((p) => p.id === periodId)?.daysBack ?? 0;
+  const { start, end } = useMemo(
+    () => (onDay ? { start: toDbTime(dayStart(onDay)), end: toDbTime(dayStart(onDay, 1)) } : { start: periodStart(daysBack), end: NO_END }),
+    [onDay, daysBack],
+  );
+  const c = useCosts(start, end);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const max = Math.max(1, ...c.byType.map((x) => x.amount));
@@ -51,12 +59,17 @@ export function CostsScreen({ onBack, onMessage }: { onBack: () => void; onMessa
           <button className="back-button" onClick={onBack} aria-label={t('Back')}>‹</button>
           {t('Costs')}
         </h1>
-        <div className="hero-seg">
+        <div className={pickedDay ? 'hero-seg four' : 'hero-seg'}>
           {PERIODS.map((p) => (
             <button key={p.id} className={p.id === periodId ? 'active' : ''} onClick={() => setPeriodId(p.id)}>
               {t(p.label)}
             </button>
           ))}
+          {pickedDay && (
+            <button className={periodId === 'day' ? 'active' : ''} onClick={() => setPeriodId('day')}>
+              {formatDay(pickedDay)}
+            </button>
+          )}
         </div>
         <div className="today costs-today">
           <div>
@@ -102,7 +115,7 @@ export function CostsScreen({ onBack, onMessage }: { onBack: () => void; onMessa
           )}
         </div>
 
-        <FoodCheck menu={c.food} bought={c.foodBought} />
+        <FoodCheck menu={c.food} bought={c.foodBought} fewDays={periodId === 'today' || periodId === 'day'} />
 
         {days.map(({ day, lines }) => (
           <div key={day.toISOString()}>
@@ -138,14 +151,15 @@ export function CostsScreen({ onBack, onMessage }: { onBack: () => void; onMessa
         {c.lines.length > 0 && <p className="sheet-note center">{t('Tap a cost to see it all, change it or remove it.')}</p>}
       </div>
 
-      {adding && <CostSheet onClose={() => setAdding(false)} onSaved={onMessage} />}
+      {adding && <CostSheet startDay={onDay || undefined} onClose={() => setAdding(false)} onSaved={onMessage} />}
       {openId && <CostDetail id={openId} onClose={() => setOpenId(null)} onMessage={onMessage} />}
     </div>
   );
 }
 
 // The menu says what food should have cost; the market says what it really cost.
-function FoodCheck({ menu, bought }: { menu: number; bought: number }) {
+// On one day alone, a sack of rice for the whole month is not a warning yet.
+function FoodCheck({ menu, bought, fewDays }: { menu: number; bought: number; fewDays: boolean }) {
   const diff = bought - menu;
   const pct = menu > 0 ? Math.round((Math.abs(diff) / menu) * 100) : 0;
   return (
@@ -162,9 +176,9 @@ function FoodCheck({ menu, bought }: { menu: number; bought: number }) {
       {bought === 0 ? (
         <p className="sheet-note">{t('Write down market shopping as Market / food to compare it with the menu.')}</p>
       ) : menu > 0 && pct > 5 && diff > 0 ? (
-        <div className="check-box warn">
-          <strong>⚠️ {t('{money} more than the menu ({pct}%)', { money: moneyNumber(diff), pct })}</strong>
-          <small>{t('Check for waste, free meals, or market prices that went up. Then fix the dish costs on the Menu tab.')}</small>
+        <div className={fewDays ? 'check-box' : 'check-box warn'}>
+          <strong>{fewDays ? '' : '⚠️ '}{t('{money} more than the menu ({pct}%)', { money: moneyNumber(diff), pct })}</strong>
+          <small>{fewDays ? t('One day’s shopping can be food for many days. Look at 7 or 30 days to compare.') : t('Check for waste, free meals, or market prices that went up. Then fix the dish costs on the Menu tab.')}</small>
         </div>
       ) : menu > 0 && pct > 5 ? (
         <div className="check-box">
@@ -188,6 +202,7 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
   );
   const { types } = useCostTypes();
   const [changing, setChanging] = useState(false);
+  const [payBy, setPayBy] = useState('cash');
   const busy = useBusy();
   const cost = data[0];
   if (!cost) return null;
@@ -202,6 +217,12 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
       onClose();
     });
   }
+
+  const payNow = () =>
+    busy.run(async () => {
+      await payOwedCost(id, payBy);
+      onMessage(t('{name} saved · {money}', { name: typeName(ty), money: formatMoney(cost.amount) }));
+    });
 
   if (changing) return <CostSheet cost={{ ...cost, type: ty?.id ?? cost.type }} onClose={onClose} onSaved={onMessage} />;
   return createPortal(
@@ -220,10 +241,19 @@ function CostDetail({ id, onClose, onMessage }: { id: string; onClose: () => voi
           {cost.qty ? <Row label={t('How much')} value={qtyText(cost.qty, cost.unit_price, ty?.unit)} /> : null}
           {cost.paid_to && <Row label={t('Paid to')} value={cost.paid_to} />}
           <Row label={t('Day')} value={`${formatDay(when)} · ${clock(when)}`} />
-          <Row label={t('Paid from')} value={paidFromText(cost.paid_by)} />
+          <Row label={t('Paid from')} value={[paidFromText(cost.paid_by), cost.paid_at && t('Paid {day}', { day: formatDay(parseDbTime(cost.paid_at)) })].filter(Boolean).join(' · ')} />
           {cost.note && <Row label={t('Note')} value={cost.note} />}
           {cost.staff_name && <Row label={t('Written by')} value={staffName(cost.staff_name)} />}
         </div>
+        {cost.paid_by === 'owed' && (
+          <>
+            <h3>{t('Pay now')}</h3>
+            <PayMethodPicker value={payBy} onPick={setPayBy} />
+            <button className="primary-button" disabled={busy.busy} onClick={payNow}>
+              {t('Save payment')} · {formatMoney(cost.amount)}
+            </button>
+          </>
+        )}
         {cost.photo && (
           <>
             <h3>📎 {t('Receipt photo')}</h3>

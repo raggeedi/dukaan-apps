@@ -62,6 +62,63 @@ test('restaurant costs: own type, details, monthly rent, change and remove', asy
   expect(errors).toEqual([]);
 });
 
+test('a cost that was owed leaves the drawer when it is paid; Pay now asks where the money came from', async ({ page }) => {
+  const errors = await openApp(page);
+  await makeRestaurant(page);
+  const openSummary = async () => {
+    await tab(page, 'Report');
+    await page.getByRole('button', { name: /Today's summary/ }).click();
+  };
+  const taken = page.locator('.summary-portal .history-row', { hasText: 'Taken from the drawer for costs' });
+
+  // Picking another type replaces what the first one filled in.
+  await page.getByRole('button', { name: /Monthly costs/ }).click();
+  await page.locator('.cost-types .cost-row', { hasText: 'Rent' }).locator('.cost-row-text').click();
+  await page.locator('.sheet label', { hasText: 'Amount each month' }).locator('input').fill('300000');
+  await page.locator('.sheet label', { hasText: 'Paid to' }).locator('input').fill('Landlord');
+  await page.getByRole('button', { name: 'Save type' }).click();
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Add a cost/ }).click();
+  await page.locator('.cost-kinds button', { hasText: 'Rent' }).click();
+  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('300000');
+  await page.locator('.cost-kinds button', { hasText: 'Gas / charcoal' }).click();
+  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('');
+  await expect(page.locator('.cost-sheet label', { hasText: 'Paid to' }).locator('input')).toHaveValue('');
+
+  // Charcoal, owed: a cost today, but nothing out of the drawer yet.
+  await page.locator('.cost-sheet .big-input').fill('15000');
+  await page.locator('.cost-sheet .owed').click();
+  await page.getByRole('button', { name: 'Save · UGX 15,000' }).click();
+  await expect(page.locator('.profit-math .math-line', { hasText: 'Costs written down' })).toContainText('15,000');
+  await openSummary();
+  await expect(page.locator('.summary-portal')).toBeVisible();
+  await expect(taken).toHaveCount(0);
+  await page.locator('.summary-portal').getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: /See all costs/ }).click();
+  await page.locator('.cost-row', { hasText: 'charcoal' }).click();
+  await page.getByRole('button', { name: /Save payment · UGX 15,000/ }).click();
+  await expect(page.locator('.cost-detail')).toContainText(/Cash · Paid /);
+  await page.locator('.sheet').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await openSummary();
+  await expect(taken).toContainText('15,000');
+  await page.locator('.summary-portal').getByRole('button', { name: 'Close' }).click();
+
+  // Rent by phone money: paid, and the drawer doesn't change.
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Monthly costs/ }).click();
+  await page.locator('.cost-row', { hasText: 'Rent' }).getByRole('button', { name: 'Pay now' }).click();
+  await expect(page.locator('.cost-sheet .big-input')).toHaveValue('300000');
+  await page.locator('.cost-sheet').getByRole('button', { name: /MTN/ }).click();
+  await page.getByRole('button', { name: 'Save · UGX 300,000' }).click();
+  await expect(page.locator('.cost-row', { hasText: 'Rent' })).toContainText('Paid ');
+  await openSummary();
+  await expect(taken).toContainText('15,000');
+  await expect(taken).not.toContainText('315,000');
+  expect(errors).toEqual([]);
+});
+
 test('waiters and cashiers do not see costs or profit', async ({ page }) => {
   await openApp(page);
   await makeRestaurant(page);

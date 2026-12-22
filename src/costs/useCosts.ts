@@ -29,6 +29,8 @@ export type CostLine = CostRow & { typeId: string; costType: CostType | undefine
 //
 // Food bought at the market is already in the dish costs, so it is not taken
 // off twice: it is shown next to the menu's food cost as a check instead.
+// (Unless no dish on the Menu has a cost: then nothing else takes the food
+// off, so the market shopping is.)
 export function useCosts(start: string, end: string) {
   const { types } = useCostTypes();
   const { data: totals } = useQuery<{ sales: number; food: number }>(
@@ -46,21 +48,28 @@ export function useCosts(start: string, end: string) {
     [start, end],
   );
   const lost = useFoodLost(start, end);
+  const { data: known } = useQuery<{ first: string | null; dish_costs: number }>(
+    `SELECT (SELECT MIN(at) FROM (SELECT MIN(datetime(created_at)) AS at FROM sales
+                                  UNION ALL SELECT MIN(datetime(created_at)) FROM expenses)) AS first,
+            EXISTS (SELECT 1 FROM products WHERE cost_price > 0 AND archived_at IS NULL) AS dish_costs`,
+  );
 
   const lines: CostLine[] = rows.map((r) => {
-    const typeId = typeIdOf(r.type, r.note);
-    return { ...r, typeId, costType: types.find((ty) => ty.id === typeId) };
+    // A type this phone doesn't know (made on another phone, not here yet) counts as Other.
+    const wanted = typeIdOf(r.type, r.note);
+    const costType = types.find((ty) => ty.id === wanted) ?? types.find((ty) => ty.id === 'other');
+    return { ...r, typeId: costType?.id ?? 'other', costType };
   });
   const sum = (list: CostLine[]) => list.reduce((total, l) => total + l.amount, 0);
   const sales = totals[0]?.sales ?? 0;
   const food = Math.round(totals[0]?.food ?? 0);
   const spent = sum(lines);
   const foodBought = sum(lines.filter((l) => l.costType?.food));
-  const spreadPaid = sum(lines.filter((l) => !l.costType?.food && isSpread(l.costType)));
-  const counted = spent - foodBought - spreadPaid;
-  const days = daysIn(start, end);
+  const foodInDishes = food > 0 || !!known[0]?.dish_costs;
+  const takenOff = (ty: CostType | undefined) => !isSpread(ty) && !(ty?.food && foodInDishes);
+  const counted = sum(lines.filter((l) => takenOff(l.costType)));
+  const days = daysIn(start, end, known[0]?.first ?? null);
   const share = monthlyShare(types, days);
-  const cashSpent = sum(lines.filter((l) => l.paid_by === 'cash'));
   const profit = sales - food - lost - counted - share;
 
   // Totals per type, biggest first, for "Where the money went".
@@ -69,5 +78,7 @@ export function useCosts(start: string, end: string) {
     .filter((x) => x.amount > 0)
     .sort((a, b) => b.amount - a.amount);
 
-  return { types, lines, sales, food, lost, spent, foodBought, spreadPaid, counted, share, days, cashSpent, profit, byType };
+  const countedTypes = byType.filter((x) => takenOff(x.type)); // the ones that make up `counted`
+
+  return { types, lines, sales, food, lost, spent, foodBought, foodInDishes, counted, countedTypes, share, days, profit, byType };
 }

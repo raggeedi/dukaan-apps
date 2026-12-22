@@ -90,10 +90,14 @@ async function addLines(tx: Transaction, orderId: string, lines: CartLine[]) {
 }
 
 // + on a line of the order.
-export async function addMore(item: { id: string; order_id: string; qty: number }, qty: number) {
+// (The amount is read again inside the write, here and below: the screen may
+// be a moment behind a quick second tap or another waiter's change.)
+export async function addMore(item: { id: string; order_id: string }, qty: number) {
   await db.writeTransaction(async (tx) => {
     await mustBeOpen(tx, item.order_id);
-    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ? AND removed_at IS NULL', [roundQty(item.qty + qty), item.id]);
+    const now = await itemNow(tx, item.id);
+    if (!now || now.removed_at) return;
+    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(now.qty + qty), item.id]);
   });
 }
 
@@ -101,18 +105,20 @@ export async function addMore(item: { id: string; order_id: string; qty: number 
 // is crossed out. Part of it: the line keeps the rest, and a new crossed-out
 // line holds what was taken off.
 export async function removeFromOrder(item: OrderLine, qty: number, reason: RemoveReason) {
-  const take = roundQty(Math.min(qty, item.qty));
-  if (take <= 0) return;
   await db.writeTransaction(async (tx) => {
     await mustBeOpen(tx, item.order_id);
-    if (take >= item.qty) {
+    const now = await itemNow(tx, item.id);
+    if (!now || now.removed_at) return; // already taken off
+    const take = roundQty(Math.min(qty, now.qty));
+    if (take <= 0) return;
+    if (take >= now.qty) {
       await tx.execute(
         "UPDATE order_items SET removed_at = datetime('now'), removed_reason = ?, removed_by = ? WHERE id = ? AND removed_at IS NULL",
         [reason, currentStaffId(), item.id],
       );
       return;
     }
-    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(item.qty - take), item.id]);
+    await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(now.qty - take), item.id]);
     await tx.execute(
       `INSERT INTO order_items (id, shop_id, order_id, product_id, qty, unit_price, staff_id, created_at,
          removed_at, removed_reason, removed_by)
@@ -127,12 +133,14 @@ export async function removeFromOrder(item: OrderLine, qty: number, reason: Remo
 export async function undoRemove(item: OrderLine) {
   await db.writeTransaction(async (tx) => {
     await mustBeOpen(tx, item.order_id);
+    const now = await itemNow(tx, item.id);
+    if (!now?.removed_at) return; // a second tap on Undo: it is already back
     const same = await tx.getOptional<{ id: string; qty: number }>(
       'SELECT id, qty FROM order_items WHERE order_id = ? AND product_id = ? AND unit_price = ? AND removed_at IS NULL',
       [item.order_id, item.product_id, item.unit_price],
     );
     if (same) {
-      await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(same.qty + item.qty), same.id]);
+      await tx.execute('UPDATE order_items SET qty = ? WHERE id = ?', [roundQty(same.qty + now.qty), same.id]);
       await tx.execute('DELETE FROM order_items WHERE id = ?', [item.id]);
     } else {
       await tx.execute('UPDATE order_items SET removed_at = NULL, removed_reason = NULL, removed_by = NULL WHERE id = ?', [item.id]);
@@ -182,6 +190,10 @@ export const closeAsPaid = (orderId: string, total: number) => async (tx: Transa
   if (live.reduce((sum, i) => sum + lineTotal(i.qty, i.unit_price), 0) !== total) throw new OrderChangedError();
   await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);
 };
+
+// A line of an order as it is in the database right now.
+const itemNow = (tx: Transaction, id: string) =>
+  tx.getOptional<{ qty: number; removed_at: string | null }>('SELECT qty, removed_at FROM order_items WHERE id = ?', [id]);
 
 // Another waiter may have paid or cancelled it a moment ago (on this phone,
 // or synced from theirs).

@@ -230,6 +230,13 @@ describe('a cashier (worker logged in on their own phone)', () => {
     expect(await as(cashierA, 'delete from expenses where id = $1 returning id', [e])).toEqual([]);
   });
 
+  it('cannot read costs (salaries, rent, who was paid); the owner can', async () => {
+    const e = id();
+    await as(ownerA, `insert into expenses (id, shop_id, type, amount, paid_to) values ($1, $2, 'staff', 300000, 'Cabdi')`, [e, shopA]);
+    expect(await as(cashierA, 'select * from expenses')).toEqual([]);
+    expect(await as(ownerA, 'select paid_to from expenses where id = $1', [e])).toEqual([{ paid_to: 'Cabdi' }]);
+  });
+
   it("cannot read the restaurant's cost types (rent, salaries)", async () => {
     await as(ownerA, `update shops set cost_types = '[{"id":"rent","price":900000}]' where id = $1`, [shopA]);
     await expect(as(cashierA, 'select cost_types from shops where id = $1', [shopA])).rejects.toThrow(/permission denied/);

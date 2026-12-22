@@ -40,23 +40,33 @@ export type EditCost = {
   paid_by: string | null;
   note: string | null;
   photo: string | null;
+  paid_at: string | null;
   created_at: string;
 };
 
 // "Add a cost" (or change one): the type, how much at what price, who was
 // paid, which day, paid from where (or owed), a note and a receipt photo.
-export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose: () => void; onSaved?: (text: string) => void }) {
-  const { types } = useCostTypes();
+// `startType`: the type already picked ("Pay now" on a monthly cost).
+// `startDay`: the day it starts on (a day picked on the Report), else today.
+type CostSheetProps = {
+  cost?: EditCost;
+  startType?: CostType;
+  startDay?: Date;
+  onClose: () => void;
+  onSaved?: (text: string) => void;
+};
+export function CostSheet({ cost, startType, startDay, onClose, onSaved }: CostSheetProps) {
+  const { types, loaded } = useCostTypes();
   const shown = types.filter((ty) => !ty.hidden || ty.id === cost?.type);
-  const [typeId, setTypeId] = useState(cost?.type ?? '');
+  const [typeId, setTypeId] = useState(cost?.type ?? startType?.id ?? '');
   const [qty, setQty] = useState(cost?.qty ? String(cost.qty) : '');
   const [price, setPrice] = useState(cost?.unit_price ? fromMinor(cost.unit_price) : '');
-  const [amount, setAmount] = useState(cost ? fromMinor(cost.amount) : '');
-  const [paidTo, setPaidTo] = useState(cost?.paid_to ?? '');
+  const [amount, setAmount] = useState(fromMinor(cost ? cost.amount : startType?.price));
+  const [paidTo, setPaidTo] = useState(cost?.paid_to ?? startType?.seller ?? '');
   const [paidBy, setPaidBy] = useState(cost?.paid_by ?? 'cash');
   const [note, setNote] = useState(cost?.note ?? '');
   const [photo, setPhoto] = useState<string | null>(cost?.photo ?? null);
-  const [day, setDay] = useState(() => dayKey(cost ? parseDbTime(cost.created_at) : new Date()));
+  const [day, setDay] = useState(() => dayKey(cost ? parseDbTime(cost.created_at) : (startDay ?? new Date())));
   const [newType, setNewType] = useState(false);
   const [problem, setProblem] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -65,6 +75,7 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
 
   // How much × price each = the amount (the amount can still be typed over).
   const counted = ty?.unit || qty !== '';
+  const timesPrice = Number(qty) > 0 && toMinor(price) > 0 ? fromMinor(Math.round(Number(qty) * toMinor(price))) : '';
   function changeQty(nextQty: string, nextPrice: string) {
     setQty(nextQty);
     setPrice(nextPrice);
@@ -75,11 +86,19 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
   function pickType(next: CostType) {
     setTypeId(next.id);
     if (cost) return; // changing a cost keeps what was typed
-    if (!paidTo && next.seller) setPaidTo(next.seller);
-    if (next.monthly) {
-      if (next.price && !amount) setAmount(fromMinor(next.price));
-    } else if (next.price && next.unit) {
-      changeQty(qty, fromMinor(next.price));
+    // What the type picked before filled in is replaced (Rent's 900,000 and
+    // landlord must not stay on Charcoal); what the owner typed is kept.
+    const filledPrice = ty?.price ? fromMinor(ty.price) : '';
+    const nextPrice = fromMinor(next.price);
+    const filledAmount = amount === '' || amount === filledPrice || amount === timesPrice;
+    if (paidTo === '' || paidTo === ty?.seller) setPaidTo(next.seller);
+    if (next.unit && !next.monthly) {
+      if (filledAmount) setAmount('');
+      changeQty(qty, price === '' || price === filledPrice ? nextPrice : price);
+    } else {
+      setQty('');
+      setPrice('');
+      if (filledAmount) setAmount(nextPrice);
     }
   }
 
@@ -101,7 +120,8 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
           type: typeId,
           amount: minor,
           qty: Number(qty) > 0 ? Number(qty) : null,
-          unitPrice: Number(qty) > 0 && toMinor(price) > 0 ? toMinor(price) : null,
+          // Another amount typed over it (a lower price agreed): "4 kg × 12,000" would no longer be true.
+          unitPrice: timesPrice !== '' && toMinor(timesPrice) === minor ? toMinor(price) : null,
           paidTo,
           paidBy,
           note,
@@ -116,6 +136,8 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
       }
     });
 
+  // The saved types first: a type tapped before they are read would fill in nothing.
+  if (!loaded) return null;
   return createPortal(
     <>
     <div className="sheet-backdrop" onClick={onClose}>
@@ -165,18 +187,18 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
             onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
           />
         </label>
-        {counted && Number(qty) > 0 && toMinor(price) > 0 && (
+        {counted && timesPrice !== '' && toMinor(timesPrice) === minor && (
           <p className="hint">= {qtyText(Number(qty), toMinor(price), ty?.unit)}</p>
         )}
 
         <div className="form-row">
           <label>
             {t('Paid to')}
-            <input value={paidTo} placeholder={t('e.g. Xaliimo, meat stall')} onChange={(e) => setPaidTo(e.target.value)} />
+            <input value={paidTo} maxLength={150} placeholder={t('e.g. Xaliimo, meat stall')} onChange={(e) => setPaidTo(e.target.value)} />
           </label>
           <label>
             {t('Day')}
-            <input type="date" value={day} max={dayKey(new Date())} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <input type="date" value={day} max={dayKey(new Date())} onChange={(e) => e.target.value && setDay(e.target.value > dayKey(new Date()) ? dayKey(new Date()) : e.target.value)} />
           </label>
         </div>
 
@@ -189,7 +211,7 @@ export function CostSheet({ cost, onClose, onSaved }: { cost?: EditCost; onClose
 
         <label>
           {t('Note (you can leave it)')}
-          <input value={note} onChange={(e) => setNote(e.target.value)} />
+          <input value={note} maxLength={400} onChange={(e) => setNote(e.target.value)} />
         </label>
 
         <input ref={fileInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => gotPhoto(e.target.files?.[0])} />
@@ -286,7 +308,7 @@ export function CostTypeSheet({
         {!builtin && (
           <label>
             {t('Name')}
-            <input value={name} placeholder={t('e.g. Camel meat, Boda delivery')} onChange={(e) => setName(e.target.value)} autoFocus={!type} />
+            <input value={name} maxLength={40} placeholder={t('e.g. Camel meat, Boda delivery')} onChange={(e) => setName(e.target.value)} autoFocus={!type} />
           </label>
         )}
         {nameTaken && <p className="form-warning">{t('There is already a type with this name.')}</p>}
@@ -332,7 +354,7 @@ export function CostTypeSheet({
           </label>
           <label>
             {monthly ? t('Paid to') : t('Usual seller')}
-            <input value={seller} onChange={(e) => setSeller(e.target.value)} />
+            <input value={seller} maxLength={60} onChange={(e) => setSeller(e.target.value)} />
           </label>
         </div>
         {monthly && <p className="hint">{t('Each day carries 1/30 of it, so the day you pay does not look like a loss.')}</p>}

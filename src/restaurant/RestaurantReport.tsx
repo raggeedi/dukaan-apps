@@ -15,7 +15,7 @@ export function RestaurantReport({ start, end, onSeeCosts }: Props) {
   const c = useCosts(start, end);
   if (!isOwner) return null;
   // Costs taken off profit, by type: "Gas / charcoal 30,000 · Other 5,000".
-  const counted = c.byType.filter((x) => !x.type.food && !(x.type.monthly && (x.type.price ?? 0) > 0 && !x.type.hidden));
+  const counted = c.countedTypes;
 
   return (
     <>
@@ -29,7 +29,7 @@ export function RestaurantReport({ start, end, onSeeCosts }: Props) {
           <span>{t('Food cost (from your menu)')}</span>
           <strong className="c-neg">− {moneyNumber(c.food)}</strong>
         </div>
-        {c.foodBought > 0 && (
+        {c.foodBought > 0 && c.foodInDishes && (
           <div className="math-line soft">
             <span>
               {t('Market shopping: {money}', { money: moneyNumber(c.foodBought) })}

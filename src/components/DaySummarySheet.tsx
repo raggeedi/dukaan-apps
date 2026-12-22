@@ -53,7 +53,8 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   );
   // Restaurant: costs paid in cash came out of the drawer (see src/costs/).
   const { data: spentRows } = useQuery<{ cash: number }>(
-    `SELECT COALESCE(SUM(amount), 0) AS cash FROM expenses WHERE paid_by = 'cash' AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
+    `SELECT COALESCE(SUM(amount), 0) AS cash FROM expenses
+     WHERE paid_by = 'cash' AND datetime(COALESCE(paid_at, created_at)) >= ? AND datetime(COALESCE(paid_at, created_at)) < ?`,
     [start, end],
   );
   const costs = useCosts(start, end);

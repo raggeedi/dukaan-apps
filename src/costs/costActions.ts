@@ -1,6 +1,6 @@
 import { useQuery } from '@powersync/react';
 import { currentStaffId, db, shopId } from '../db/database';
-import { changeCostTypes, readCostTypes, type CostType } from './costTypes';
+import { changeCostTypes, readCostTypes } from './costTypes';
 import { dayStart, sameDay, toDbTime } from '../lib/dates';
 
 // Every write for costs. Like the rest of the app it goes to the phone's own
@@ -34,10 +34,16 @@ function timeFor(day: Date, keep?: string | null): string {
 export async function saveCost(c: CostInput) {
   const values = [c.type, c.amount, c.qty, c.unitPrice, c.paidTo.trim() || null, c.paidBy, c.note.trim() || null, c.photo];
   if (c.id) {
-    const old = await db.getOptional<{ created_at: string }>('SELECT created_at FROM expenses WHERE id = ?', [c.id]);
+    const old = await db.getOptional<{ created_at: string; paid_by: string | null; paid_at: string | null }>(
+      'SELECT created_at, paid_by, paid_at FROM expenses WHERE id = ?',
+      [c.id],
+    );
+    // It was owed and is paid now: the money leaves the drawer today.
+    const paidAt = c.paidBy === 'owed' ? null : old?.paid_by === 'owed' ? toDbTime(new Date()) : (old?.paid_at ?? null);
     await db.execute(
-      `UPDATE expenses SET type = ?, amount = ?, qty = ?, unit_price = ?, paid_to = ?, paid_by = ?, note = ?, photo = ?, created_at = ? WHERE id = ?`,
-      [...values, timeFor(c.day, old?.created_at), c.id],
+      `UPDATE expenses SET type = ?, amount = ?, qty = ?, unit_price = ?, paid_to = ?, paid_by = ?, note = ?, photo = ?,
+         created_at = ?, paid_at = ? WHERE id = ?`,
+      [...values, timeFor(c.day, old?.created_at), paidAt, c.id],
     );
   } else {
     await db.execute(
@@ -52,19 +58,18 @@ export async function removeCost(id: string) {
   await db.execute('DELETE FROM expenses WHERE id = ?', [id]);
 }
 
-// "Pay now" on a monthly cost: writes down this month's payment.
-export async function payMonthly(ty: CostType) {
-  await saveCost({
-    type: ty.id, amount: ty.price ?? 0, qty: null, unitPrice: null, paidTo: ty.seller, paidBy: 'cash', note: '', photo: null, day: new Date(),
-  });
+// A cost that was owed is paid now. It stays on its own day (that day's
+// profit), but the money comes out of the drawer today.
+export async function payOwedCost(id: string, paidBy: string) {
+  await db.execute("UPDATE expenses SET paid_by = ?, paid_at = datetime('now') WHERE id = ? AND paid_by = 'owed'", [paidBy, id]);
 }
 
 // Every cost type of this shop, and a way to change them. Redraws by itself
 // when another phone changes them.
 export function useCostTypes() {
-  const { data } = useQuery<{ cost_types: string | null }>('SELECT cost_types FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
+  const { data, isLoading } = useQuery<{ cost_types: string | null }>('SELECT cost_types FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const types = readCostTypes(data[0]?.cost_types);
-  return { types, change: changeCostTypes };
+  return { types, loaded: !isLoading, change: changeCostTypes };
 }
 
 // A receipt photo, made small before saving (at most 640 px on its long

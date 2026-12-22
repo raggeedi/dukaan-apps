@@ -2,6 +2,7 @@
 -- Run it after the other migrations, the same way (SQL editor → paste → Run).
 -- Run it BEFORE the new app version goes live: the new app sends these
 -- columns, and without them its costs can't go up.
+-- Safe to run again (if you ran an earlier copy of this file, run this one too).
 
 -- 1. Each cost keeps its details: the type, "4 kg × 12,000", who was paid
 --    and a small photo of the receipt.
@@ -10,6 +11,8 @@ alter table public.expenses add column if not exists qty        numeric(12, 4);
 alter table public.expenses add column if not exists unit_price integer;
 alter table public.expenses add column if not exists paid_to    text;
 alter table public.expenses add column if not exists photo      text;
+--    When a cost that was owed got paid (the money left the drawer that day).
+alter table public.expenses add column if not exists paid_at    timestamptz;
 alter table public.expenses drop constraint if exists expenses_photo_small;
 alter table public.expenses add constraint expenses_photo_small check (photo is null or length(photo) < 300000);
 alter table public.expenses drop constraint if exists expenses_text_small;
@@ -37,3 +40,11 @@ begin
   where table_schema = 'public' and table_name = 'shops' and column_name <> 'cost_types';
   execute format('grant select (%s) on public.shops to authenticated', cols);
 end $$;
+
+-- 4. The costs themselves (salaries, rent, who was paid, receipts) are read by
+--    the owner only. A worker's phone gets just the amount and time of costs
+--    paid in cash, through PowerSync (powersync/sync-config.yaml).
+drop policy if exists "members read expenses" on public.expenses;
+drop policy if exists "owner reads expenses" on public.expenses;
+create policy "owner reads expenses" on public.expenses
+  for select using (public.is_shop_owner(shop_id));

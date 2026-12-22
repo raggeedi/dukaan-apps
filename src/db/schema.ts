@@ -243,7 +243,8 @@ const order_items = new Table(
 );
 
 // Restaurant costs (market, charcoal, rent, staff pay ...), for the profit.
-// See src/costs/. Only the owner writes and sees them.
+// See src/costs/. Only the owner writes and sees them; a worker's own phone
+// gets just the amount and time of costs paid in cash, for "Cash in hand".
 const expenses = new Table({
   shop_id: column.text,
   // The type of cost: 'market', 'charcoal', 'rent' ... or one of the owner's
@@ -257,6 +258,9 @@ const expenses = new Table({
   note: column.text,
   // 'cash', 'mtn' ... (where the money came from) or 'owed' (not paid yet).
   paid_by: column.text,
+  // When a cost that was 'owed' got paid: the money left the drawer then, not
+  // on the day of the cost. Empty when it was paid on the day itself.
+  paid_at: column.text,
   photo: column.text, // the receipt, a small JPEG as a data: URL
   staff_id: column.text,
   created_at: column.text,

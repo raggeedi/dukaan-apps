@@ -447,8 +447,6 @@ export const SO = {
   "Water / power": "Biyo / koronto",
   "What for?": "Maxaa loo isticmaalay?",
   "Amount": "Lacagta",
-  "{n} dish sold had no cost, so it is not in the profit. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash ma lahayn, markaa kuma jirto faa'iidada. Kharashka ku dar bogga Cuntada.",
-  "{n} dishes sold had no cost, so they are not in the profit. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash ma lahayn, markaa kuma jiraan faa'iidada. Kharashka ku dar bogga Cuntada.",
   "Grow your business": "Kobci ganacsigaaga",
   "plate": "saxan",
   "A quarter less": "Rubuc ka yar",
@@ -927,4 +925,9 @@ export const SO = {
   "{name} saved · {money}": "{name} waa la kaydiyay · {money}",
   "{n} of your own + ready-made": "{n} kuwaaga ah + kuwa diyaarka ah",
   "{n} written down": "{n} la qoray",
+  "One day’s shopping can be food for many days. Look at 7 or 30 days to compare.": "Suuqa hal maalin wuxuu noqon karaa cunto maalmo badan. Eeg 7 ama 30 maalmood si aad u barbardhigto.",
+  "You lost money": "Waad khasaartay",
+  "No dish on the Menu has a cost yet, so market shopping is taken off the profit instead.": "Weli cuntooyinka liiska midna kharash ma laha, markaa lacagta suuqa ayaa laga jaraa faa'iidada.",
+  "{n} dish sold has no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash kuma laha liiska, markaa faa'iidada dhabta ahi way ka yar tahay tan. Kharashka ku dar bogga Cuntada.",
+  "{n} dishes sold have no cost on the Menu, so the real profit is lower than this. Add the cost on the Menu tab.": "{n} cunto oo la iibiyay kharash kuma laha liiska, markaa faa'iidada dhabta ahi way ka yar tahay tan. Kharashka ku dar bogga Cuntada.",
 } as const;

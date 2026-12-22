@@ -120,12 +120,18 @@ export const DAYS_IN_MONTH = 30;
 
 // How many days a report period covers: Today = 1, 7 days = 7, a picked day = 1.
 // The period runs from `start` to `end` (or to the end of today).
-export function daysIn(start: string, end: string, now = new Date()): number {
-  const from = new Date(start.replace(' ', 'T') + 'Z');
+// `first` is when the restaurant's first sale or cost was written: days before
+// it don't count, so a restaurant that started 3 days ago carries 3 days of
+// rent under "30 days", not a whole month. Nothing written yet: 0 days.
+export function daysIn(start: string, end: string, first: string | null, now = new Date()): number {
+  if (!first) return 0;
+  const opened = new Date(first.replace(' ', 'T').replace(/Z$/, '') + 'Z');
+  opened.setHours(0, 0, 0, 0);
+  const from = new Date(Math.max(new Date(start.replace(' ', 'T') + 'Z').getTime(), opened.getTime()));
   const midnight = new Date(now);
   midnight.setHours(24, 0, 0, 0);
   const endDate = end.startsWith('9999') ? midnight : new Date(end.replace(' ', 'T') + 'Z');
-  return Math.max(1, Math.round((Math.min(endDate.getTime(), midnight.getTime()) - from.getTime()) / 86_400_000));
+  return Math.max(0, Math.round((Math.min(endDate.getTime(), midnight.getTime()) - from.getTime()) / 86_400_000));
 }
 
 export const monthlyShare = (types: CostType[], days: number) => Math.round((monthlyTotal(types) * days) / DAYS_IN_MONTH);

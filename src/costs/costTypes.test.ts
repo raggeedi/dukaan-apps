@@ -54,8 +54,14 @@ describe('monthly costs', () => {
       const d = new Date(2026, 11, 22 - daysBack);
       return d.toISOString().slice(0, 19).replace('T', ' ');
     };
-    expect(daysIn(midnight(0), '9999-12-31', now)).toBe(1);
-    expect(daysIn(midnight(6), '9999-12-31', now)).toBe(7);
-    expect(daysIn(midnight(3), midnight(2), now)).toBe(1); // a day picked on the calendar
+    const longAgo = midnight(200);
+    expect(daysIn(midnight(0), '9999-12-31', longAgo, now)).toBe(1);
+    expect(daysIn(midnight(6), '9999-12-31', longAgo, now)).toBe(7);
+    expect(daysIn(midnight(3), midnight(2), longAgo, now)).toBe(1); // a day picked on the calendar
+    // A restaurant that started 2 days ago at noon: 3 days of rent, not 30.
+    const started = new Date(2026, 11, 20, 12, 0).toISOString().slice(0, 19).replace('T', ' ');
+    expect(daysIn(midnight(29), '9999-12-31', started, now)).toBe(3);
+    expect(daysIn(midnight(5), midnight(4), started, now)).toBe(0); // a day before it started
+    expect(daysIn(midnight(29), '9999-12-31', null, now)).toBe(0); // nothing written yet
   });
 });
