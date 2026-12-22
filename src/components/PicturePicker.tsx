@@ -1,4 +1,6 @@
 import { shownEmoji } from '../lib/emoji';
+import { foodPhotoData } from '../lib/foodPhotos';
+import { SHOP_PHOTOS, isAlwaysPhoto } from '../lib/shopPhotos';
 import { FoodPhotoGrid } from './FoodPhotos';
 import { useRef, useState } from 'react';
 import { t, type Text } from '../i18n/i18n';
@@ -37,7 +39,8 @@ type Props = {
   onClose: () => void;
 };
 
-// "Choose a picture": take a photo of the item, or tap an emoji.
+// "Choose a picture": take a photo of the item, or tap a ready-made picture
+// or an emoji.
 export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }: Props) {
   const fileBox = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState(false);
@@ -71,6 +74,26 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
           📷 {hasPhoto ? t('Take a new photo') : t('Take a photo')}
         </button>
         {photoError && <p className="form-warning">{t('Could not open this photo. Try another one, or pick a picture below.')}</p>}
+        {SHOP_PHOTOS.map((g) => (
+          <div key={g.title}>
+            <h3>{t(g.title)}</h3>
+            <div className="food-photo-grid">
+              {g.photos.map((p) => (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={async () => {
+                    onPhoto(await foodPhotoData(p.url));
+                    onClose();
+                  }}
+                >
+                  <img src={p.url} alt="" loading="lazy" />
+                  <small>{t(p.label)}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         <h3>{t('Food photos')}</h3>
         <FoodPhotoGrid
           onPick={(d) => {
@@ -83,7 +106,7 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
           <div key={g.title}>
             <h3>{t(g.title)}</h3>
             <div className="emoji-grid">
-              {split(g.emojis).filter((e) => shownEmoji(e) === e).map((e) => (
+              {split(g.emojis).filter((e) => shownEmoji(e) === e && !isAlwaysPhoto(e)).map((e) => (
                 <button
                   type="button"
                   key={e}

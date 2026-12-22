@@ -1,4 +1,4 @@
-import { shownEmoji } from '../lib/emoji';
+import { InlinePic } from '../components/ProductPic';
 import { staffName } from '../lib/staffName';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
@@ -36,6 +36,7 @@ type TopRow = {
   product_id: string;
   name: string;
   emoji: string | null;
+  photo: string | null;
   unit: string | null;
   qty: number;
   amount: number;
@@ -179,7 +180,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
 
   // 4. The five products that brought in the most money.
   const { data: top } = useQuery<TopRow>(
-    `SELECT i.product_id, p.name, p.emoji, p.unit, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
+    `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
@@ -395,7 +396,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
           {top.map((seller) => (
             <div className="method-row" key={seller.product_id}>
               <span>
-                {shownEmoji(seller.emoji)} {foodName(seller.name)}
+                <InlinePic product={seller} /> {foodName(seller.name)}
               </span>
               <div className="bar">
                 <div className="bar-fill top" style={{ width: `${(seller.amount / topMax) * 100}%` }} />

@@ -127,7 +127,7 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
 
         <button type="button" className="pic-row" onClick={() => setPicking('picture')}>
           <span className="pic-wrap">
-            <ProductPic product={{ emoji, photo }} />
+            <ProductPic product={{ name, emoji, photo }} />
             <em>✏️</em>
           </span>
           <span>

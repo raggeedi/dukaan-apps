@@ -1,4 +1,4 @@
-import { shownEmoji } from '../lib/emoji';
+import { InlinePic } from './ProductPic';
 import { staffName } from '../lib/staffName';
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,7 +18,7 @@ import { useCosts } from '../costs/useCosts';
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
 type StaffRow = { staff_id: string | null; name: string | null; count: number; amount: number };
-type ItemRow = { product_id: string; name: string; emoji: string | null; unit: string | null; qty: number };
+type ItemRow = { product_id: string; name: string; emoji: string | null; photo: string | null; unit: string | null; qty: number };
 
 // "Today's summary" (or any day picked on the calendar): one page for the end of the day, to read, share on
 // WhatsApp or print. Everything comes from this phone's data, so it works offline.
@@ -74,7 +74,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     [start, end],
   );
   const { data: items } = useQuery<ItemRow>(
-    `SELECT i.product_id, p.name, p.emoji, p.unit, SUM(i.qty) AS qty
+    `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty
      FROM sale_items i
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
@@ -228,7 +228,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
         {items.map((i) => (
           <div className="history-row" key={i.product_id}>
             <span>
-              {shownEmoji(i.emoji)} {foodName(i.name)}
+              <InlinePic product={i} /> {foodName(i.name)}
             </span>
             <strong>{qtyNice(i.qty, i.unit)}</strong>
           </div>

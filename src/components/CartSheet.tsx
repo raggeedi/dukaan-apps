@@ -1,4 +1,4 @@
-import { shownEmoji } from '../lib/emoji';
+import { InlinePic } from './ProductPic';
 import { foodName } from '../lib/foodNames';
 import type { CartLine } from '../cart/useCart';
 import { formatMoney } from '../lib/money';
@@ -41,7 +41,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
                 ×
               </button>
               <span className="cart-line-name">
-                {line.product.photo ? <img className="inline-photo" src={line.product.photo} alt="" /> : shownEmoji(line.product.emoji)} {foodName(line.product.name)}
+                <InlinePic product={line.product} /> {foodName(line.product.name)}
                 {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
                 {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord(1, line.product.unit)}</small>}
               </span>
