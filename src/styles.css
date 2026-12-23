@@ -1109,3 +1109,14 @@ button:disabled { opacity: 0.45; cursor: default; }
   .order-line:not(.gone) .order-line-total { grid-row: 1; grid-column: 3; }
   .order-line:not(.gone) .remove-line { grid-row: 1; grid-column: 4; }
 }
+
+/* ---------- A new barcode, and searching the pictures ---------- */
+.new-code { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.new-code b { overflow-wrap: anywhere; }
+.new-code p { margin: 0; font-size: 14px; color: var(--mute); }
+.pic-search { width: 100%; margin: 12px 0; }
+.link-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  background: var(--card); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px;
+}
+.link-row b { flex: 1; min-width: 0; overflow-wrap: anywhere; }

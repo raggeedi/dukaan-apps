@@ -103,11 +103,12 @@ test('a barcode scanner on a computer puts the product in the cart', async ({ pa
     await page.keyboard.press('Enter');
   };
   await scan();
-  await expect(page.getByText('No product has barcode 6001234567890')).toBeVisible();
-
-  // Add it as a new product: the scanned code is filled in.
-  await page.getByText('New product').first().click();
+  // No product has it yet: the form opens by itself, with the scanned code filled in.
+  await expect(page.getByText('New barcode 6001234567890')).toBeVisible();
   await page.getByLabel(/Name/).fill('Milk');
+  // The picture comes from the name.
+  await expect(page.locator('.pic-row img')).toHaveAttribute('src', /milk/);
+  await expect(page.getByText('Picked from the name')).toBeVisible();
   await page.locator('.form-row input[type="number"]').first().fill('2000');
   await expect(page.locator('.sheet input[value="6001234567890"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Save product' }).click();
@@ -116,4 +117,22 @@ test('a barcode scanner on a computer puts the product in the cart', async ({ pa
   await scan();
   await expect(page.locator('.cart-bar')).toContainText('1 item');
   await expect(page.locator('.cart-bar')).toContainText('2,000');
+});
+
+test('a scanned barcode can be put on a product already in the list', async ({ page }) => {
+  const errors = await openApp(page);
+  const search = page.getByPlaceholder('Name or barcode');
+  await search.fill('6009998887776');
+  await search.press('Enter');
+  await page.getByRole('button', { name: 'It is already in my list' }).click();
+  await page.getByPlaceholder('Product name').fill('sugar');
+  await page.getByPlaceholder('Product name').press('Enter'); // must not save the form
+  await page.locator('.link-row', { hasText: 'Sugar' }).click();
+  await expect(page.getByText('Barcode saved on Sugar')).toBeVisible();
+  await expect(page.locator('.sheet')).toHaveCount(0);
+
+  await search.fill('6009998887776');
+  await search.press('Enter');
+  await expect(page.locator('.cart-bar')).toContainText('1 item');
+  expect(errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { shownEmoji } from '../lib/emoji';
 import { foodPhotoData } from '../lib/foodPhotos';
-import { SHOP_PHOTOS, isAlwaysPhoto } from '../lib/shopPhotos';
+import { SHOP_PHOTOS, isAlwaysPhoto, searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
 import { FoodPhotoGrid } from './FoodPhotos';
 import { useRef, useState } from 'react';
 import { t, type Text } from '../i18n/i18n';
@@ -44,6 +44,9 @@ type Props = {
 export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }: Props) {
   const fileBox = useRef<HTMLInputElement>(null);
   const [photoError, setPhotoError] = useState(false);
+  const [search, setSearch] = useState('');
+  const searching = search.trim() !== '';
+  const hits = searching ? searchPhotos(search) : [];
 
   async function gotFile(file: File | undefined) {
     if (!file) return;
@@ -57,6 +60,24 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
       if (fileBox.current) fileBox.current.value = ''; // the same photo can be picked again
     }
   }
+
+  const photoGrid = (photos: ShopPhoto[]) => (
+    <div className="food-photo-grid">
+      {photos.map((p) => (
+        <button
+          type="button"
+          key={p.id}
+          onClick={async () => {
+            onPhoto(await foodPhotoData(p.url));
+            onClose();
+          }}
+        >
+          <img src={p.url} alt="" loading="lazy" />
+          <small>{t(p.label)}</small>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="sheet-backdrop top" onClick={onClose}>
@@ -74,54 +95,60 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
           📷 {hasPhoto ? t('Take a new photo') : t('Take a photo')}
         </button>
         {photoError && <p className="form-warning">{t('Could not open this photo. Try another one, or pick a picture below.')}</p>}
-        {SHOP_PHOTOS.map((g) => (
-          <div key={g.title}>
-            <h3>{t(g.title)}</h3>
-            <div className="food-photo-grid">
-              {g.photos.map((p) => (
-                <button
-                  type="button"
-                  key={p.id}
-                  onClick={async () => {
-                    onPhoto(await foodPhotoData(p.url));
-                    onClose();
-                  }}
-                >
-                  <img src={p.url} alt="" loading="lazy" />
-                  <small>{t(p.label)}</small>
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-        <h3>{t('Food photos')}</h3>
-        <FoodPhotoGrid
-          onPick={(d) => {
-            onPhoto(d);
-            onClose();
+        <input
+          className="pic-search"
+          type="search"
+          placeholder={t('Search the pictures, e.g. sugar')}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          // The list is inside the product form: Enter must not save it.
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault();
           }}
         />
-        <p className="or">{t('or pick one')}</p>
-        {GROUPS.map((g) => (
-          <div key={g.title}>
-            <h3>{t(g.title)}</h3>
-            <div className="emoji-grid">
-              {split(g.emojis).filter((e) => shownEmoji(e) === e && !isAlwaysPhoto(e)).map((e) => (
-                <button
-                  type="button"
-                  key={e}
-                  className={!hasPhoto && e === emoji ? 'active' : ''}
-                  onClick={() => {
-                    onPickEmoji(e);
-                    onClose();
-                  }}
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+        {searching ? (
+          <>
+            {photoGrid(hits)}
+            {hits.length === 0 && <p className="sheet-note">{t('No picture found. Take a photo, or empty the search to see them all.')}</p>}
+          </>
+        ) : (
+          <>
+            {SHOP_PHOTOS.map((g) => (
+              <div key={g.title}>
+                <h3>{t(g.title)}</h3>
+                {photoGrid(g.photos)}
+              </div>
+            ))}
+            <h3>{t('Food photos')}</h3>
+            <FoodPhotoGrid
+              onPick={(d) => {
+                onPhoto(d);
+                onClose();
+              }}
+            />
+            <p className="or">{t('or pick one')}</p>
+            {GROUPS.map((g) => (
+              <div key={g.title}>
+                <h3>{t(g.title)}</h3>
+                <div className="emoji-grid">
+                  {split(g.emojis).filter((e) => shownEmoji(e) === e && !isAlwaysPhoto(e)).map((e) => (
+                    <button
+                      type="button"
+                      key={e}
+                      className={!hasPhoto && e === emoji ? 'active' : ''}
+                      onClick={() => {
+                        onPickEmoji(e);
+                        onClose();
+                      }}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
       </div>
     </div>
   );
