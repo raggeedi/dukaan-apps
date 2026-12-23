@@ -5,7 +5,7 @@ import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { formatMoney, formatShort } from '../lib/money';
-import { dayStart, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
+import { dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { itemLabelSql, qtyNice } from '../lib/units';
@@ -13,7 +13,10 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
-import { owedSql } from '../sales/saleMoney';
+import { countsSql, creditSql, owedSql } from '../sales/saleMoney';
+import { SaleSheet, RETURN_REASONS } from '../sales/SaleSheet';
+import { refuseToCancel } from '../sales/saveReturn';
+import type { CartLine } from '../cart/useCart';
 import { receiptSettings } from '../receipts/receiptSettings';
 import { useCosts } from '../costs/useCosts';
 import { CostsScreen } from '../costs/CostsScreen';
@@ -58,7 +61,17 @@ type RecentRow = {
   // New credit on this sale (+ the client owes it, − they left extra);
   // their own money used up on it is not counted.
   owed: number;
+  returns_sale_id: string | null; // set: this row takes back a sale of an earlier day
+  sold_at: string | null; // when that sale was made
+  back: number; // how much of this sale was taken back since
+  back_at: string | null;
+  back_reason: string | null;
+  back_items: string | null;
+  cancelled: number; // 1: nothing of it is left
+  asked: number; // 1: a cashier asked to cancel it
 };
+type BackRow = { reason: string; staff_id: string | null; name: string | null; count: number; amount: number };
+type AskRow = { id: string; total: number; paid_by: string; created_at: string; cancel_note: string | null; asker: string | null; customer_name: string | null; items: string | null };
 
 // How many products of a sale show before "+N more".
 const SHOWN_ITEMS = 2;
@@ -75,7 +88,7 @@ function SaleItems({ items }: { items: string }) {
         {parts.map((part, n) => (
           <span key={n}>{part}</span>
         ))}
-        <button className="more-items" onClick={() => setOpen(false)}>
+        <button className="more-items" onClick={(e) => (e.stopPropagation(), setOpen(false))}>
           {t('Show less')}
         </button>
       </span>
@@ -84,7 +97,7 @@ function SaleItems({ items }: { items: string }) {
   return (
     <span className="sale-items">
       {parts.slice(0, SHOWN_ITEMS).join(', ')}{' '}
-      <button className="more-items" onClick={() => setOpen(true)}>
+      <button className="more-items" onClick={(e) => (e.stopPropagation(), setOpen(true))}>
         {t('+{n} more', { n: parts.length - SHOWN_ITEMS })}
       </button>
     </span>
@@ -93,7 +106,8 @@ function SaleItems({ items }: { items: string }) {
 
 // The Report tab. Everything is worked out from the sales saved on this
 // phone, so it works offline. Each useQuery re-runs by itself after a sale.
-export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
+// onSellAgain: puts the items of a cancelled sale in the cart and opens Sell.
+export function ReportScreen({ restaurant = false, onSellAgain = () => false }: { restaurant?: boolean; onSellAgain?: (lines: CartLine[]) => boolean }) {
   const [periodId, setPeriodId] = useState<string>('today');
   const [showSummary, setShowSummary] = useState(false);
   // The day picked on the calendar (midnight), and whether the calendar is open.
@@ -102,6 +116,8 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   // A past sale's receipt, to send on WhatsApp or print again.
   const [receiptOf, setReceiptOf] = useState<string | null>(null);
   const receiptsOn = receiptSettings().on;
+  // A sale opened to look at, or to cancel (shops only, not restaurants).
+  const [openSale, setOpenSale] = useState<string | null>(null);
   // Restaurant costs (owner only): the Costs page, the Add a cost form, and a short message after saving.
   const [showCosts, setShowCosts] = useState(false);
   const [addingCost, setAddingCost] = useState(false);
@@ -140,12 +156,12 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
 
   // 1. How many sales, how much they came to, and how much went on credit.
   const { data: summaryRows } = useQuery<Summary>(
-    `SELECT COUNT(*) AS count,
+    `SELECT COALESCE(SUM(${countsSql()}), 0) AS count,
             COALESCE(SUM(total), 0) AS sales,
             -- new credit only: a client's own money used up is not "sold on credit"
-            COALESCE(SUM(MAX(${owedSql()}, 0)), 0) AS credit_given
+            COALESCE(SUM(${creditSql()}), 0) AS credit_given
      FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
-    [start, end],
+    [end, start, end],
   );
 
   // 1b. Sales in the period before, for the "▲ UGX 12k more than yesterday" line.
@@ -171,7 +187,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const { data: profitRows } = useQuery<ProfitRow>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
             -- items without a buying price: pieces one by one, a kg / metre / yard line counts as 1
-            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN 1 ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
+            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN (CASE WHEN i.qty < 0 THEN -1 ELSE 1 END) ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
      LEFT JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
@@ -185,7 +201,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     GROUP BY i.product_id
+     GROUP BY i.product_id HAVING SUM(i.qty) > 0.0001
      ORDER BY amount DESC
      LIMIT 5`,
     [start, end],
@@ -194,12 +210,31 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   // 5. Sales by staff: how much each person sold (empty name = unknown,
   //    for sales made before we saved who made them).
   const { data: byStaff } = useQuery<StaffRow>(
-    `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
+    `SELECT s.staff_id, st.name, SUM(${countsSql()}) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     GROUP BY s.staff_id
+     GROUP BY s.staff_id HAVING SUM(${countsSql()}) > 0 OR SUM(s.total) <> 0
      ORDER BY amount DESC`,
+    [end, start, end, end],
+  );
+
+  // 5b. Sales cancelled and items brought back in this period: why, and who
+  //     had made those sales.
+  const { data: backs } = useQuery<BackRow>(
+    `SELECT s.return_reason AS reason, s.staff_id, st.name, COUNT(*) AS count, -SUM(s.total) AS amount
+     FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
+     WHERE s.returns_sale_id IS NOT NULL AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     GROUP BY s.return_reason, s.staff_id`,
     [start, end],
+  );
+
+  // 5c. Sales a cashier asked to cancel, of any day, until the owner answers.
+  const { data: asks } = useQuery<AskRow>(
+    `SELECT s.id, s.total, s.paid_by, s.created_at, s.cancel_note, a.name AS asker, c.name AS customer_name,
+            (SELECT group_concat(${itemLabelSql()}, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) AS items
+     FROM sales s LEFT JOIN staff a ON a.id = s.cancel_asked_by LEFT JOIN customers c ON c.id = s.customer_id
+     WHERE s.cancel_asked_at IS NOT NULL AND s.cancel_answer IS NULL
+     ORDER BY julianday(s.cancel_asked_at) LIMIT 20`,
   );
 
   // 6. The last ten sales (or all sales of a picked day), with the client's name (empty for walk-ins)
@@ -209,14 +244,25 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
             c.name AS customer_name, st.name AS staff_name,
             (SELECT group_concat(${itemLabelSql()}, ', ')
              FROM sale_items i JOIN products p ON p.id = i.product_id
-             WHERE i.sale_id = s.id) AS items
+             WHERE i.sale_id = s.id) AS items,
+            s.returns_sale_id, o.created_at AS sold_at,
+            COALESCE((SELECT -SUM(r.total) FROM sales r WHERE r.returns_sale_id = s.id), 0) AS back,
+            (SELECT MAX(r.created_at) FROM sales r WHERE r.returns_sale_id = s.id) AS back_at,
+            (SELECT r.return_reason FROM sales r WHERE r.returns_sale_id = s.id ORDER BY julianday(r.created_at) DESC LIMIT 1) AS back_reason,
+            (SELECT group_concat(${itemLabelSql()}, ', ') FROM sales r JOIN sale_items i ON i.sale_id = r.id JOIN products p ON p.id = i.product_id
+             WHERE r.returns_sale_id = s.id) AS back_items,
+            EXISTS (SELECT 1 FROM sales r WHERE r.returns_sale_id = s.id AND r.return_all = 1) AS cancelled,
+            (s.cancel_asked_at IS NOT NULL AND s.cancel_answer IS NULL) AS asked
      FROM sales s
+     LEFT JOIN sales o ON o.id = s.returns_sale_id
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+       -- taken back in the same period: shown on the sale itself
+       AND (s.returns_sale_id IS NULL OR datetime(o.created_at) < ?)
      ORDER BY julianday(s.created_at) DESC
      LIMIT ?`,
-    [start, end, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
+    [start, end, start, isDay ? 500 : 10], // a picked day shows all its sales, the others the last ten
   );
 
   // A restaurant's profit takes off its costs too (see src/costs/useCosts.ts).
@@ -237,6 +283,14 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
   const prevSales = prevRows[0]?.sales ?? 0;
   // In money, not percent: "▲ UGX 12k more than yesterday". Hidden when both are 0.
   const change = prevSales > 0 || summary.sales > 0 ? summary.sales - prevSales : null;
+
+  // Cancelled and returned: by reason, and by who made the sale.
+  const backTotal = backs.reduce((sum, b) => sum + b.amount, 0);
+  const backBy = (key: (b: BackRow) => string, id: string) =>
+    backs.filter((b) => key(b) === id).reduce((sum, b) => ({ count: sum.count + b.count, amount: sum.amount + b.amount }), { count: 0, amount: 0 });
+  const backStaff = [...new Map(backs.map((b) => [b.staff_id ?? '', b.name])).entries()]
+    .map(([id, name]) => ({ id, name, ...backBy((b) => b.staff_id ?? '', id) }))
+    .sort((a, b) => b.amount - a.amount);
 
   const toastBox = toast && <div className="toast">{toast}</div>;
   if (showCosts && withCosts) {
@@ -284,6 +338,31 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
       </header>
 
       <div className="report">
+        {isOwner &&
+          !restaurant &&
+          asks.map((a) => (
+            <div className="card ask-card" key={a.id}>
+              <h3 className="card-title">🙋 {t('{name} asks to cancel a sale', { name: staffName(a.asker ?? t('Cashier')) })}</h3>
+              <div className="history-row">
+                <span>
+                  <strong>{a.items}</strong>
+                  <small>
+                    {formatTime(a.created_at)} · {tWord(methodLabel(a.paid_by)?.label ?? '')} · {a.customer_name ?? t('Walk-in')}
+                  </small>
+                  {a.cancel_note && <span className="ask-words">“{a.cancel_note}”</span>}
+                </span>
+                <strong>{formatMoney(a.total)}</strong>
+              </div>
+              <div className="row-buttons">
+                <button className="secondary-button" onClick={() => void refuseToCancel(a.id).then(() => showMessage(t('The sale stays.')))}>
+                  {t('No, keep it')}
+                </button>
+                <button className="danger-button" onClick={() => setOpenSale(a.id)}>
+                  {t('Open sale')}
+                </button>
+              </div>
+            </div>
+          ))}
         <div className={withCosts ? 'report-buttons' : undefined}>
           <button className="primary-button summary-open" onClick={() => setShowSummary(true)}>
             📄{' '}
@@ -361,7 +440,7 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
               <div className="method-row" key={m.id}>
                 <span>{tWord(m.label)}</span>
                 <div className="bar">
-                  <div className="bar-fill" style={{ width: `${share}%`, background: m.color }} />
+                  <div className="bar-fill" style={{ width: `${Math.max(0, share)}%`, background: m.color }} />
                 </div>
                 <strong>{formatShort(amount)}</strong>
               </div>
@@ -382,9 +461,38 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                   </small>
                 </span>
                 <div className="bar">
-                  <div className="bar-fill top" style={{ width: `${(s.amount / staffMax) * 100}%` }} />
+                  <div className="bar-fill top" style={{ width: `${Math.max(0, (s.amount / staffMax) * 100)}%` }} />
                 </div>
                 <strong>{formatShort(s.amount)}</strong>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {isOwner && backs.length > 0 && (
+          <div className="card">
+            <h3 className="card-title split">
+              <span>{t('Cancelled and returned')}</span>
+              <span className="c-neg">{formatMoney(backTotal)}</span>
+            </h3>
+            {RETURN_REASONS.map((r) => ({ ...r, ...backBy((b) => b.reason, r.id) }))
+              .filter((r) => r.count > 0)
+              .map((r) => (
+                <p className="hint" key={r.id}>
+                  {r.icon} {t(r.short)}: {r.count} · {formatMoney(r.amount)}
+                </p>
+              ))}
+            <h3 className="card-title">{t('Who made those sales')}</h3>
+            {backStaff.map((s) => (
+              <div className="history-row" key={s.id}>
+                <span className="grow">
+                  {s.name ? staffName(s.name) : t('Unknown')}
+                  <small>{t('{n} times', { n: s.count })}</small>
+                  <span className="bar-track">
+                    <i style={{ width: `${backTotal > 0 ? (s.amount / backTotal) * 100 : 0}%` }} />
+                  </span>
+                </span>
+                <strong>{formatMoney(s.amount)}</strong>
               </div>
             ))}
           </div>
@@ -409,9 +517,14 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
         <div className="card">
           <h3 className="card-title">{isDay ? t('Sales that day') : t('Recent sales')}</h3>
           {recent.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
-          {receiptsOn && recent.length > 0 && <p className="hint">{t('Tap 🧾 on a sale to send or print its receipt.')}</p>}
+          {!restaurant && recent.length > 0 && <p className="hint">{isOwner ? t('Tap a sale to see it, or to cancel it.') : t('Tap a sale to see it.')}</p>}
+          {restaurant && receiptsOn && recent.length > 0 && <p className="hint">{t('Tap 🧾 on a sale to send or print its receipt.')}</p>}
           {recent.map((r) => (
-            <div className="history-row" key={r.id}>
+            <div
+              className={`history-row${restaurant ? '' : ' sale-row'}${r.cancelled || r.returns_sale_id ? ' gone' : ''}`}
+              key={r.id}
+              onClick={restaurant ? undefined : () => setOpenSale(r.returns_sale_id ?? r.id)}
+            >
               <span>
                 <strong>{r.customer_name ?? t('Walk-in')}</strong>
                 <small>
@@ -426,9 +539,33 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
                   {r.items && <SaleItems items={r.items} />}
                   {r.staff_name && <span className="by-staff">{t('by {name}', { name: staffName(r.staff_name) })}</span>}
                 </small>
+                {r.returns_sale_id && <span className="sale-pill">{t('Taken back · sold {day}', { day: r.sold_at ? formatDay(parseDbTime(r.sold_at)) : '' })}</span>}
+                {r.cancelled === 1 && (
+                  <span className="sale-pill">
+                    {t('Cancelled')} {formatTime(r.back_at)} · {t(RETURN_REASONS.find((x) => x.id === r.back_reason)?.short ?? 'Wrong sale')}
+                  </span>
+                )}
+                {!r.cancelled && r.back > 0 && (
+                  <span className="sale-pill amber">
+                    {t('Brought back')}: {r.back_items} · −{formatMoney(r.back)}
+                  </span>
+                )}
+                {r.asked === 1 && <span className="sale-pill amber">🙋 {t('Asked to cancel')}</span>}
               </span>
               <strong className={r.owed > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>
-              {receiptsOn && (
+              {!restaurant && (
+                <button
+                  className="sale-open"
+                  aria-label={t('Open sale')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenSale(r.returns_sale_id ?? r.id);
+                  }}
+                >
+                  ›
+                </button>
+              )}
+              {restaurant && receiptsOn && (
                 <button className="receipt-mini" aria-label={t('Receipt')} onClick={() => setReceiptOf(r.id)}>
                   🧾
                 </button>
@@ -439,6 +576,16 @@ export function ReportScreen({ restaurant = false }: { restaurant?: boolean }) {
       </div>
       {showSummary && (
         <DaySummarySheet day={isDay ? pickedDay : dayStart(new Date())} restaurant={restaurant} onClose={() => setShowSummary(false)} />
+      )}
+      {openSale && (
+        <SaleSheet
+          saleId={openSale}
+          receiptsOn={receiptsOn}
+          onReceipt={setReceiptOf}
+          onSellAgain={onSellAgain}
+          onMessage={showMessage}
+          onClose={() => setOpenSale(null)}
+        />
       )}
       {receiptOf && <ReceiptSheet saleId={receiptOf} start="preview" onClose={() => setReceiptOf(null)} />}
       {addingCost && <CostSheet startDay={isDay ? pickedDay : undefined} onClose={() => setAddingCost(false)} onSaved={showMessage} />}

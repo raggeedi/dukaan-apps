@@ -99,7 +99,9 @@ const NICE_QTY_SQL = `(CASE round(i.qty - CAST(i.qty AS INTEGER), 4)
     ELSE printf('%g', round(i.qty, 3)) END)`;
 const unitWordSql = (unit: string) =>
   `(CASE WHEN i.qty > 1 THEN '${sqlText(unitWord(2, unit))}' ELSE '${sqlText(unitWord(1, unit))}' END)`;
-export const itemLabelSql = () =>
+// (Items brought back are saved below zero; they read the same.)
+export const itemLabelSql = () => itemLabel().replaceAll('i.qty', 'abs(i.qty)');
+const itemLabel = () =>
   `(CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN ${NICE_QTY_SQL} || ' ' ||
            (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' ELSE ${unitWordSql('yard')} END) || ' '
          ELSE (CASE WHEN i.qty = CAST(i.qty AS INTEGER) THEN printf('%d× ', i.qty) ELSE printf('%g× ', round(i.qty, 3)) END) END || ${foodNameSql('p.name')})`;

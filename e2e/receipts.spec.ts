@@ -87,7 +87,8 @@ test('an old sale can be sent again from the Report', async ({ page }) => {
   await openApp(page);
   await switchOnReceipts(page, true);
   await tab(page, 'Report');
-  await page.getByRole('button', { name: 'Receipt' }).first().click();
+  await page.locator('.sale-row').first().click();
+  await page.locator('.sale-sheet').getByRole('button', { name: /Receipt/ }).click();
   await expect(page.locator('.receipt-sheet .receipt-paper')).toBeVisible();
   await page.locator('.receipt-sheet').getByRole('button', { name: /Print/ }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);

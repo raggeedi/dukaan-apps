@@ -32,6 +32,17 @@ export type Receipt = {
   change: number; // handed back (in paidCurrency when set)
   bookChange: number; // new in the book: + you demand it from the client, − the client demands it
   creditUsed?: number; // the client's own money (left before) used up on this sale
+  cancelled?: Date | null; // when the whole sale was cancelled
+  left?: number; // items brought back: what the sale comes to now
+  back?: ReceiptBack[]; // the times items were brought back
+};
+export type ReceiptBack = {
+  time: Date;
+  lines: { name: string; qty: string; measured: boolean; total: number }[];
+  given: string; // "UGX 9,000", empty when no money was given back
+  method: string;
+  offBook: number; // taken off what the client owed
+  kept: number; // kept with the shop for them
 };
 
 type SaleRow = {
@@ -87,6 +98,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     'SELECT COALESCE(SUM(amount), 0) AS used FROM credit_entries WHERE sale_id = ? AND paid_by = ?',
     [saleId, USED_CREDIT],
   );
+  const back = await loadBack(saleId);
   const main = currencyCode();
   const foreign = sale.paid_currency && sale.paid_rate ? sale.paid_currency : null;
   // Change in other money is what was handed over less the bill in that money,
@@ -104,7 +116,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     shopName: shop.name,
     phone: settings.phone,
     footer: settings.footer,
-    time: new Date(sale.created_at.replace(' ', 'T').replace(/Z$/, '') + 'Z'),
+    time: dbTime(sale.created_at),
     staff: order ? waiterName(order) : sale.staff_name ? staffName(sale.staff_name) : '',
     customerName: sale.customer_name,
     customerPhone: sale.customer_phone,
@@ -120,8 +132,44 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     change,
     bookChange: (sale.book_change ?? 0) - used.used,
     creditUsed: used.used,
+    back: back.back,
+    cancelled: back.cancelled,
+    left: back.back.length ? sale.total + back.total : undefined,
   };
 }
+
+// The rows that took this sale back (sales/saveReturn.ts), oldest first.
+async function loadBack(saleId: string) {
+  const rows = await db.getAll<{
+    id: string; total: number; book_change: number | null; return_all: number | null; paid_by: string | null;
+    paid_currency: string | null; paid_amount: number | null; created_at: string; off_book: number;
+  }>(
+    `SELECT r.*, COALESCE(-(SELECT SUM(amount) FROM credit_entries e WHERE e.sale_id = r.id AND e.paid_by IS NULL), 0) AS off_book
+     FROM sales r WHERE r.returns_sale_id = ? ORDER BY julianday(r.created_at)`,
+    [saleId],
+  );
+  const back: ReceiptBack[] = [];
+  for (const r of rows) {
+    const items = await db.getAll<ItemRow>(
+      `SELECT -i.qty AS qty, i.unit_price, p.name, p.unit FROM sale_items i LEFT JOIN products p ON p.id = i.product_id
+       WHERE i.sale_id = ? ORDER BY p.name`,
+      [r.id],
+    );
+    const given = (r.book_change ?? 0) - r.total;
+    back.push({
+      time: dbTime(r.created_at),
+      lines: items.map(receiptLine),
+      given: given <= 0 ? '' : r.paid_currency && r.paid_amount ? formatMoney(-r.paid_amount, r.paid_currency) : formatMoney(given),
+      method: tWord(methodInfo(r.paid_by)?.label ?? 'Cash'),
+      offBook: r.off_book,
+      kept: -(r.book_change ?? 0) - r.off_book,
+    });
+  }
+  const whole = rows.find((r) => r.return_all === 1);
+  return { back, total: rows.reduce((sum, r) => sum + r.total, 0), cancelled: whole ? dbTime(whole.created_at) : null };
+}
+
+const dbTime = (text: string) => new Date(text.replace(' ', 'T').replace(/Z$/, '') + 'Z');
 
 type ItemRow = { qty: number; unit_price: number; name: string | null; unit: string | null };
 type OrderRow = { label: string | null; number: number | null; staff_name: string | null };
@@ -231,6 +279,29 @@ export function receiptRows(r: Receipt): Row[] {
   if (r.creditUsed) rows.push({ kind: 'pair', left: t('Your money with the shop'), right: money(-r.creditUsed) });
   if (r.bookChange > 0) rows.push({ kind: 'pair', left: t('Still to pay'), right: money(r.bookChange) });
   if (r.bookChange < 0) rows.push({ kind: 'pair', left: t('Left with the shop'), right: money(-r.bookChange) });
+  for (const b of r.back ?? []) {
+    rows.push({ kind: 'rule' });
+    // Cancelled at once: the items above say what it was.
+    const allAtOnce = r.cancelled && r.back!.length === 1;
+    if (!allAtOnce) {
+      rows.push({ kind: 'pair', left: t('Brought back').toUpperCase(), right: receiptDate(b.time), bold: true });
+      for (const l of b.lines) rows.push({ kind: 'pair', left: `  ${l.qty}${l.measured ? '' : ' x'} ${l.name}`, right: money(-l.total, null, false) });
+    }
+    if (allAtOnce) {
+      rows.push({ kind: 'title', text: t('Cancelled') });
+      rows.push({ kind: 'center', text: receiptDate(b.time) });
+    }
+    if (b.offBook > 0) rows.push({ kind: 'pair', left: t('Taken off the credit'), right: money(b.offBook) });
+    if (b.kept > 0) rows.push({ kind: 'pair', left: t('Left with the shop'), right: money(b.kept) });
+    if (b.given) rows.push({ kind: 'pair', left: `${t('Given back')} - ${b.method}`, right: b.given });
+  }
+  if (r.cancelled && r.back!.length > 1) {
+    rows.push({ kind: 'rule' });
+    rows.push({ kind: 'title', text: t('Cancelled') });
+  } else if (!r.cancelled && r.left != null) {
+    rows.push({ kind: 'rule' });
+    rows.push({ kind: 'pair', left: t('New total').toUpperCase(), right: money(r.left), bold: true });
+  }
   if (r.footer) {
     rows.push({ kind: 'rule' });
     rows.push({ kind: 'center', text: r.footer });
@@ -267,6 +338,15 @@ export function receiptMessage(r: Receipt): string {
   if (r.creditUsed) out.push(`${t('Your money with the shop')}: ${money(-r.creditUsed)}`);
   if (r.bookChange > 0) out.push(`${t('Still to pay')}: ${money(r.bookChange)}`);
   if (r.bookChange < 0) out.push(`${t('Left with the shop')}: ${money(-r.bookChange)}`);
+  for (const b of r.back ?? []) {
+    out.push('', r.cancelled && r.back!.length === 1 ? `❌ *${t('Cancelled').toUpperCase()}* · ${receiptDate(b.time)}` : `↩️ *${t('Brought back')}* · ${receiptDate(b.time)}`);
+    if (!(r.cancelled && r.back!.length === 1)) for (const l of b.lines) out.push(`${l.measured ? `${l.qty} ` : `${l.qty}× `}${l.name}  ${money(-l.total)}`);
+    if (b.offBook > 0) out.push(`${t('Taken off the credit')}: ${money(b.offBook)}`);
+    if (b.kept > 0) out.push(`${t('Left with the shop')}: ${money(b.kept)}`);
+    if (b.given) out.push(`${t('Given back')} · ${b.method}: ${b.given}`);
+  }
+  if (r.cancelled && r.back!.length > 1) out.push('', `❌ *${t('Cancelled').toUpperCase()}*`);
+  else if (!r.cancelled && r.left != null) out.push('', `*${t('New total')}: ${money(r.left)}*`);
   if (r.footer || r.phone) out.push('');
   if (r.footer) out.push(r.footer);
   if (r.phone) out.push(r.phone);

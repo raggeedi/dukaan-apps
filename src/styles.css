@@ -1150,3 +1150,40 @@ button:disabled { opacity: 0.45; cursor: default; }
   .stock-row .avatar { width: 38px; height: 38px; }
   .stock-row .whatsapp-mini { width: 36px; height: 36px; margin-left: 0; }
 }
+
+/* ---------- One sale: see it, cancel it, take items back (sales/SaleSheet.tsx) ---------- */
+.sale-row { cursor: pointer; }
+.sale-open { background: none; color: var(--mute); font-weight: 800; font-size: 20px; padding: 8px 2px 8px 6px; margin-left: -6px; }
+.history-row.gone span > strong, .history-row.gone > strong { text-decoration: line-through; color: var(--mute); }
+.history-row span.sale-pill {
+  display: inline-block; align-self: flex-start; background: #fee2e2; color: var(--neg);
+  font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 12px; margin-top: 4px;
+}
+.history-row span.sale-pill.amber { background: #fef3c7; color: var(--amber); }
+.sale-row > strong { margin-left: auto; }
+.sale-box { background: var(--card); border-radius: 16px; padding: 4px 14px; box-shadow: var(--shadow); margin-top: 12px; }
+.sale-box .history-row { padding: 9px 0; font-size: 15px; }
+.sale-box .history-row:last-child { border-bottom: none; }
+.sale-box .history-row span span { display: inline; }
+.sale-box.back { border: 1.5px solid #fecaca; box-shadow: none; }
+.outline-danger {
+  width: 100%; padding: 14px; border-radius: 16px; background: var(--card); border: 1.5px solid #fecaca;
+  color: var(--neg); font-weight: 800; font-size: 16px; margin-top: 10px;
+}
+.sale-sheet .segmented { margin-top: 12px; }
+.sale-sheet .reason { padding: 9px 12px; }
+.pick-back { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pick-back-name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.pick-back-name small { display: block; color: var(--mute); font-weight: 500; font-size: 12.5px; }
+.pick-back .qty-controls { gap: 6px; }
+.done-tick {
+  width: 64px; height: 64px; border-radius: 50%; background: var(--price-bg); color: var(--price-ink);
+  display: grid; place-items: center; font-size: 32px; font-weight: 800; margin: 0 auto 8px;
+}
+.done-title { text-align: center; margin: 0; }
+.card.ask-card { border: 2px solid #fcd34d; background: #fffbeb; padding-bottom: 12px; }
+.ask-card .row-buttons > * { flex: 1; }
+.ask-card .history-row { border-bottom: none; }
+.ask-words { margin-top: 4px; font-size: 14px; }
+.ask-note { background: #fffbeb; border: 2px solid #fcd34d; border-radius: 16px; padding: 10px 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.card-title.split { display: flex; justify-content: space-between; gap: 10px; }

@@ -7,12 +7,12 @@ import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
-import { methodsForReport } from '../lib/payments';
+import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
-import { owedSql } from '../sales/saleMoney';
+import { countsSql, creditSql } from '../sales/saleMoney';
 import { useCosts } from '../costs/useCosts';
 import { useOpenOrders } from '../restaurant/PayLater';
 
@@ -31,11 +31,11 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
 
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const { data: totalsRows } = useQuery<Totals>(
-    `SELECT COUNT(*) AS count,
+    `SELECT COALESCE(SUM(${countsSql()}), 0) AS count,
             COALESCE(SUM(total), 0) AS sales,
-            COALESCE(SUM(MAX(${owedSql()}, 0)), 0) AS credit_given
+            COALESCE(SUM(${creditSql()}), 0) AS credit_given
      FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
-    [start, end],
+    [end, start, end],
   );
   // Money that came in, per method: what was kept from sales plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
@@ -45,6 +45,14 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
        SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end],
+  );
+  // Money given back for cancelled sales and items brought back, per method
+  // (already taken off in `money` above).
+  const { data: backRows } = useQuery<MoneyRow>(
+    `SELECT paid_by, -SUM(total - COALESCE(book_change, 0)) AS amount FROM sales
+     WHERE returns_sale_id IS NOT NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
+     GROUP BY paid_by HAVING SUM(total - COALESCE(book_change, 0)) <> 0`,
+    [start, end],
   );
   const { data: profitRows } = useQuery<{ profit: number }>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
@@ -72,12 +80,12 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const showWaiting = restaurant && sameDay(day, new Date()) && waiting.length > 0;
   const notPaid = waiting.reduce((sum, o) => sum + o.total, 0);
   const { data: byStaff } = useQuery<StaffRow>(
-    `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
+    `SELECT s.staff_id, st.name, SUM(${countsSql()}) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     GROUP BY s.staff_id
+     GROUP BY s.staff_id HAVING SUM(${countsSql()}) > 0 OR SUM(s.total) <> 0
      ORDER BY amount DESC`,
-    [start, end],
+    [end, start, end, end],
   );
   const { data: items } = useQuery<ItemRow>(
     `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty
@@ -85,7 +93,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
      JOIN sales s ON s.id = i.sale_id
      JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
-     GROUP BY i.product_id
+     GROUP BY i.product_id HAVING SUM(i.qty) > 0.0001
      ORDER BY qty DESC, p.name`,
     [start, end],
   );
@@ -97,6 +105,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const profit = restaurant ? costs.profit : (profitRows[0]?.profit ?? 0);
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
+  const backFor = (id: string) => backRows.find((m) => m.paid_by === id)?.amount ?? 0;
   const inDrawer = moneyFor('cash') - cashSpent;
   // Only for the owner: the drawer must add up for a cashier, but what was
   // paid by phone (staff pay ...) is not for them to see.
@@ -115,6 +124,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
     if (showWaiting) lines.push(`${t('Not paid yet')}: ${formatMoney(notPaid)} (${tn(waiting.length, '{n} order', '{n} orders')})`);
+    for (const b of backRows) lines.push(`${t('Given back to customers')} · ${tWord(methodInfo(b.paid_by)?.label ?? '')}: ${formatMoney(b.amount)}`);
     if (cashSpent > 0) lines.push(`${t('Taken from the drawer for costs')}: ${formatMoney(cashSpent)}`);
     lines.push(`${t('Cash in the drawer')}: ${formatMoney(inDrawer)}`);
     if (mobileSpent > 0) lines.push(`${t('Paid by mobile money')}: ${formatMoney(mobileSpent)}`);
@@ -185,12 +195,20 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
         )}
 
         <h3>{t('Cash in the drawer')}</h3>
+        {(cashSpent > 0 || backFor('cash') > 0) && (
+          <div className="history-row">
+            <span>{t('Cash taken in')}</span>
+            <strong>{formatMoney(moneyFor('cash') + backFor('cash'))}</strong>
+          </div>
+        )}
+        {backFor('cash') > 0 && (
+          <div className="history-row">
+            <span>{t('Given back to customers')}</span>
+            <strong className="c-neg">− {formatMoney(backFor('cash'))}</strong>
+          </div>
+        )}
         {cashSpent > 0 && (
           <>
-            <div className="history-row">
-              <span>{t('Cash taken in')}</span>
-              <strong>{formatMoney(moneyFor('cash'))}</strong>
-            </div>
             <div className="history-row">
               <span>{t('Taken from the drawer for costs')}</span>
               <strong className="c-neg">− {formatMoney(cashSpent)}</strong>
@@ -204,6 +222,24 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
           </span>
           <strong>{formatMoney(inDrawer)}</strong>
         </div>
+
+        {backRows
+          .filter((b) => b.paid_by !== 'cash')
+          .map((b) => (
+            <div key={b.paid_by}>
+              <h3>
+                {methodInfo(b.paid_by)?.icon} {tWord(methodInfo(b.paid_by)?.label ?? '')}
+              </h3>
+              <div className="history-row">
+                <span>{t('Came in')}</span>
+                <strong>{formatMoney(moneyFor(b.paid_by) + b.amount)}</strong>
+              </div>
+              <div className="history-row">
+                <span>{t('Given back to customers')}</span>
+                <strong className="c-neg">− {formatMoney(b.amount)}</strong>
+              </div>
+            </div>
+          ))}
 
         {mobileSpent > 0 && (
           <>

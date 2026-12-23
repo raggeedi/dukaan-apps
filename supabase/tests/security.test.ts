@@ -440,3 +440,36 @@ describe('error reports from phones', () => {
     expect(Number(count.n)).toBe(100);
   });
 });
+
+describe('cancelling a sale', () => {
+  const sale = id();
+  const add = (who: Login, extra: string, values: unknown[], shop = shopA) =>
+    as(who, `insert into sales (id, shop_id, total, paid_by${extra ? `, ${extra}` : ''}) values (${[id(), shop, ...values].map((_, i) => `$${i + 1}`).join(', ')})`, [id(), shop, ...values]);
+
+  beforeAll(async () => {
+    await as(cashierA, `insert into sales (id, shop_id, total, paid_by) values ($1, $2, 2000, 'cash')`, [sale, shopA]);
+    await as(cashierA, `insert into sale_items (id, shop_id, sale_id, product_id, qty, unit_price) values ($1, $2, $3, $4, 2, 1000)`, [id(), shopA, sale, productA]);
+  });
+
+  it('a worker cannot, not even with a tampered phone', async () => {
+    await expect(add(cashierA, 'returns_sale_id, return_reason', [-2000, 'cash', sale, 'mistake'])).rejects.toThrow(refused);
+    await expect(add(cashierA, '', [-2000, 'cash'])).rejects.toThrow(/sales_total_check/);
+    await expect(
+      as(cashierA, `insert into sale_items (id, shop_id, sale_id, product_id, qty, unit_price) values ($1, $2, $3, $4, -1, 1000)`, [id(), shopA, sale, productA]),
+    ).rejects.toThrow(refused);
+  });
+
+  it('a worker may ask, in their own name, and change nothing else', async () => {
+    await as(cashierA, `update sales set cancel_asked_at = now(), cancel_note = 'twice', cancel_asked_by = $2 where id = $1`, [sale, ownerStaffA]);
+    const [row] = await asAdminSql<{ cancel_asked_by: string; total: number }>('select cancel_asked_by, total from sales where id = $1', [sale]);
+    expect(row).toEqual({ cancel_asked_by: cashierStaffA, total: 2000 });
+    for (const change of ['total = 1', "paid_by = 'momo'", 'staff_id = null', "cancel_answer = 'yes'", "created_at = '2020-01-01'", `returns_sale_id = '${sale}'`])
+      await expect(as(cashierA, `update sales set ${change} where id = $1`, [sale]), change).rejects.toThrow(refused);
+  });
+
+  it('the owner can, only for a sale of their own shop', async () => {
+    await expect(add(ownerB, 'returns_sale_id, return_reason', [-2000, 'cash', sale, 'mistake'], shopB)).rejects.toThrow(refused);
+    await expect(as(ownerB, `update sales set cancel_answer = 'no' where id = $1 returning id`, [sale])).resolves.toEqual([]);
+    await add(ownerA, 'returns_sale_id, return_reason', [-2000, 'cash', sale, 'mistake']);
+  });
+});

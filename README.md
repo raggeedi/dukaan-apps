@@ -32,6 +32,8 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/screens/SellScreen.tsx` | The Sell screen: search, scan, category chips, product grid (with a "+ New product" tile for the owner), cart. Opens the cart, then the checkout. |
 | `src/components/CheckoutSheet.tsx` | Checkout: walk-in or client, Cash / Airtel Money / MTN MoMo, and change to give. |
 | `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
+| `src/sales/SaleSheet.tsx` | One sale (shop, Report → tap it): what was sold, and the owner's **Cancel or return items**. A cashier can only ask the owner. |
+| `src/sales/saveReturn.ts`, `returnMoney.ts` | Saves a cancelled sale or items taken back, and works out the credit taken off and the money to give back. |
 | `src/customers/customerActions.ts` | Adds a new client. |
 | `src/lib/payments.ts` | Every way to pay (Cash, MTN MoMo, EVC Plus, Salaam Bank ...); each shop switches on its own. |
 | `src/screens/CreditScreen.tsx` | The Credit tab: who you demand money from, and who demands money from you. |
@@ -111,6 +113,21 @@ Every number on the Report tab is worked out from the sales saved on the phone,
 so it works offline. Profit = (selling price − buying price) × quantity, using the
 buying price saved with each sale. Products with no buying price are left out of
 profit (the Report says how many).
+
+## Cancelling a sale and taking items back
+
+Shops only. Sales are never changed or deleted. Cancelling adds a second sale
+with minus amounts (`returns_sale_id` says which sale it takes back), its items
+with minus quantities, the stock put back, and a line in the credit book if the
+client owed for it. Reports add everything up, so they come out right.
+
+- It counts on the day it is cancelled, so a day already closed does not change.
+- Only the owner can do it; the database refuses anyone else. A cashier can ask,
+  and the owner sees the question at the top of the Report.
+- A client's credit comes off first, and only the rest is money to give back
+  (or to keep in the book for next time).
+- *Broken or spoiled* items do not go back in stock, and what they cost is lost.
+- Two owner phones cancelling the same sale with no internet: only the first counts.
 
 ## Restaurant costs
 

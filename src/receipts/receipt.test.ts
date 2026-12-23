@@ -56,6 +56,18 @@ describe('receipt settings', () => {
 describe('receipt', () => {
   setCurrency('USD');
 
+  it('says when a sale was cancelled, or what was brought back and the new total', () => {
+    const back = { time: new Date(2026, 11, 21, 15, 10), lines: [{ name: 'Sonkor', qty: '1½ kg', measured: true, total: 180 }], given: '$1.80', method: 'Cash', offBook: 0, kept: 0 };
+    const some = receiptLines(receiptRows(sale({ back: [back], cancelled: null, left: 2800 })), 58);
+    expect(some.join('\n')).toMatch(/BROUGHT BACK +21\/12\/26 15:10\n  1 1\/2 kg Sonkor +-1\.80\nGiven back - Cash +\$1\.80\n-+\nNEW TOTAL +\$28\.00/);
+    for (const l of some) expect(l.length).toBeLessThanOrEqual(32);
+    const all = { ...back, given: '$29.80' };
+    const whole = receiptLines(receiptRows(sale({ back: [all], cancelled: all.time, left: 0 })), 58).join('\n');
+    expect(whole).toContain('CANCELLED');
+    expect(whole).not.toMatch(/NEW TOTAL|BROUGHT BACK/);
+    expect(receiptMessage(sale({ back: [all], cancelled: all.time, left: 0 }))).toContain('❌ *CANCELLED*');
+  });
+
   it('fits 58 mm paper: no line longer than 32 letters, only plain letters', () => {
     const lines = receiptLines(receiptRows(sale()), 58);
     for (const l of lines) {

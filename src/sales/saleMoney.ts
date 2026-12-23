@@ -51,3 +51,23 @@ export function bookEntries(bookChange: number, clientCredit: number) {
 export const owedSql = (s = 's') =>
   `(COALESCE(${s}.book_change, 0) - COALESCE((SELECT SUM(u.amount) FROM credit_entries u
      WHERE u.sale_id = ${s}.id AND u.paid_by = '${USED_CREDIT}'), 0))`;
+
+// ---- Sales taken back (cancelled, or items brought back; see saveReturn.ts) ----
+
+// In `paid_by` of a book entry: money of a sale taken back that the client
+// left with the shop for next time.
+export const KEPT_MONEY = 'keptmoney';
+
+// SQL: what sale `s` adds to "Sold on credit". A row that takes a sale back
+// lowers it by what came off the client's book, not by money kept for them.
+export const creditSql = (s = 's') =>
+  `(CASE WHEN ${s}.returns_sale_id IS NULL THEN MAX(${owedSql(s)}, 0)
+     ELSE COALESCE((SELECT SUM(k.amount) FROM credit_entries k WHERE k.sale_id = ${s}.id AND k.paid_by IS NULL), 0) END)`;
+
+// SQL, 1 or 0: does row `s` count as a sale in a period ending at ? (one
+// parameter). Not the rows that take a sale back, nor a sale wholly cancelled
+// before that time. Cancelled later, it still counts on its own day: a day
+// that was closed doesn't change.
+export const countsSql = (s = 's') =>
+  `(CASE WHEN ${s}.returns_sale_id IS NULL AND NOT EXISTS (SELECT 1 FROM sales r
+     WHERE r.returns_sale_id = ${s}.id AND r.return_all = 1 AND datetime(r.created_at) < ?) THEN 1 ELSE 0 END)`;

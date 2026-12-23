@@ -62,6 +62,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   // two waiters with no internet both took the payment for one order. The
   // first one stays; the rest of the second one (its dishes, what a client
   // owes, closing the order) is left out too, so nothing is counted twice.
+  // The same for two phones that both cancelled one sale (saveReturn.ts).
   private savedByOther = new Set<unknown>();
 
   async fetchCredentials() {
@@ -130,7 +131,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         }
         // ignoreDuplicates: rows already online (sent before the connection
         // dropped) are left as they are, like the one-by-one insert does.
-        const send = batch.filter((change) => !this.savedByOther.has(change.opData?.sale_id));
+        const send = batch.filter((change) => !this.partOfOther(change));
         if (send.length === 0) continue;
         const { error } = await supabase!
           .from(table)
@@ -166,7 +167,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   // the More tab; anything else (no internet) is thrown, to try again later.
   private async sendOne(change: Change) {
     const data = rowOf(change);
-    if (data.sale_id && this.savedByOther.has(data.sale_id)) return;
+    if (this.partOfOther(change)) return;
     const realShop = shopId();
     let result;
     if (change.table === 'shops') {
@@ -245,8 +246,17 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (!data || same(data.created_at, change.opData?.created_at)) return;
     this.savedByOther.add(change.id);
     rememberRefused('sales', {
-      message: t('Another phone already saved the payment of this order ({money}). Only that one is kept.', { money: formatMoney(data.total) }),
+      message: change.opData?.returns_sale_id
+        ? t('Another phone already cancelled this sale ({money}). Only that one is kept.', { money: formatMoney(Math.abs(data.total)) })
+        : t('Another phone already saved the payment of this order ({money}). Only that one is kept.', { money: formatMoney(data.total) }),
     });
+  }
+
+  // Stock changes don't say which sale they are from, but what is sent at
+  // once is one sale: when another phone saved it, its stock is left out too.
+  private partOfOther(change: Change) {
+    if (this.savedByOther.size === 0) return false;
+    return change.table === 'stock_moves' || this.savedByOther.has(change.opData?.sale_id);
   }
 
   private async alreadyOnline(change: Change, data: Row) {
