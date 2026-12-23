@@ -5,6 +5,7 @@ import { currentAccess, refreshAccess } from '../access/access';
 import { t } from '../i18n/i18n';
 import { reportError } from '../lib/errorReports';
 import { SHOP_SETTINGS } from './shopSettings';
+import { inMoneyOnline } from './oldMoney';
 import { formatMoney } from '../lib/money';
 
 // Postgres error codes that will never succeed if we try again
@@ -91,7 +92,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     const { data } = await supabase!.auth.getSession();
     if (!data.session) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
 
-    const ops = transaction.crud;
+    const ops = await inMoneyOnline(transaction.crud);
     this.savedByOther.clear();
     for (let i = 0; i < ops.length; ) {
       if (isNewRow(ops[i])) {

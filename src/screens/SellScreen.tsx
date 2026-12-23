@@ -454,7 +454,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
       {!isLoading && products.length === 0 && (
-        <p className="empty">{restaurant ? t('No dishes yet. Add them on the Menu tab.') : t('No products found.')}</p>
+        <p className="empty">{restaurant && search ? t('No dishes found.') : restaurant ? t('No dishes yet. Add them on the Menu tab.') : t('No products found.')}</p>
       )}
 
       <div className="product-grid">
@@ -487,7 +487,9 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
             <small>{tn(cart.itemCount, '{n} item', '{n} items')}</small>
           </button>
           {addingTo ? (
-            <button className="cart-bar-main" onClick={finishAdding}>{t('Add to {name}', { name: addingTo.name })}</button>
+            <button className="cart-bar-main" onClick={finishAdding}>
+              <span>{t('Add to {name}', { name: addingTo.name })}</span>
+            </button>
           ) : (
             <>
               <button className="cart-bar-alt" onClick={() => setPanel('cart')}>{t('Pay now')}</button>

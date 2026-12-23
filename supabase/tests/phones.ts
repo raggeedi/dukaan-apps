@@ -34,6 +34,7 @@ export type Phone = {
 export function makePhone(name: string, login: Login, role: Phone['role'], staffId: string, shop: string): Phone {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.function('uuid', { deterministic: false }, () => randomUUID());
+  sqlite.exec('CREATE TABLE ps_crud (id INTEGER PRIMARY KEY AUTOINCREMENT, tx_id INTEGER, data TEXT)'); // PowerSync's own queue
   sqlite.exec('CREATE TABLE changes (n INTEGER PRIMARY KEY, op TEXT, tbl TEXT, id TEXT, old TEXT, new TEXT)');
   for (const { name: table, cols } of TABLES) {
     sqlite.exec(`CREATE TABLE ${table} (id TEXT PRIMARY KEY, ${cols.map((c) => `${c.name} ${c.type}`).join(', ')})`);
@@ -91,6 +92,7 @@ async function writeTransaction<T>(work: (t: typeof tx) => Promise<T>): Promise<
     ops.push({ op: c.op, table: c.tbl, id: c.id, ...(c.op === 'DELETE' ? {} : { opData }) });
   }
   if (ops.length) phone.queue.push(ops);
+  for (const { op, table, id, opData } of ops) all('INSERT INTO ps_crud (tx_id, data) VALUES (?, ?)', [phone.queue.length, JSON.stringify({ op, type: table, id, data: opData })]);
   return result;
 }
 export const phoneDb = {
@@ -144,6 +146,7 @@ export const phoneSupabase = {
       }),
       delete: () => ({ eq: (_id: string, id: string) => request(login, `delete from ${table} where id = $1`, [id]) }),
       select: (cols: string) => ({
+        in: (_id: string, ids: string[]) => request(login, `select ${cols} from ${table} where id = any($1)`, [ids]),
         eq: (_id: string, id: string) => ({
           maybeSingle: async (): Promise<Answer> => {
             const { data, error } = await request(login, `select to_jsonb(x) as j from (select ${cols} from ${table} where id = $1) x`, [id]);
@@ -170,7 +173,10 @@ export async function sendUp(phone: Phone, connector: { uploadData: (db: never) 
   while (phone.queue.length) {
     const crud = phone.queue[0];
     await connector.uploadData({
-      getNextCrudTransaction: async () => ({ crud, complete: async () => void phone.queue.shift() }),
+      getNextCrudTransaction: async () => ({ crud, complete: async () => {
+        phone.queue.shift();
+        phone.sqlite.exec(`DELETE FROM ps_crud WHERE id IN (SELECT id FROM ps_crud ORDER BY id LIMIT ${crud.length})`);
+      } }),
     } as never);
     if (phone.queue[0] === crud) throw new Error('The change was not completed');
   }

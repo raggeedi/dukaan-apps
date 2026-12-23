@@ -19,12 +19,14 @@ import {
   REMOVE_REASONS,
   addMore,
   cancelOrder,
+  isTable,
   minutesSince,
   orderName,
   orderTotal,
   removeFromOrder,
   sameDish,
   saveOrder,
+  tableLabel,
   timeMs,
   undoRemove,
   type DishLine,
@@ -45,10 +47,17 @@ export type OpenOrder = {
   staff_name: string | null;
 };
 
+// "14 min", "3 h", "2 days": an order left from yesterday doesn't read "1500 min".
+function waitText(mins: number) {
+  if (mins < 120) return t('{n} min', { n: mins });
+  const hours = Math.floor(mins / 60);
+  return hours < 48 ? t('{n} h', { n: hours }) : t('{n} days', { n: Math.floor(hours / 24) });
+}
+
 // "Abdi · 14 min ago"
 function takenText(o: OpenOrder, now: number) {
   const mins = minutesSince(o.created_at, now);
-  const ago = mins < 1 ? t('just now') : t('{n} min ago', { n: mins });
+  const ago = mins < 1 ? t('just now') : t('{time} ago', { time: waitText(mins) });
   return `${o.staff_name ? staffName(o.staff_name) : t('Owner')} · ${ago}`;
 }
 
@@ -67,8 +76,9 @@ function useNow() {
   return now;
 }
 
-// Every open order with its dishes, oldest first. Shared by the strip and the list.
-function useOpenOrders() {
+// Every open order with its dishes, oldest first. Shared by the strip, the
+// list, the Report and the day's summary.
+export function useOpenOrders() {
   const { data: orders } = useQuery<OpenOrder>(
     `SELECT o.id, o.number, o.label, o.created_at, st.name AS staff_name
      FROM orders o LEFT JOIN staff st ON st.id = o.staff_id
@@ -115,7 +125,7 @@ export function WaitingStrip({ onOpenList, onOpenOrder }: { onOpenList: () => vo
             <button key={o.id} className="wait-chip" onClick={() => onOpenOrder(o.id)}>
               <b>{orderName(o)}</b>
               <span>
-                {formatMoney(o.total)} <i className={mins >= LATE_MINUTES ? 'late' : ''}>· {t('{n} min', { n: mins })}</i>
+                {formatMoney(o.total)} <i className={mins >= LATE_MINUTES ? 'late' : ''}>· {waitText(mins)}</i>
               </span>
             </button>
           );
@@ -142,10 +152,10 @@ export function SaveOrderSheet({
   const [error, setError] = useState('');
   // Tables that already have an order waiting.
   const { data: busy } = useQuery<{ label: string }>("SELECT label FROM orders WHERE status = 'open' AND label IS NOT NULL");
-  const busyTables = new Set(busy.map((b) => b.label.trim()));
-  const label = words.trim() || table;
-  // "4" typed as words is table 4 too: one order per table.
-  const taken = busyTables.has(label);
+  const busyTables = new Set(busy.map((b) => tableLabel(b.label).toLowerCase()));
+  // "4" or "Table 4" typed as words is table 4 too: one order per table.
+  const label = tableLabel(words) || table;
+  const taken = busyTables.has(label.toLowerCase());
   const saving = useBusy();
   const save = () =>
     saving.run(async () => {
@@ -236,7 +246,7 @@ export function WaitingList({ onBack, onOpen, onPay }: { onBack: () => void; onO
           return (
             <div className="order-card" key={o.id}>
               <button className="order-card-top" onClick={() => onOpen(o.id)}>
-                <span className="order-tag">{/^\d+$/.test(o.label?.trim() ?? '') ? o.label : '👤'}</span>
+                <span className="order-tag">{isTable(o.label) ? o.label : '👤'}</span>
                 <span className="order-who">
                   <b>{orderName(o)}</b>
                   <small className={late ? 'late' : ''}>{takenText(o, now)}</small>
@@ -376,7 +386,7 @@ export function OrderScreen({
           <div className="order-line gone" key={i.id}>
             <DishPic item={i} />
             <span className="order-line-name">
-              {qtyText(i.qty, i.unit)} {foodName(i.name)}
+              <s>{qtyText(i.qty, i.unit)} {foodName(i.name)}</s>
               <em className="tag-why">{reasonLabel(i.removed_reason ?? '')}</em>
             </span>
             <button className="link-button" onClick={() => run(() => undoRemove(i))}>{t('Undo')}</button>
@@ -651,7 +661,7 @@ export function OrdersReport({ start, end }: { start: string; end: string }) {
             <span>
               <strong>{tn(orders.length, '{n} order waiting', '{n} orders waiting')}</strong>
               <small>
-                {t('Oldest: {name}, {n} min', { name: orderName(orders[0]), n: minutesSince(orders[0].created_at, now) })}
+                {t('Oldest: {name}, {time}', { name: orderName(orders[0]), time: waitText(minutesSince(orders[0].created_at, now)) })}
               </small>
             </span>
           </div>

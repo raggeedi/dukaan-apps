@@ -6,6 +6,7 @@ import { CURRENCIES, CURRENCY_INFO, convert, formatMoney, moneyNumber } from '..
 import { ALL_PAYMENT_METHODS, payMethods } from '../lib/payments';
 import { COUNTRIES, OTHER, countryById, countryOfShop } from '../lib/countries';
 import { readJson } from '../lib/shopMoney';
+import { isUpToDate } from '../sync/account';
 import { fixPricesFromMoney, saveMoneySettings } from './settingsActions';
 import { Flag, MoneySign } from '../components/MoneySign';
 import { t, tWord } from '../i18n/i18n';
@@ -66,6 +67,7 @@ export function MoneySettings() {
   const [choosingCountry, setChoosingCountry] = useState(false);
   const [choosingMoney, setChoosingMoney] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [notYet, setNotYet] = useState(false); // this phone is not up to date
   // Changing the main money: change the prices at today's rate (true), or keep the numbers.
   const [convertPrices, setConvertPrices] = useState(true);
 
@@ -118,6 +120,9 @@ export function MoneySettings() {
   const saving = useBusy();
   const save = () => saving.run(saveNow);
   async function saveNow() {
+    const wait = changingMoney && !(await isUpToDate());
+    setNotYet(wait);
+    if (wait) return;
     const cleanRates: Record<string, number> = {};
     for (const code of [...needRate, ...convertRateCodes]) {
       const n = Number(String(rates[code] ?? '').replace(/,/g, ''));
@@ -255,12 +260,18 @@ export function MoneySettings() {
       })}
       <p className="sheet-note">{t('Turn off what your shop does not take. Cash is always on.')}</p>
 
+      {notYet && <NotYet />}
       <button type="button" className="secondary-button" onClick={save} disabled={(changingMoney && convertPrices && !canConvert) || saving.busy}>
         {saved ? t('Saved ✓') : t('Save')}
       </button>
     </div>
   );
 }
+
+// Every amount changes at once, so all of them must be on this phone first.
+const NotYet = () => (
+  <p className="form-warning">{t('This changes every amount, so this phone must be up to date first. Connect to the internet, wait a moment and try again.')}</p>
+);
 
 // "Prices are still in another money?" For a shop whose prices kept their old
 // numbers (5,500 shown as $5,500.00 that is really 5,500 UGX): changes every
@@ -282,6 +293,7 @@ export function FixPrices({
   const [from, setFrom] = useState(initialFrom);
   const [rates, setRates] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
+  const [notYet, setNotYet] = useState(false);
   const { data: sample } = useQuery<{ name: string; price: number }>(
     'SELECT name, price FROM products WHERE archived_at IS NULL AND price > 0 ORDER BY price DESC LIMIT 1',
   );
@@ -296,6 +308,9 @@ export function FixPrices({
   const fix = () =>
     fixing.run(async () => {
       if (!ready) return;
+      const wait = !(await isUpToDate());
+      setNotYet(wait);
+      if (wait) return;
       await fixPricesFromMoney(from, Object.fromEntries(codes.map((c) => [c, rateOf(c)])));
       setDone(true);
       setOpen(false);
@@ -344,6 +359,7 @@ export function FixPrices({
         </p>
       )}
       <p className="sheet-note">{t('Old sales, the credit book and expenses change the same way, so reports stay right.')}</p>
+      {notYet && <NotYet />}
       <div className="count-row">
         <button
           type="button"

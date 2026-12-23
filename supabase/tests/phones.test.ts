@@ -38,7 +38,7 @@ const { recordRepayment, addCustomer, deleteCustomer, updateCustomer } = await i
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
 const stockActions = await import('../../src/stock/stockActions');
-const { addStaff, ensureOnlineOwner, removeStaff, setStaffPin } = await import('../../src/settings/settingsActions');
+const { addStaff, ensureOnlineOwner, ownerGetsShopId, removeStaff, setStaffPin } = await import('../../src/settings/settingsActions');
 const { setSoldOut, saveDish } = await import('../../src/restaurant/restaurantActions');
 type Phone = import('./phones').Phone;
 type Product = import('../../src/db/schema').Product;
@@ -677,5 +677,95 @@ describe('a normal shop on three phones', () => {
       expect(refused(p)).toEqual([]);
       expect(await phoneDb.getAll("SELECT id, name, pin_hash IS NOT NULL AS pin FROM staff WHERE role = 'owner'")).toEqual([{ id: shop, name: 'Owner', pin: 1 }]);
     }
+  });
+
+  it('the phone the shop was made on comes later than a second one: still one Owner', async () => {
+    await asAdminSql('delete from staff where id = $1', [boss.staffId]);
+    const first = makePhone('first', ownerLogin, 'owner', '', shop);
+    first.storage.set('dukaan.shopId', 'local');
+    use(first);
+    await phoneDb.execute("INSERT INTO staff (id, shop_id, name, role, created_at) VALUES (?, 'local', 'Owner', 'owner', datetime('now'))", [id()]);
+    await ownerGetsShopId(shop);
+    first.storage.set('dukaan.shopId', shop);
+    await online(boss);
+    use(boss);
+    await ensureOnlineOwner();
+    await online(boss);
+    await online(first);
+    await online(boss);
+    for (const p of [boss, first]) {
+      expect(refused(p)).toEqual([]);
+      expect(await phoneDb.getAll("SELECT id FROM staff WHERE role = 'owner'")).toEqual([{ id: shop }]);
+    }
+  });
+});
+
+describe('the owner changes the money while another phone has no internet', () => {
+  const toDollars = { country: 'SO', currency: 'USD', extras: ['SOS'], methods: ['cash', 'evc'] };
+  const atRate = { ...toDollars, rates: { UGX: 3700, SOS: 26000 }, convertFrom: { code: 'UGX', perDollar: { UGX: 3700 } } };
+  const keep = { ...toDollars, rates: { SOS: 26000 } };
+
+  // The same work, sent before the owner's change (which then changes it) or
+  // after it (the phone had no internet): both must end up the same.
+  async function work(client: string) {
+    const lines = [await line('Tea', 3), await line('Rice', 0.5)];
+    await saveSale({ ...cash, noStock: false, customerId: client, cashGiven: 2000, lines, total: 7000 });
+    await recordRepayment(client, 10, 'cash'); // less than half a cent
+    await saveSale({ ...cash, cashGiven: 7400, lines, total: 7000, paidCurrency: 'KES', paidAmount: 258, paidRate: 0.035 });
+    const order = await orders.saveOrder([await line('Rice', 1)], '4');
+    await pay(await orders.saveOrder([await line('Tea', 2)], '5'));
+    return order;
+  }
+  const amounts = async () => [
+    await asAdminSql('select total, cash_given, change_given, book_change, round(paid_rate::numeric, 6) as rate from sales where shop_id = $1 order by total, cash_given', [shop]),
+    await asAdminSql('select qty, unit_price, unit_cost from sale_items where shop_id = $1 order by 1, 2, 3', [shop]),
+    await asAdminSql('select amount from credit_entries where shop_id = $1 order by 1', [shop]),
+    await asAdminSql('select qty, unit_price from order_items where shop_id = $1 order by 1, 2', [shop]),
+  ];
+
+  it.each([['at the rate', atRate], ['keeping the numbers', keep]])('%s: late work ends up like work sent in time', async (_how, money) => {
+    use(boss);
+    const client = await addCustomer('Ali', '');
+    await everyoneOnline();
+    use(amina);
+    const order = await work(client);
+    const late = amina.queue.splice(0);
+    amina.sqlite.exec('CREATE TABLE kept AS SELECT * FROM ps_crud; DELETE FROM ps_crud');
+    use(boss);
+    await saveMoneySettings(money);
+    await online(boss);
+    amina.queue.push(...late);
+    amina.sqlite.exec('INSERT INTO ps_crud SELECT * FROM kept');
+    await allAgree();
+    for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
+    const lateAmounts = await amounts();
+    use(amina);
+    await pay(order); // the order taken in the old money is paid in the new one
+    await allAgree();
+    expect(refused(amina)).toEqual([]);
+
+    // The same in a shop where everything was sent in time.
+    await asAdminSql('delete from order_items where shop_id = $1', [shop]);
+    for (const t of ['orders', 'credit_entries', 'sale_items', 'sales', 'stock_moves']) await asAdminSql(`delete from ${t} where shop_id = $1`, [shop]);
+    await asAdminSql("update shops set currency = 'UGX', rates = null where id = $1", [shop]);
+    await asAdminSql("update products set price = case name when 'Tea' then 1000 else 8000 end, cost_price = case name when 'Tea' then 300 else 5000 end where shop_id = $1", [shop]);
+    await bringDown(amina);
+    use(amina);
+    await work(client);
+    await everyoneOnline();
+    await everyoneOnline();
+    use(boss);
+    await saveMoneySettings(money);
+    await online(boss);
+    expect(lateAmounts).toEqual(await amounts());
+  });
+
+  it('the owner’s own offline sale, then the change, then a sale in dollars: each is right', async () => {
+    use(boss);
+    await saveSale({ ...cash, cashGiven: 8000, lines: [await line('Rice', 1)], total: 8000 });
+    await saveMoneySettings(keep);
+    await saveSale({ ...cash, cashGiven: 500, lines: [{ ...(await line('Tea', 1)) }], total: 500 });
+    await allAgree();
+    expect(await asAdminSql('select total from sales where shop_id = $1 order by 1', [shop])).toEqual([{ total: 500 }, { total: 800000 }]);
   });
 });

@@ -40,7 +40,7 @@ export function CostsScreen({ startOn, day: pickedDay, onBack, onMessage }: Prop
         <button className="back-button" onClick={onBack} aria-label={t('Back')}>‹</button>
         {t('Costs')}
       </h1>
-      <div className="hero-seg">
+      <div className="hero-seg two cost-tabs">
         <button className={!monthlyTab ? 'active' : ''} onClick={() => setMonthlyTab(false)}>
           {t('Daily')}
         </button>

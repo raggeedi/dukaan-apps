@@ -265,7 +265,9 @@ function ShopSettings() {
   const unpaid = shop?.business_type === 'restaurant' && type === 'shop' ? (openRows[0]?.n ?? 0) : 0;
 
   async function save() {
-    await saveShop(name.trim() || t('My Shop'));
+    const newName = name.trim() || t('My Shop');
+    await saveShop(newName);
+    setName(newName); // an empty box shows the name it was given
     if (type !== (shop?.business_type === 'restaurant' ? 'restaurant' : 'shop')) await setBusinessType(type);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);

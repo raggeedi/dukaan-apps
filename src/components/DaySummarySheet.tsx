@@ -14,6 +14,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
 import { owedSql } from '../sales/saleMoney';
 import { useCosts } from '../costs/useCosts';
+import { useOpenOrders } from '../restaurant/PayLater';
 
 type Totals = { count: number; sales: number; credit_given: number };
 type MoneyRow = { paid_by: string; amount: number };
@@ -65,6 +66,11 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     [start, end],
   );
   const costs = useCosts(start, end);
+  // Restaurant, today: tables that ate but did not pay yet are not in the
+  // sales, so closing the day shows them.
+  const waiting = useOpenOrders();
+  const showWaiting = restaurant && sameDay(day, new Date()) && waiting.length > 0;
+  const notPaid = waiting.reduce((sum, o) => sum + o.total, 0);
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, COUNT(*) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
@@ -108,6 +114,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     lines.push('');
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
+    if (showWaiting) lines.push(`${t('Not paid yet')}: ${formatMoney(notPaid)} (${tn(waiting.length, '{n} order', '{n} orders')})`);
     if (cashSpent > 0) lines.push(`${t('Taken from the drawer for costs')}: ${formatMoney(cashSpent)}`);
     lines.push(`${t('Cash in the drawer')}: ${formatMoney(inDrawer)}`);
     if (mobileSpent > 0) lines.push(`${t('Paid by mobile money')}: ${formatMoney(mobileSpent)}`);
@@ -148,7 +155,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
             {isOwner && (
               <>
                 {' '}
-                · {t('profit')} <b className="c-pos">{formatMoney(profit)}</b>
+                · {t('profit')} <b className={profit < 0 ? 'c-neg' : 'c-pos'}>{formatMoney(profit)}</b>
               </>
             )}
           </span>
@@ -167,6 +174,15 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
           <span>📒 {t('Sold on credit')}</span>
           <strong className="c-amb">{formatMoney(totals.credit_given)}</strong>
         </div>
+        {showWaiting && (
+          <div className="history-row">
+            <span>
+              🕒 {t('Not paid yet')}
+              <small>{tn(waiting.length, '{n} order', '{n} orders')}</small>
+            </span>
+            <strong className="c-amb">{formatMoney(notPaid)}</strong>
+          </div>
+        )}
 
         <h3>{t('Cash in the drawer')}</h3>
         {cashSpent > 0 && (

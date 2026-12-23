@@ -244,3 +244,44 @@ test('a table has one order, also when its number is typed as words', async ({ p
   await expect(page.getByText(/already has an order waiting/)).toBeVisible();
   await expect(save).toBeDisabled();
 });
+
+test('a small phone: dish names stay readable, a table gets one order, closing the day shows who did not pay', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openApp(page);
+  await makeRestaurant(page);
+  const save = async (who: string) => {
+    await product(page, 'Tea with milk').click();
+    await page.getByRole('button', { name: 'Save, pay later' }).click();
+    await page.getByPlaceholder('e.g. blue shirt, outside, Ahmed').fill(who);
+  };
+  await save('Axmed Maxamed Cabdullaahi, banaanka');
+  await page.getByRole('button', { name: /^Save · Axmed/ }).click();
+  await page.locator('.wait-chip', { hasText: 'Axmed' }).click();
+  // On one line, with the − 1 + under it.
+  const name = page.locator('.order-line-name', { hasText: 'Tea with milk' });
+  expect((await name.boundingBox())!.width).toBeGreaterThan(110);
+
+  // The long name stays inside the bar.
+  await page.getByRole('button', { name: /Add more dishes/ }).click();
+  await product(page, 'Sambusa').click();
+  const bar = (await page.locator('.cart-bar').boundingBox())!;
+  const add = (await page.locator('.cart-bar-main').boundingBox())!;
+  const sum = (await page.locator('.cart-bar-sum').boundingBox())!;
+  expect(add.x + add.width).toBeLessThanOrEqual(bar.x + bar.width);
+  expect(sum.x + sum.width).toBeLessThanOrEqual(add.x);
+  await page.locator('.cart-bar-main').click();
+  await tab(page, 'Report');
+  await tab(page, 'Sell');
+
+  await save('4');
+  await page.getByRole('button', { name: 'Save · Table 4' }).click();
+  await save('Table 4');
+  await expect(page.getByText(/Table 4 already has an order waiting/)).toBeVisible();
+  await page.locator('.sheet').getByRole('button', { name: 'Cancel' }).click();
+
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  const row = page.locator('.summary-portal .history-row', { hasText: 'Not paid yet' });
+  await expect(row).toContainText('2 orders');
+  await expect(row).toContainText('3,000');
+});

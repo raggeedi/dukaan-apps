@@ -16,7 +16,7 @@ import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
-import { ensureOnlineOwner } from '../settings/settingsActions';
+import { ensureOnlineOwner, ownerGetsShopId } from '../settings/settingsActions';
 import { reportError } from '../lib/errorReports';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
@@ -264,6 +264,7 @@ async function linkShop(userId: string) {
       ]);
     // A restaurant also gets its tables straight away.
     if (typed?.businessType) await setBusinessType(typed.businessType, LOCAL_SHOP_ID);
+    await ownerGetsShopId(id);
     localStorage.removeItem(NEW_SHOP_KEY);
     setShopId(id);
     // A new shop waits for approval. Saved now, so the phone keeps its changes
@@ -292,6 +293,16 @@ async function refreshRole(userId: string) {
   if (error) return; // probably offline: keep the saved role
   if (!data) throw new NotMemberAnymore(t('You are no longer a member of this shop. Ask the owner, or log out.'));
   setOnlineLogin(data.role, userId);
+}
+
+// Everything from this phone is online, and everything online is on this
+// phone. Changing the shop's money needs it: a sale that has not arrived here
+// yet would keep its old number. (A phone that is not online at all: true.)
+export async function isUpToDate(): Promise<boolean> {
+  if (!isOnlineShop()) return true;
+  const status = db.currentStatus;
+  if (!navigator.onLine || !status.connected || status.dataFlowStatus.downloading || status.dataFlowStatus.uploading) return false;
+  return (await db.getUploadQueueStats()).count === 0;
 }
 
 // How PowerSync connects. Phones on slow networks can take longer than the
