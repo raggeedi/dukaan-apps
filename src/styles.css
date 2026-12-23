@@ -298,6 +298,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cash-display strong { font-size: 26px; }
 .quick-cash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
 .quick-cash button { padding: 11px 2px; border-radius: 12px; background: var(--soft); color: var(--ink); font-weight: 800; font-size: 14px; }
+.sheet .all-credit { margin: 0 0 10px; }
 .keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .keypad button {
   height: 52px; border-radius: 14px; background: var(--card); color: var(--ink);

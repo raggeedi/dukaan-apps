@@ -77,19 +77,22 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {!chosen &&
-          everyone.map((person) => (
-            <button
-              key={person.id}
-              className={person.id === current?.id ? 'client-row selected' : 'client-row'}
-              onClick={() => choose(person)}
-            >
-              <strong>
-                {staffName(person.name)} {person.pin_hash ? '🔒' : ''}
-              </strong>
-              <span>{person.role === 'owner' ? t('Owner') : t('Cashier')}</span>
-            </button>
-          ))}
+        {!chosen && (
+          <div className="client-picker">
+            {everyone.map((person) => (
+              <button
+                key={person.id}
+                className={person.id === current?.id ? 'client-row selected' : 'client-row'}
+                onClick={() => choose(person)}
+              >
+                <strong>
+                  {staffName(person.name)} {person.pin_hash ? '🔒' : ''}
+                </strong>
+                <span>{person.role === 'owner' ? t('Owner') : t('Cashier')}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {chosen && (
           <form

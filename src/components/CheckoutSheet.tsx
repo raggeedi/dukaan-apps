@@ -103,6 +103,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
     [`%${search}%`, `%${search}%`],
   );
 
+  // The chosen client, shown even when the search or the 20 rows leave them
+  // out: the sale must never go to someone who isn't on the screen.
+  const { data: chosenRows } = useQuery<Customer>('SELECT * FROM customers WHERE id = ?', [customerId ?? '']);
+  const shownClients = [...chosenRows.filter((c) => c.id === customerId && !clients.some((o) => o.id === c.id)), ...clients];
+
   const isClient = buyer === 'client' && customerId !== null;
 
   // The selected client's balance in the book (+ you demand, − client demands).
@@ -123,7 +128,8 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const due = foreign ? (rateReady ? convert(toPay, main, payCur, rates) : 0) : toPay;
   // What they hand over now, in payCur: the cash typed, the part that came by
   // phone, or (phone money in full) exactly what they must pay.
-  const partTyped = paidBy !== 'cash' && partOnly;
+  // (With nothing left to pay the part box is hidden: what it said doesn't count.)
+  const partTyped = paidBy !== 'cash' && partOnly && toPay > 0;
   const given = paidBy === 'cash' ? toMinor(cashGiven, payCur) : partTyped ? toMinor(partSent, payCur) : due;
   // Difference = what they hand over minus what they must pay now (in payCur).
   const difference = given - due;
@@ -250,7 +256,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            {clients.map((c) => (
+            {shownClients.map((c) => (
               <button
                 key={c.id}
                 className={c.id === customerId ? 'client-row selected' : 'client-row'}
@@ -407,6 +413,12 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                 </button>
               ))}
             </div>
+            {/* All on credit: without it, only typing 0 let the sale be saved. */}
+            {isClient && toPay > 0 && (
+              <button className="secondary-button all-credit" onClick={() => setCashGiven('0')}>
+                {t('Pays nothing now, all on credit')}
+              </button>
+            )}
             <div className="keypad">
               {keys.map((k) => (
                 <button key={k} onClick={() => pressKey(k)} aria-label={k === '⌫' ? t('Delete last number') : k}>

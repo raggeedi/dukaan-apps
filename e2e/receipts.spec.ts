@@ -136,3 +136,29 @@ test('a scanned barcode can be put on a product already in the list', async ({ p
   await expect(page.locator('.cart-bar')).toContainText('1 item');
   expect(errors).toEqual([]);
 });
+
+test('paid in shillings in a dollar shop: the receipt shows the same change as the checkout', async ({ page }) => {
+  await catchPrintAndLinks(page);
+  await openApp(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Money and payments/ }).click();
+  await page.locator('.pick-row').first().click();
+  await page.locator('.country-list button', { hasText: 'Somaliland' }).click();
+  await page.locator('.rate-row input').first().fill('3700');
+  await page.locator('.rate-row input').last().fill('8500');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.money-summary')).toContainText('US dollar');
+  await switchOnReceipts(page, false);
+
+  await product(page, 'Bread').click(); // UGX 5,500 = $1.49 = Sh.SL 12,665
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.locator('.segmented.cur button').nth(1).click();
+  await page.getByRole('button', { name: '50,000', exact: true }).click();
+  await expect(page.locator('.change-box').last()).toContainText('37,335');
+  await page.locator('.receipt-choice').getByRole('button', { name: /WhatsApp/ }).click();
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  await page.getByRole('button', { name: /Open WhatsApp/ }).click();
+  const link = await page.evaluate(() => decodeURIComponent((window as unknown as { opened: string[] }).opened[0]));
+  expect(link).toContain('Cash Sh.SL 50,000 · Change given Sh.SL 37,335');
+});

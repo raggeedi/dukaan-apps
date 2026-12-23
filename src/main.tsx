@@ -28,6 +28,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { setRegistration } from './lib/appUpdate';
 import { startBarcodeNames } from './lib/barcodeNames';
 import { startScanGuard } from './lib/scanGuard';
+import { startNumberWheelGuard } from './lib/numberWheel';
 import { reportError, startErrorReports } from './lib/errorReports';
 
 // Keep the app up to date. The service worker saves the app on the phone so it
@@ -65,6 +66,7 @@ async function start() {
   startSync();
   startBarcodeNames(); // names other shops gave to barcodes
   startScanGuard(); // a USB scan never lands in a price box
+  startNumberWheelGuard(); // the mouse wheel never changes a price
 
   // 3. Fill an empty app with demo data, unless the owner cleared it
   //    (More → Clear demo data) or this phone is linked to an online shop.

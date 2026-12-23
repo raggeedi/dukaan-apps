@@ -140,6 +140,8 @@ export function MoneySettings() {
     setTimeout(() => setSaved(false), 2000);
   }
 
+  // Not before the shop is read: a country picked sooner would be put back.
+  if (!shop) return null;
   return (
     <div className="card form settings-card">
       <b className="lbl">{t('Country')}</b>

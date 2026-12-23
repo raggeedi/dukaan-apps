@@ -336,6 +336,7 @@ export const SO = {
   "Sales that day": "Iibka maalintaas",
   "Recent sales": "Iibkii ugu dambeeyay",
   "on credit": "deyn",
+  "Pays nothing now, all on credit": "Hadda waxba ma bixinayo, dhammaan waa deyn",
   "by {name}": "{name} ayaa iibiyay",
   "{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.": "{n} alaab oo la iibiyay qiimo iibsi ma lahayn, sidaa darteed kuma jirto faa'iidada. Ku dar qiimaha bogga Kaydka.",
   "{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.": "{n} alaab oo la iibiyay qiimo iibsi ma lahayn, sidaa darteed kuma jiraan faa'iidada. Ku dar qiimaha bogga Kaydka.",

@@ -39,12 +39,21 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   const arrivedQty = sack ? arrivedCount * sack.kg : arrivedCount;
   const show = (qty: number) => (measured ? measureText(qty, product.unit) : String(qty));
 
+  // A buying price was typed here and is not saved yet.
+  const [costTyped, setCostTyped] = useState(false);
+  const [costSaved, setCostSaved] = useState(false);
+
   function pickKind(next: DeliveryKind) {
     setKind(next);
     setArrived(next === 'kg' ? '50' : '1');
-    // The sack price follows the sack: ½ kiish costs half of a kiish.
+    // The price follows the sack: ½ kiish costs half of a kiish, also when it
+    // was only typed and not saved yet.
+    const typed = sack ? sackCost : cost;
+    const oneKg = !costTyped ? product.cost_price : typed === '' ? null : toMinor(typed) / (sack?.kg ?? 1);
+    if (oneKg == null) return;
     const kg = SACKS.find((s) => s.id === next)?.kg;
-    if (kg && product.cost_price != null) setSackCost(fromMinor(product.cost_price * kg));
+    if (kg) setSackCost(fromMinor(Math.round(oneKg * kg)));
+    else setCost(fromMinor(Math.round(oneKg)));
   }
 
   // One save at a time: a double tap must not add the delivery twice.
@@ -52,6 +61,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
 
   const addDelivery = () =>
     saving.run(async () => {
+      await saveTypedCost();
       await addStockMove(product.id, arrivedQty, 'restock');
       onClose();
     });
@@ -63,6 +73,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
       if (countedQty === null) return;
       // We never overwrite the old number. We add the difference instead:
       // app says 10, shelf has 8, so we add a row of -2.
+      await saveTypedCost();
       await setCountedStock(product.id, roundQty(countedQty), !measured);
       onClose();
     });
@@ -73,8 +84,14 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   const saveCost = () =>
     saving.run(async () => {
       await setCostPrice(product.id, costPerUnit);
-      onClose();
+      setCostTyped(false);
+      // Stays open: the sacks that came may be typed above and not added yet.
+      setCostSaved(true);
     });
+  // The other buttons close the panel: a price typed here is saved with them.
+  async function saveTypedCost() {
+    if (costTyped && (sack ? sackCost : cost) !== '') await setCostPrice(product.id, costPerUnit);
+  }
 
   const askCount: Text = product.unit === 'kg' ? 'Weighed what is left?' : measured ? 'Measured what is left?' : 'Counted the shelf?';
   const countHint: Text =
@@ -176,10 +193,15 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
                 step="any"
                 placeholder={measured ? t('What you pay for 1 {unit}', { unit: unitWord(1, product.unit) }) : t('What you pay for one')}
                 value={sack ? sackCost : cost}
-                onChange={(e) => (sack ? setSackCost(e.target.value) : setCost(e.target.value))}
+                onChange={(e) => {
+                  setCostTyped(true);
+                  setCostSaved(false);
+                  if (sack) setSackCost(e.target.value);
+                  else setCost(e.target.value);
+                }}
               />
               <button className="secondary-button" disabled={(sack ? sackCost : cost) === '' || saving.busy} onClick={saveCost}>
-                {t('Save')}
+                {costSaved ? t('Saved ✓') : t('Save')}
               </button>
             </div>
             {sack && sackCost !== '' && (
