@@ -12,7 +12,7 @@ import {
 import { linkError } from '../sync/supabase';
 import { formatDay } from '../lib/dates';
 import { REMIND_DAYS, isAdmin, type Access } from './access';
-import { MONTHLY_PRICE, PAY_NUMBER, blank, whatsAppLink } from './renewInfo';
+import { PAY_NUMBER, whatsAppLink } from './renewInfo';
 import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
@@ -366,7 +366,7 @@ export function RenewSteps() {
       <ol className="renew-steps">
         <li>
           <span>
-            {t('Send')} <strong>{blank(MONTHLY_PRICE)}</strong> {t('by Mobile Money to')} <strong>{blank(PAY_NUMBER)}</strong>
+            {t('Send the monthly payment by Mobile Money to')} <strong>{PAY_NUMBER}</strong>
           </span>
         </li>
         <li>
