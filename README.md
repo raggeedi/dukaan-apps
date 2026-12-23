@@ -43,6 +43,8 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/screens/StockScreen.tsx` | The Stock screen: how many of each product you have, red when running low. |
 | `src/components/RestockSheet.tsx` | Panel to add a delivery (in sacks: kiish 50 kg, ½ kiish 25 kg), fix the count, and open Edit. |
 | `src/components/ProductForm.tsx` | The New product form, and the same form to edit or delete a product. |
+| `src/components/NameSheet.tsx` | Makes a product's name by tapping: what is it → which company → what size. |
+| `src/lib/productNames.ts` | The companies and sizes to tap, and how a name is written ("Dasani water 500ml", "Biyo Dasani 500ml"). Add a company here. |
 | `src/stock/stockActions.ts` | Every write that changes stock: deliveries, count fixes, sales, new products. |
 | `src/lib/categories.ts` | The ready-made product categories (Food, Grains & flour, Carpets & fabric ...). Shops can add their own. |
 | `src/lib/countries.ts` | The countries: each one's money and usual ways to pay (Uganda: UGX, MTN, Airtel; Somaliland: $, Sh.SL, Zaad, eDahab, banks). |

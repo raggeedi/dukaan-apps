@@ -1121,3 +1121,22 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: var(--card); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px;
 }
 .link-row b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Making a product's name by tapping (NameSheet.tsx) ---------- */
+.name-taps { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.name-taps > b { font-size: 15px; }
+.name-taps .secondary-button { margin-top: 0; }
+.name-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px; }
+.name-row button { flex: 0 0 76px; background: var(--card); color: var(--ink); border-radius: 14px; padding: 4px 4px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.name-row img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
+.name-row small { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; }
+.name-so-far { display: flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 14px; padding: 6px 12px 6px 6px; margin: 10px 0 12px; }
+.name-so-far img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; }
+.name-so-far b { min-width: 0; overflow-wrap: anywhere; }
+.tap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tap-grid button {
+  min-height: 52px; padding: 8px 4px; border-radius: 14px; background: var(--card); color: var(--ink);
+  box-shadow: var(--shadow); font-weight: 800; font-size: 15px; overflow-wrap: anywhere;
+}
+.own-choice { margin-top: 12px; }
+.own-choice input { flex: 1; min-width: 0; }
