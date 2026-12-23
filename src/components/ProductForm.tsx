@@ -5,6 +5,8 @@ import { BarcodeScanner } from './LazyBarcodeScanner';
 import { PicturePicker } from './PicturePicker';
 import { CategoryPicker } from './CategoryPicker';
 import { ProductPic } from './ProductPic';
+import { LinkBarcodeSheet } from './LinkBarcodeSheet';
+import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db } from '../db/database';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
@@ -16,6 +18,10 @@ import { useBusy } from '../lib/useBusy';
 type Props = {
   onClose: () => void;
   initialBarcode?: string; // filled in when you scanned a code that no product has yet
+  // The form opened by itself because that code was just scanned.
+  scanned?: boolean;
+  onSaved?: () => void; // a new product was saved
+  onLinked?: (name: string) => void; // the scanned code was put on a product already in the list
   // Editing a product that is already there (with its stock, only to show it).
   product?: Product & { on_hand?: number };
 };
@@ -30,7 +36,7 @@ const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard
 // The New product form (Stock screen, Sell screen), and the same form filled
 // in to edit a product: picture, name, how it is sold, prices, category,
 // barcode, when to warn. Delete is at the bottom when editing.
-export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
+export function ProductForm({ onClose, initialBarcode = '', scanned = false, onSaved, onLinked, product }: Props) {
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   // Each box on the form has its own piece of state.
@@ -40,14 +46,14 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
   const [price, setPrice] = useState(fromMinor(product?.price));
   const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
   const [category, setCategory] = useState(product?.category || 'Food');
-  const [emoji, setEmoji] = useState(product?.emoji ?? '📦');
+  const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
   const [startingStock, setStartingStock] = useState('0');
   const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? 5));
   const [scanning, setScanning] = useState(false);
   const [barcodeNote, setBarcodeNote] = useState('');
-  const [picking, setPicking] = useState<'none' | 'picture' | 'category'>('none');
+  const [picking, setPicking] = useState<'none' | 'picture' | 'category' | 'link'>('none');
   const [sureDelete, setSureDelete] = useState(false);
 
   // Called when the camera reads a barcode. We also check that no
@@ -101,7 +107,10 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
       lowStockAt: amount(lowStockAt),
     };
     if (product) await updateProduct(product, details, isOwner);
-    else await createProduct({ ...details, startingStock: amount(startingStock) });
+    else {
+      await createProduct({ ...details, startingStock: amount(startingStock) });
+      onSaved?.();
+    }
     onClose();
   }
 
@@ -115,6 +124,9 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
     onClose();
   }
 
+  // No picture was chosen, so the app shows the one that fits the name.
+  const fromName = !photo && (!emoji || emoji === NO_PICTURE) && !!photoForName(name);
+
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
@@ -125,6 +137,16 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
           </button>
         </div>
 
+        {scanned && (
+          <div className="new-code">
+            <b>{t('New barcode {code}', { code: initialBarcode })}</b>
+            <p>{t('Write the name and price once. Next time you scan it, the app finds the product and its picture.')}</p>
+            <button type="button" className="secondary-button" onClick={() => setPicking('link')}>
+              {t('It is already in my list')}
+            </button>
+          </div>
+        )}
+
         <button type="button" className="pic-row" onClick={() => setPicking('picture')}>
           <span className="pic-wrap">
             <ProductPic product={{ name, emoji, photo }} />
@@ -132,7 +154,7 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
           </span>
           <span>
             <b>{t('Picture')}</b>
-            <small>{t('Tap to change the picture')}</small>
+            <small>{fromName ? t('Picked from the name. Tap to change it.') : t('Tap to change the picture')}</small>
           </span>
         </button>
 
@@ -254,6 +276,16 @@ export function ProductForm({ onClose, initialBarcode = '', product }: Props) {
             setPhoto(null);
           }}
           onPhoto={setPhoto}
+          onClose={() => setPicking('none')}
+        />
+      )}
+      {picking === 'link' && (
+        <LinkBarcodeSheet
+          barcode={initialBarcode}
+          onLinked={(linked) => {
+            onLinked?.(linked);
+            onClose();
+          }}
           onClose={() => setPicking('none')}
         />
       )}

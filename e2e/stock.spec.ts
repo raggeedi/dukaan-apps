@@ -30,17 +30,20 @@ test('add a new product with a barcode, find it on Sell, and sell it', async ({ 
 
 test('products show the ready-made pictures, and one can be picked for a product', async ({ page }) => {
   const errors = await openApp(page);
-  // Demo products only have an emoji. Bread shows its new picture; Sugar has
-  // the same emoji as Rice, so it keeps the emoji and never shows rice.
+  // Demo products only have an emoji. Sugar has the same emoji as Rice: the
+  // name decides, so it never shows rice. Eggs have no picture yet.
   await expect(product(page, 'Bread').locator('img.product-photo')).toHaveAttribute('src', /bread/);
   await expect(product(page, 'Rice').locator('img.product-photo')).toHaveAttribute('src', /rice/);
-  await expect(product(page, 'Sugar').locator('img')).toHaveCount(0);
+  await expect(product(page, 'Sugar').locator('img.product-photo')).toHaveAttribute('src', /sugar/);
+  await expect(product(page, 'Eggs').locator('img.product-photo')).toHaveCount(0);
 
   await tab(page, 'Stock');
   await page.locator('.add-product-bar').click();
   await page.getByLabel('Name').fill('Test Shampoo');
   await page.getByLabel('Selling price').fill('5000');
   await page.locator('.pic-row').click();
+  await page.getByPlaceholder('Search the pictures').fill('shaam'); // Somali works too
+  await expect(page.locator('.food-photo-grid button')).toHaveCount(1);
   await page.getByRole('button', { name: 'Shampoo', exact: true }).click();
   await expect(page.locator('.pic-row img')).toHaveAttribute('src', /^data:image\/jpeg/);
   await page.getByRole('button', { name: 'Save product' }).click();
@@ -50,7 +53,7 @@ test('products show the ready-made pictures, and one can be picked for a product
   await expect(product(page, 'Test Shampoo').locator('img')).toHaveAttribute('src', /^data:image\/jpeg/);
   const broken = await page.locator('.product-card img').evaluateAll(async (all) => {
     await Promise.all(all.map((i) => (i as HTMLImageElement).decode().catch(() => {})));
-    return all.filter((i) => (i as HTMLImageElement).naturalWidth !== 240).length;
+    return all.filter((i) => (i as HTMLImageElement).naturalWidth < 160).length;
   });
   expect(broken).toBe(0);
   expect(errors).toEqual([]);

@@ -62,6 +62,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const [panel, setPanel] = useState<'none' | 'cart' | 'checkout'>('none');
   const [message, setMessage] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [newCode, setNewCode] = useState(''); // a scanned barcode that no product has yet
   const [adding, setAdding] = useState(false); // the New product form is open
   // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
@@ -179,9 +180,13 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     } else if (product) {
       cart.add(product);
       showMessage(t('Added {name}', { name: foodName(product.name) }));
+    } else if (isOwner) {
+      // A new code: add the product now, or put the code on one already there.
+      setSearch('');
+      setNewCode(code);
+      setAdding(true);
     } else {
-      setSearch(code); // the grid will show "No products found"
-      showMessage(t('No product has barcode {code}. Tap + New product to add it.', { code }));
+      showMessage(t('No product has barcode {code}. Ask the owner to add it.', { code }));
     }
   }
 
@@ -204,7 +209,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       setSearch('');
       await gotBarcode(code);
     } else if (/^\d{6,}$/.test(code)) {
-      await gotBarcode(code); // says no product has it, and offers + New product
+      await gotBarcode(code); // opens the form to add it (owner)
     }
   }
 
@@ -539,9 +544,15 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
 
       {adding && (
         <ProductForm
-          onClose={() => setAdding(false)}
-          // If the search box holds a scanned barcode, put it in the form.
-          initialBarcode={/^\d{6,}$/.test(search) ? search : ''}
+          onClose={() => {
+            setAdding(false);
+            setNewCode('');
+          }}
+          // A code that was just scanned, or one typed in the search box.
+          initialBarcode={newCode || (/^\d{6,}$/.test(search) ? search : '')}
+          scanned={newCode !== ''}
+          onSaved={() => newCode && showMessage(t('Saved. Scan it again to put it in the cart.'))}
+          onLinked={(name) => showMessage(t('Barcode saved on {name}. Scan it again to put it in the cart.', { name }))}
         />
       )}
 
