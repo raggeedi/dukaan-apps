@@ -14,14 +14,17 @@ vi.mock('@powersync/web', () => {
   const type = (name: string) => ({ type: name });
   class Table {
     columns: Record<string, unknown>;
-    constructor(columns: Record<string, unknown>) {
+    localOnly: boolean;
+    constructor(columns: Record<string, unknown>, options?: { localOnly?: boolean }) {
       this.columns = columns;
+      this.localOnly = options?.localOnly ?? false;
     }
   }
   class Schema {
     tables: Record<string, Table>;
     constructor(tables: Record<string, Table>) {
-      this.tables = tables;
+      // Tables that only live on the phone (barcode_names) are not synced.
+      this.tables = Object.fromEntries(Object.entries(tables).filter(([, t]) => !t.localOnly));
     }
   }
   return { Table, Schema, column: { text: type('text'), integer: type('integer'), real: type('real') } };

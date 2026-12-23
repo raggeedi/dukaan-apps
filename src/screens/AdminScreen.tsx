@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { adminAction, adminAppErrors, adminSetPassword, adminShops, REMIND_DAYS, type AdminShop, type AppError } from '../access/access';
+import { adminAction, adminAppErrors, adminBarcodeNames, adminSetBarcodeName, adminSetPassword, adminShops, REMIND_DAYS, type AdminBarcodeName, type AdminShop, type AppError } from '../access/access';
 import { formatDay } from '../lib/dates';
 import { errorText, t, tn } from '../i18n/i18n';
 
@@ -89,6 +89,7 @@ export function AdminScreen({ onClose }: { onClose: () => void }) {
 
         <NewPasswordCard />
         <AppErrorsCard />
+        <BarcodeNamesCard />
 
         {waiting.length > 0 && <h3>⏳ {t('Waiting for approval')}</h3>}
         {waiting.map((s) => (
@@ -215,6 +216,109 @@ function NewPasswordCard() {
       <button className="primary-button" disabled={!email.includes('@') || password.length < 6 || busy} onClick={save}>
         {busy ? t('Saving…') : t('Set password')}
       </button>
+      <button className="link-button" onClick={() => setOpen(false)}>
+        {t('Close')}
+      </button>
+    </div>
+  );
+}
+
+// "Barcode names": the names shops share by barcode, newest first. Correct a
+// wrong name or hide a rude one; every phone gets the change.
+// Code: src/lib/barcodeNames.ts.
+function BarcodeNamesCard() {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [list, setList] = useState<AdminBarcodeName[] | null>(null);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(''); // the barcode of the open row
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    try {
+      setList(await adminBarcodeNames(search.trim()));
+      setError('');
+    } catch (e) {
+      setError(errorText((e as Error).message));
+    }
+  }
+  async function save(row: AdminBarcodeName, newName: string, hidden: boolean) {
+    setBusy(true);
+    try {
+      // The shops' own name again: no correction needed.
+      await adminSetBarcodeName(row.barcode, newName.trim() === row.shop_name ? '' : newName.trim(), hidden);
+      setEditing('');
+      await load();
+    } catch (e) {
+      setError(errorText((e as Error).message));
+    }
+    setBusy(false);
+  }
+
+  if (!open) {
+    return (
+      <button
+        className="outline-button"
+        onClick={() => {
+          setOpen(true);
+          void load();
+        }}
+      >
+        🏷️ {t('Barcode names')}
+      </button>
+    );
+  }
+  return (
+    <div className="card settings-card form">
+      <strong className="login-title">🏷️ {t('Barcode names')}</strong>
+      <p className="sheet-note">{t('The names shops share by barcode. Correct a wrong name, or hide it from every shop.')}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load();
+        }}
+      >
+        <input type="search" placeholder={t('Name or barcode number')} value={search} onChange={(e) => setSearch(e.target.value)} />
+      </form>
+      {error && <p className="error-text">{error}</p>}
+      {list?.length === 0 && <p className="sheet-note">{t('No names found.')}</p>}
+      {list?.map((row) => (
+        <div key={row.barcode}>
+          <button
+            className="client-row app-error"
+            onClick={() => {
+              setEditing(editing === row.barcode ? '' : row.barcode);
+              setName(row.name);
+            }}
+          >
+            <strong>{row.name}</strong>
+            <span>
+              {[
+                row.barcode.replace(/^0{1,6}/, ''),
+                tn(row.shops, '1 shop', '{n} shops'),
+                row.fixed && t('Corrected by you'),
+                row.hidden && `🚫 ${t('Hidden')}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </button>
+          {editing === row.barcode && (
+            <>
+              <input aria-label={t('Name')} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+              <div className="admin-shop-buttons">
+                <button className="admin-btn go" disabled={busy || !name.trim()} onClick={() => save(row, name, false)}>
+                  {t('Save name')}
+                </button>
+                <button className="admin-btn plain" disabled={busy} onClick={() => save(row, row.fixed ? row.name : '', !row.hidden)}>
+                  {row.hidden ? t('Show again') : t('Hide')}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ))}
       <button className="link-button" onClick={() => setOpen(false)}>
         {t('Close')}
       </button>

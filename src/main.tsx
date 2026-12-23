@@ -26,6 +26,7 @@ import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { setRegistration } from './lib/appUpdate';
+import { startBarcodeNames } from './lib/barcodeNames';
 import { reportError, startErrorReports } from './lib/errorReports';
 
 // Keep the app up to date. The service worker saves the app on the phone so it
@@ -61,6 +62,7 @@ async function start() {
   // 2b. If someone is logged in, start syncing with the online shop (works
   //     offline too: it keeps trying in the background until there is internet).
   startSync();
+  startBarcodeNames(); // names other shops gave to barcodes
 
   // 3. Fill an empty app with demo data, unless the owner cleared it
   //    (More → Clear demo data) or this phone is linked to an online shop.

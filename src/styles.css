@@ -1112,6 +1112,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* ---------- A new barcode, and searching the pictures ---------- */
 .new-code { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.form-hint { margin: -6px 0 0; font-size: 13px; color: var(--mute); }
 .new-code b { overflow-wrap: anywhere; }
 .new-code p { margin: 0; font-size: 14px; color: var(--mute); }
 .pic-search { width: 100%; margin: 12px 0; }

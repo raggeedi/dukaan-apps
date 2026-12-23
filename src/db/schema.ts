@@ -266,6 +266,11 @@ const expenses = new Table({
   created_at: column.text,
 });
 
+// Barcode names shared by all shops, for the New product form. Only on the
+// phone (localOnly): it is a copy of the online list and never goes up.
+// id = the barcode with 14 digits. See src/lib/barcodeNames.ts.
+const barcode_names = new Table({ name: column.text, changed_at: column.text }, { localOnly: true });
+
 export const AppSchema = new Schema({
   products,
   stock_moves,
@@ -279,6 +284,7 @@ export const AppSchema = new Schema({
   orders,
   order_items,
   expenses,
+  barcode_names,
 });
 
 // A TypeScript type for one product row, made from the table above.
