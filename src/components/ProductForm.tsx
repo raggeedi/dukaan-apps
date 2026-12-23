@@ -4,11 +4,13 @@ import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './LazyBarcodeScanner';
 import { PicturePicker } from './PicturePicker';
 import { CategoryPicker } from './CategoryPicker';
+import { KindTile, NameSheet, type MadeName } from './NameSheet';
 import { ProductPic } from './ProductPic';
 import { LinkBarcodeSheet } from './LinkBarcodeSheet';
 import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
 import { findBarcodeName, sharedBarcodeKey } from '../lib/barcodeNames';
+import { COMMON_KINDS, asksCompany, asksSize, categoryOf, nameInMyLanguage, readName, writeName } from '../lib/productNames';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -34,6 +36,10 @@ const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying pric
 const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet' };
 const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard' };
 
+// On a computer the cursor starts in the name box. On a phone that would open
+// the keyboard on top of the things to tap.
+const hasKeyboard = () => window.matchMedia('(pointer: fine)').matches;
+
 // The New product form (Stock screen, Sell screen), and the same form filled
 // in to edit a product: picture, name, how it is sold, prices, category,
 // barcode, when to warn. Delete is at the bottom when editing.
@@ -54,7 +60,10 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? 5));
   const [scanning, setScanning] = useState(false);
   const [barcodeNote, setBarcodeNote] = useState('');
-  const [picking, setPicking] = useState<'none' | 'picture' | 'category' | 'link'>('none');
+  const [picking, setPicking] = useState<'none' | 'picture' | 'category' | 'link' | 'name'>('none');
+  // Making the name by tapping: the thing tapped in the row ('' = choose from all).
+  const [nameKind, setNameKind] = useState('');
+  const categoryPicked = useRef(false); // chosen by hand: the name doesn't change it
   const [sureDelete, setSureDelete] = useState(false);
   // The name filled in from the list all shops share ('' = none).
   const [sharedName, setSharedName] = useState('');
@@ -66,13 +75,42 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   // replaces a name that was typed here.
   async function suggestName(code: string) {
     if (editing) return;
-    const found = await findBarcodeName(code).catch(() => null);
+    const shared = await findBarcodeName(code).catch(() => null);
+    const found = shared && nameInMyLanguage(shared);
     const typed = nameNow.current.trim() !== '' && nameNow.current !== sharedName;
     if (typed || (!found && !sharedName)) return;
     setName(found ?? '');
     setSharedName(found ?? '');
+    const kind = found && readName(found)?.kind;
+    if (kind) fitCategory(kind);
     if (found && scanned) priceBox.current?.focus(); // the price is what is left to type
   }
+  function fitCategory(kind: string) {
+    if (!categoryPicked.current) setCategory(categoryOf(kind));
+  }
+
+  function pickCategory(c: string) {
+    categoryPicked.current = true;
+    setCategory(c);
+  }
+
+  // The name made by tapping. The price is what is left to type.
+  function gotName(made: MadeName) {
+    setName(made.name);
+    setSharedName('');
+    if (made.kind) fitCategory(made.kind);
+    if (made.unit) setUnit(made.unit);
+    setPicking('none');
+    priceBox.current?.focus();
+  }
+
+  // A thing with no company and no size to choose is done in one tap.
+  function tapKind(kind: string) {
+    if (kind && !asksCompany(kind) && !asksSize(kind)) return gotName({ kind, name: writeName({ kind, company: '', size: '' }) });
+    setNameKind(kind);
+    setPicking('name');
+  }
+
   useEffect(() => {
     if (initialBarcode) void suggestName(initialBarcode);
   }, []);
@@ -180,9 +218,23 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           </span>
         </button>
 
+        {!editing && !(sharedName && name === sharedName) && (
+          <div className="name-taps">
+            <b>👆 {t('Tap to make the name')}</b>
+            <div className="name-row">
+              {COMMON_KINDS.map((k) => (
+                <KindTile key={k.id} kind={k} onPick={tapKind} />
+              ))}
+            </div>
+            <button type="button" className="secondary-button" onClick={() => tapKind('')}>
+              🔍 {t('All things')}
+            </button>
+          </div>
+        )}
+
         <label>
           {t('Name')} *
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
         </label>
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>
@@ -321,7 +373,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           onClose={() => setPicking('none')}
         />
       )}
-      {picking === 'category' && <CategoryPicker value={category} onPick={setCategory} onClose={() => setPicking('none')} />}
+      {picking === 'name' && <NameSheet startKind={nameKind} onDone={gotName} onClose={() => setPicking('none')} />}
+      {picking === 'category' && <CategoryPicker value={category} onPick={pickCategory} onClose={() => setPicking('none')} />}
     </div>
   );
 }

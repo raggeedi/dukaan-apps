@@ -314,6 +314,10 @@ const urlOf = new Map(SHOP_PHOTOS.flatMap((g) => g.photos).map((p) => [p.id, p.u
 // a rice cooker is not rice.
 const OTHER_THINGS = ['tank', 'pump', 'filter', 'cooker', 'holder', 'stand', 'opener', 'strainer', 'machine', 'motor', 'engine', 'egg', 'eggs', 'ukun', 'airtime'];
 
+// Companies that make many things. What the thing is comes first: "Samsung TV"
+// is a TV and "Dettol soap" is soap. Only "Samsung A15" alone is a phone.
+const COMPANIES = new Set('samsung|tecno|infinix|redmi|apple|dettol|colgate|signal|nivea|vaseline|lipton|galaxy|always'.split('|'));
+
 const has = (name: string, words: string) => ` ${name} `.includes(` ${words} `) || ` ${name} `.includes(` ${words}s `);
 
 const found = new Map<string, ShopPhoto | null>();
@@ -328,11 +332,14 @@ export function photoForName(name: string | null | undefined): ShopPhoto | null 
   if (known !== undefined) return known;
   let best: ShopPhoto | null = null;
   let bestWords = '';
+  let bestScore = 0;
   for (const p of SHOP_PHOTOS.flatMap((g) => g.photos)) {
     for (const w of p.words) {
-      if (w.length > bestWords.length && has(plain, w)) {
+      const score = COMPANIES.has(w) ? w.length / 100 : w.length;
+      if (score > bestScore && has(plain, w)) {
         best = p;
         bestWords = w;
+        bestScore = score;
       }
     }
   }
@@ -341,6 +348,9 @@ export function photoForName(name: string | null | undefined): ShopPhoto | null 
   found.set(plain, best);
   return best;
 }
+
+// Is there a word in this text that is a thing with a picture ("Orange")?
+export const hasPhotoWord = (text: string) => photoForName(text) !== null;
 
 // Pictures for the search box in the picture list.
 export function searchPhotos(text: string): ShopPhoto[] {

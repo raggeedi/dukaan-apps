@@ -62,6 +62,14 @@ test('a new barcode gets the name another shop gave it, also with no internet', 
   await expect(page.locator('.product-card', { hasText: 'Kooka weyn' })).toBeVisible();
 });
 
+test('a name another shop wrote in Somali comes in English on an English phone', async ({ page }) => {
+  await onlinePhone(page, () => [{ ...COLA, name: 'Biyo Zamzam 500ml' }]);
+  await scan(page, '5449000000996');
+  await expect(nameBox(page)).toHaveValue('Zamzam water 500ml');
+  await expect(hint(page)).toBeVisible();
+  await expect(page.locator('.select-like')).toContainText('Drinks');
+});
+
 test('a name added since the last download is found, and only new names come down', async ({ page }) => {
   const list = [COLA];
   const asked = await onlinePhone(page, () => list);
