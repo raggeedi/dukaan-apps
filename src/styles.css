@@ -80,7 +80,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .today { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .today.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .today div { background: var(--glass); border-radius: 16px; padding: 10px 12px; min-width: 0; }
-.today small { display: block; font-size: 12px; opacity: 0.85; }
+.today small { display: block; font-size: clamp(11px, 3.2vw, 12px); opacity: 0.85; }
 .today strong { font-size: clamp(13px, 4.1vw, 17px); white-space: nowrap; }
 .today .warn strong { color: #fef08a; }
 
@@ -315,6 +315,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .change-box.credit { background: var(--card); color: var(--pos); border: 2px solid var(--pos); }   /* you demand */
 .change-box.demand { background: var(--card); color: var(--neg); border: 2px solid var(--neg); }   /* client demands */
 .extra-choice { margin-top: 12px; }
+.change-box > strong { white-space: nowrap; }
 
 /* ---------- Credit book ---------- */
 .avatar {
@@ -1140,3 +1141,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .own-choice { margin-top: 12px; }
 .own-choice input { flex: 1; min-width: 0; }
+
+/* The credit book on a small phone: room for "0704 731905" on one line. */
+@media (max-width: 400px) {
+  .today:not(.two) div { padding: 10px 8px; }
+  .stock-row { gap: 8px; }
+  .stock-row .avatar { width: 38px; height: 38px; }
+  .stock-row .whatsapp-mini { width: 36px; height: 36px; margin-left: 0; }
+}

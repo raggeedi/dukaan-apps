@@ -9,7 +9,8 @@ import { ProductPic } from './ProductPic';
 import { LinkBarcodeSheet } from './LinkBarcodeSheet';
 import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
-import { findBarcodeName, sharedBarcodeKey } from '../lib/barcodeNames';
+import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeNames';
+import { onScan } from '../lib/scanGuard';
 import { COMMON_KINDS, asksCompany, asksSize, categoryOf, nameInMyLanguage, readName, writeName } from '../lib/productNames';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
@@ -56,7 +57,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
-  const [startingStock, setStartingStock] = useState('0');
+  const [startingStock, setStartingStock] = useState(''); // empty = 0
   const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? 5));
   const [scanning, setScanning] = useState(false);
   const [barcodeNote, setBarcodeNote] = useState('');
@@ -69,13 +70,18 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const [sharedName, setSharedName] = useState('');
   const nameNow = useRef(name); // the name box right now, also after waiting for the list
   nameNow.current = name;
+  const nameBox = useRef<HTMLInputElement>(null);
   const priceBox = useRef<HTMLInputElement>(null);
+  const askedFor = useRef(''); // the barcode whose name we want now
+  const [scanNote, setScanNote] = useState('');
 
   // A new product: fill in the name other shops gave this barcode. It never
   // replaces a name that was typed here.
   async function suggestName(code: string) {
     if (editing) return;
+    askedFor.current = code;
     const shared = await findBarcodeName(code).catch(() => null);
+    if (askedFor.current !== code) return; // another barcode was put in meanwhile
     const found = shared && nameInMyLanguage(shared);
     const typed = nameNow.current.trim() !== '' && nameNow.current !== sharedName;
     if (typed || (!found && !sharedName)) return;
@@ -83,7 +89,11 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     setSharedName(found ?? '');
     const kind = found && readName(found)?.kind;
     if (kind) fitCategory(kind);
-    if (found && scanned) priceBox.current?.focus(); // the price is what is left to type
+    // The price is what is left to type. (A late name must not pull the cursor
+    // out of another box, or a buying price would end up in the price.)
+    const at = document.activeElement;
+    const otherBox = at instanceof HTMLInputElement && at.form === priceBox.current?.form && at !== nameBox.current;
+    if (found && scanned && !otherBox) priceBox.current?.focus();
   }
   function fitCategory(kind: string) {
     if (!categoryPicked.current) setCategory(categoryOf(kind));
@@ -99,7 +109,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     setName(made.name);
     setSharedName('');
     if (made.kind) fitCategory(made.kind);
-    if (made.unit) setUnit(made.unit);
+    // Hammers after loose rice: back to the piece.
+    if (made.kind) setUnit(made.unit ?? 'piece');
     setPicking('none');
     priceBox.current?.focus();
   }
@@ -115,10 +126,22 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     if (initialBarcode) void suggestName(initialBarcode);
   }, []);
 
+  // A USB scan while the form is open: it fills an empty barcode box. The next
+  // product's code must not change this one.
+  const scannedHere = useRef<(code: string) => void>(() => {});
+  scannedHere.current = (code) => {
+    if (sameBarcodes(barcode).includes(code)) return;
+    if (barcode.trim()) setScanNote(t('Save this product first, then scan the next one.'));
+    else void gotBarcode(code);
+  };
+  useEffect(() => onScan((code) => scannedHere.current(code)), []);
+
   // Called when the camera reads a barcode. We also check that no
   // other product already has this barcode.
-  async function gotBarcode(code: string) {
+  async function gotBarcode(text: string) {
+    const code = text.trim();
     setScanning(false);
+    setScanNote('');
     setBarcode(code);
     await checkBarcode(code);
     await suggestName(code);
@@ -129,8 +152,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   async function checkBarcode(code: string) {
     const same = code.trim()
       ? await db.getOptional<{ name: string }>(
-          'SELECT name FROM products WHERE barcode = ? AND id != ? AND archived_at IS NULL',
-          [code.trim(), product?.id ?? ''],
+          'SELECT name FROM products WHERE barcode IN (?, ?, ?, ?) AND id != ? AND archived_at IS NULL',
+          [...sameBarcodes(code), product?.id ?? ''],
         )
       : null;
     setBarcodeNote(same ? t('Careful: {name} already has this barcode.', { name: same.name }) : '');
@@ -188,8 +211,10 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const fromName = !photo && (!emoji || emoji === NO_PICTURE) && !!photoForName(name);
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet form" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+    // Only a tap on the dark part itself closes the form: a tap in the scanner
+    // or the lists on top of it also arrives here.
+    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="sheet form" onSubmit={save}>
         <div className="sheet-header">
           <h2>{editing ? t('Edit product') : t('New product')}</h2>
           <button type="button" className="link-button" onClick={onClose}>
@@ -234,7 +259,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
         <label>
           {t('Name')} *
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
+          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
         </label>
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>
@@ -290,10 +315,12 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           {t('Barcode')}
           <div className="input-with-button">
             <input
+              data-scan
               value={barcode}
               onChange={(e) => {
                 setBarcode(e.target.value);
                 setBarcodeNote('');
+                setScanNote('');
               }}
               onBlur={(e) => {
                 void checkBarcode(e.target.value);
@@ -332,11 +359,13 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               inputMode={measured ? 'decimal' : 'numeric'}
               step="any"
               value={startingStock}
+              placeholder="0"
               onChange={(e) => setStartingStock(e.target.value)}
             />
           </label>
         )}
 
+        {scanNote && <p className="form-warning">{scanNote}</p>}
         <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
           {editing ? t('Save changes') : t('Save product')}
         </button>

@@ -9,6 +9,7 @@ import { ProductForm } from '../components/ProductForm';
 import { isMeasured, lineTotal, measureText, onHandSql, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 import { foodName, foodNameSql } from '../lib/foodNames';
+import { sameBarcodes } from '../lib/barcodeNames';
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
@@ -27,13 +28,13 @@ export function StockScreen() {
   // `hit`: found by the search box. The totals on top count every product.
   const { data: products, isLoading } = useQuery<ProductWithStock & { hit: number }>(
     `SELECT p.*, ${onHandSql('SUM(m.qty_change)')} AS on_hand,
-            (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR COALESCE(p.barcode, '') = ?) AS hit
+            (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR (? != '' AND COALESCE(p.barcode, '') IN (?, ?, ?, ?))) AS hit
      FROM products p
      LEFT JOIN stock_moves m ON m.product_id = p.id
      WHERE p.archived_at IS NULL
      GROUP BY p.id
      ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
-    [`%${search}%`, `%${search}%`, search.trim()],
+    [`%${search}%`, `%${search}%`, search.trim(), ...sameBarcodes(search)],
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);

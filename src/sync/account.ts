@@ -12,6 +12,7 @@ import {
   onlineRole,
 } from '../db/database';
 import { passwordRecovery, supabase } from './supabase';
+import { checkBarcodeNames } from '../lib/barcodeNames';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
@@ -312,6 +313,7 @@ const SYNC_OPTIONS = { connectTimeoutMs: 90_000 };
 function connect() {
   // Not awaited: it waits until the shop's data is on this phone.
   db.waitForFirstSync().then(() => (isOnlineShop() && onlineRole() === 'owner' ? ensureOnlineOwner() : undefined)).catch((error) => reportError(error, 'sync', 'Owner row'));
+  db.waitForFirstSync().then(checkBarcodeNames).catch(() => {});
   return db.connect(connector, SYNC_OPTIONS);
 }
 

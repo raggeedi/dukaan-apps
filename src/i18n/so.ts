@@ -622,6 +622,7 @@ export const SO = {
   "Tap it to save barcode {code} on it. Only products with no barcode are here.": "Taabo si baarkoodka {code} loogu kaydiyo. Halkan waxaa ku jira oo keliya alaabta aan baarkood lahayn.",
   "Product name": "Magaca alaabta",
   "No product has barcode {code}. Ask the owner to add it.": "Alaab ma laha baarkoodka {code}. Milkiilaha weydii inuu ku daro.",
+  "Save this product first, then scan the next one.": "Marka hore kaydi alaabtan, ka dibna akhri tan xigta.",
   "Saved. Scan it again to put it in the cart.": "Waa la kaydiyay. Mar kale akhri si aad dambiisha ugu darto.",
   "Barcode saved on {name}. Scan it again to put it in the cart.": "Baarkoodka waxaa lagu kaydiyay {name}. Mar kale akhri si aad dambiisha ugu darto.",
   "Picked from the name. Tap to change it.": "Magaca ayaa laga doortay. Taabo si aad u beddesho.",

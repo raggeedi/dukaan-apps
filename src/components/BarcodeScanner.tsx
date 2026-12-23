@@ -78,6 +78,7 @@ export function BarcodeScanner({ onFound, onClose }: Props) {
         }}
       >
         <input
+          data-scan
           inputMode="numeric"
           placeholder={t('Or type the numbers')}
           value={typed}

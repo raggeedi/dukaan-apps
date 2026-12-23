@@ -14,6 +14,7 @@ import { Money } from '../components/MoneySign';
 import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { useScannerKeys } from '../lib/useScannerKeys';
+import { sameBarcodes } from '../lib/barcodeNames';
 import { useBusy } from '../lib/useBusy';
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
@@ -116,12 +117,12 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const { data: products, isLoading } = useQuery<SellProduct>(
     `SELECT p.*, ${onHandSql('(SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id)')} AS on_hand
      FROM products p
-     WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode = ?)
+     WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode IN (?, ?, ?, ?))
        AND (? = 'All' OR p.category = ?)
        AND p.archived_at IS NULL
      ORDER BY p.name`,
     // The name as shown too: "Digir" finds Beans when the app is in Somali.
-    [`%${search}%`, `%${search}%`, search, category, category],
+    [`%${search}%`, `%${search}%`, ...sameBarcodes(search), category, category],
   );
 
   // The "Today" card in the header: sales today, cash taken today, and how
@@ -168,12 +169,15 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   }
 
   // Called when the camera reads a barcode: find that product and put it in the cart.
-  async function gotBarcode(code: string) {
+  async function gotBarcode(text: string) {
+    const code = text.trim();
+    const codes = sameBarcodes(code);
     setScanning(false);
     const product = await db.getOptional<SellProduct>(
       `SELECT p.*, ${onHandSql('(SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id)')} AS on_hand
-       FROM products p WHERE p.barcode = ? AND p.archived_at IS NULL`,
-      [code],
+       FROM products p WHERE p.barcode IN (?, ?, ?, ?) AND p.archived_at IS NULL
+       ORDER BY p.barcode = ? DESC LIMIT 1`,
+      [...codes, code],
     );
     if (product && isMeasured(product)) {
       setWeighing({ product, editing: false });
@@ -204,7 +208,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   async function searchEnter(value: string) {
     const code = value.trim();
     if (!code || restaurant) return;
-    const hit = await db.getOptional<{ id: string }>('SELECT id FROM products WHERE barcode = ? AND archived_at IS NULL', [code]);
+    const hit = await db.getOptional<{ id: string }>('SELECT id FROM products WHERE barcode IN (?, ?, ?, ?) AND archived_at IS NULL LIMIT 1', sameBarcodes(code));
     if (hit) {
       setSearch('');
       await gotBarcode(code);
