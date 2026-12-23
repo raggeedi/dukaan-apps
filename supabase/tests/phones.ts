@@ -16,7 +16,8 @@ import { asAdminSql, pool, type Login } from './db';
 type Row = Record<string, unknown>;
 type Op = { op: 'PUT' | 'PATCH' | 'DELETE'; table: string; id: string; opData?: Row };
 
-const TABLES = AppSchema.tables.map((t) => ({
+// (Not the tables that stay on the phone.)
+const TABLES = AppSchema.tables.filter((t) => !t.localOnly).map((t) => ({
   name: t.name,
   cols: t.columns.map((c) => ({ name: c.name, type: String(c.type ?? 'TEXT').toUpperCase() })),
 }));

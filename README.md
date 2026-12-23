@@ -283,3 +283,22 @@ what went wrong, how many times, in which shops, the app version, and the code l
 - Code: `src/lib/errorReports.ts`; admin list: `src/screens/AdminScreen.tsx`.
 - **Online shops:** run `supabase/migrations/20270106000000_error_reports.sql` once in the Supabase
   SQL editor. Until then, phones keep their reports and send them after it is run.
+
+## Barcode names shared between shops
+
+When one shop saves a product with a barcode, other shops that scan the same barcode get its **name**
+filled in on the New product form (the picture then follows from the name). They can change it.
+
+- Shared: only the barcode and the name. Never the shop, its prices, stock, sales or photos.
+- Two shops use different names: the name most shops use wins, then the oldest one. When shops rename or
+  delete the product, the shared name follows.
+- Not shared: barcodes with a wrong check digit, a shop's own labels and scale labels (numbers starting
+  with 2), and names that are only numbers or hold a phone number, a link or an email.
+- **Offline:** each phone keeps a copy of the list and downloads only what changed (when the app opens,
+  when internet comes back, every 6 hours, and when a scanned barcode is not in its copy). A new name
+  reaches other shops after about 30 seconds.
+- **Admin page → 🏷️ Barcode names**: correct a wrong name, or hide a rude one from every shop.
+- Code: `src/lib/barcodeNames.ts`, `src/components/ProductForm.tsx`.
+- **Online shops:** run `supabase/migrations/20270109000000_shared_barcode_names.sql` once in the
+  Supabase SQL editor. PowerSync needs no change. Until it is run, the app works as before, with no
+  names filled in. It also adds the barcodes shops saved before.

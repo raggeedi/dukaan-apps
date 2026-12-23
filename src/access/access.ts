@@ -143,6 +143,28 @@ export async function adminSetPassword(email: string, password: string) {
   if (error) throw error;
 }
 
+// The barcode names shops share (admin page → Barcode names).
+export type AdminBarcodeName = {
+  barcode: string; // 14 digits
+  name: string; // what phones get
+  shop_name: string | null; // what the shops call it
+  shops: number;
+  fixed: boolean; // the admin corrected it
+  hidden: boolean;
+};
+
+export async function adminBarcodeNames(search = ''): Promise<AdminBarcodeName[]> {
+  const { data, error } = await supabase!.rpc('admin_barcode_names', { p_search: search });
+  if (error) throw error;
+  return data as AdminBarcodeName[];
+}
+
+// name '' = use the shops' own name.
+export async function adminSetBarcodeName(barcode: string, name: string, hidden: boolean) {
+  const { error } = await supabase!.rpc('admin_set_barcode_name', { p_barcode: barcode, p_name: name, p_hidden: hidden });
+  if (error) throw error;
+}
+
 // One error report from a phone (admin page → Problems from phones).
 export type AppError = {
   id: string;
