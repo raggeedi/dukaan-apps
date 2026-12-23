@@ -19,7 +19,7 @@ const fakeSupabase = {
   }),
 };
 vi.mock('./supabase', () => ({ supabase: fakeSupabase, POWERSYNC_URL: 'https://ps' }));
-vi.mock('../db/database', () => ({ LOCAL_SHOP_ID: 'local', shopId: () => 'shop' }));
+vi.mock('../db/database', () => ({ db: {}, LOCAL_SHOP_ID: 'local', shopId: () => 'shop' }));
 vi.mock('../access/access', () => ({ currentAccess: () => ({ kind: 'active' }), refreshAccess: async () => true }));
 vi.mock('@powersync/web', () => ({ UpdateType: { PUT: 'PUT', PATCH: 'PATCH', DELETE: 'DELETE' } }));
 const { SupabaseConnector } = await import('./connector');

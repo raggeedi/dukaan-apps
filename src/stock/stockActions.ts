@@ -1,4 +1,5 @@
 import { currentStaffId, db, shopId } from '../db/database';
+import type { Product } from '../db/schema';
 import { roundQty, type Unit } from '../lib/units';
 
 // Stock changes made from the Stock screen. (Sales take stock out in
@@ -76,16 +77,21 @@ export async function setCostPrice(productId: string, cost: number) {
 // Saves every change made on the Edit product form. Stock is not changed here:
 // it only changes through stock moves (Restock), so its history stays right.
 // A cashier never sees buying prices, so for them costPrice is left as it was.
-export async function updateProduct(id: string, p: Omit<NewProduct, 'startingStock'>, withCost: boolean) {
-  await db.execute(
-    `UPDATE products SET name = ?, unit = ?, barcode = ?, price = ?, category = ?, emoji = ?, photo = ?, low_stock_at = ?
-     ${withCost ? ', cost_price = ?' : ''} WHERE id = ?`,
-    [
-      p.name, p.unit, p.barcode || null, p.price, p.category, p.emoji || '📦', p.photo, roundQty(p.lowStockAt),
-      ...(withCost ? [p.costPrice] : []),
-      id,
-    ],
-  );
+export async function updateProduct(was: Product, p: Omit<NewProduct, 'startingStock'>, withCost: boolean) {
+  await saveProductChanges(was, {
+    name: p.name, unit: p.unit, barcode: p.barcode || null, price: p.price, category: p.category,
+    emoji: p.emoji || '📦', photo: p.photo, low_stock_at: roundQty(p.lowStockAt),
+    ...(withCost ? { cost_price: p.costPrice } : {}),
+  });
+}
+
+// Saves only what the form changed. `was` is the product when the form opened:
+// a new price (or new money) that came from another phone while the form was
+// open must not go back to the old one because the name was fixed here.
+export async function saveProductChanges(was: Product, now: Partial<Product>) {
+  const changed = (Object.keys(now) as (keyof Product)[]).filter((col) => (now[col] ?? null) !== (was[col] ?? null));
+  if (changed.length === 0) return;
+  await db.execute(`UPDATE products SET ${changed.map((col) => `${col} = ?`).join(', ')} WHERE id = ?`, [...changed.map((col) => now[col] ?? null), was.id]);
 }
 
 // "Deletes" a product: it disappears from Sell and Stock, but the row stays,

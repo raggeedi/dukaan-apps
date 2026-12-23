@@ -23,6 +23,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [staffId, setStaffId] = useState(() => localStorage.getItem(STAFF_KEY) ?? '');
   const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
 
+  // The person this phone was left on was removed by the owner (on another phone).
+  const { data: gone } = useQuery<{ id: string }>("SELECT id FROM staff WHERE id = ? AND removed_at IS NOT NULL AND role <> 'owner'", [staffId]);
+
   // A worker logged in on their own phone is always themselves, as a cashier.
   const workerPhone = onlineRole() === 'cashier';
   if (workerPhone) {
@@ -35,8 +38,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  // The saved person, or the owner if nobody was saved (or they were removed).
-  const staff = everyone.find((s) => s.id === staffId) ?? everyone.find((s) => s.role === 'owner') ?? null;
+  // The saved person, or the owner if nobody was saved. When the saved cashier
+  // was removed, the phone must not turn into the owner's by itself: if the
+  // owner has a PIN, nobody is chosen (no profit, no settings) until someone
+  // picks a name under More → Switch user.
+  const owner = everyone.find((s) => s.role === 'owner') ?? null;
+  const locked = gone.length > 0 && !!owner?.pin_hash;
+  const staff = everyone.find((s) => s.id === staffId) ?? (locked ? null : owner);
   setCurrentStaffId(staff?.id ?? null);
 
   function switchTo(id: string) {
@@ -45,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SessionContext.Provider value={{ staff, isOwner: staff?.role !== 'cashier', workerPhone, switchTo }}>
+    <SessionContext.Provider value={{ staff, isOwner: !locked && staff?.role !== 'cashier', workerPhone, switchTo }}>
       {children}
     </SessionContext.Provider>
   );

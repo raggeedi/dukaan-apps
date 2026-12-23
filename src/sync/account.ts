@@ -9,12 +9,15 @@ import {
   demoWasCleared,
   ensureShopAndOwner,
   isOnlineShop,
+  onlineRole,
 } from '../db/database';
 import { passwordRecovery, supabase } from './supabase';
 import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
+import { ensureOnlineOwner } from '../settings/settingsActions';
+import { reportError } from '../lib/errorReports';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 const connector = new SupabaseConnector();
@@ -82,14 +85,14 @@ async function runSync() {
   // A shop waiting for approval keeps its changes on the phone for now.
   // Not awaited: on a slow network connecting can take up to 90 seconds, and
   // the More tab waits for this start-up step before showing the login card.
-  if (maySync()) db.connect(connector, SYNC_OPTIONS).catch(() => {}); // PowerSync keeps retrying
+  if (maySync()) connect().catch(() => {}); // PowerSync keeps retrying
 }
 
 // "Check again" on the waiting and locked screens: ask for the shop's dates,
 // and start syncing if the shop was just approved.
 export async function checkAccessAgain(): Promise<boolean> {
   const ok = await refreshAccess();
-  if (ok && maySync() && !db.connected) await db.connect(connector, SYNC_OPTIONS);
+  if (ok && maySync() && !db.connected) await connect();
   return ok;
 }
 
@@ -167,7 +170,7 @@ async function finishLogin(userId: string) {
   await linkShop(userId);
   await refreshRole(userId);
   await refreshAccess();
-  if (maySync()) await db.connect(connector, SYNC_OPTIONS);
+  if (maySync()) await connect();
 }
 
 // "Forgot password?": Supabase emails a link that opens the app on the
@@ -294,6 +297,12 @@ async function refreshRole(userId: string) {
 // How PowerSync connects. Phones on slow networks can take longer than the
 // default 30 seconds to get the first answer, so we wait up to 90 seconds.
 const SYNC_OPTIONS = { connectTimeoutMs: 90_000 };
+
+function connect() {
+  // Not awaited: it waits until the shop's data is on this phone.
+  db.waitForFirstSync().then(() => (isOnlineShop() && onlineRole() === 'owner' ? ensureOnlineOwner() : undefined)).catch((error) => reportError(error, 'sync', 'Owner row'));
+  return db.connect(connector, SYNC_OPTIONS);
+}
 
 // Log out: stop syncing and empty this phone. The data stays safe online.
 // Changes that have not gone online yet would be lost, so ask first.

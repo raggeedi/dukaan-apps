@@ -46,13 +46,17 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const main = currencyCode();
   const others = otherCurrencies();
   const rates = ratesPerDollar();
-  const [payCur, setPayCur] = useState(main);
+  // (null = the shop's own, also when the owner changes it meanwhile.)
+  const [otherCur, setPayCur] = useState<string | null>(null);
+  const payCur = otherCur ?? main;
   const foreign = payCur !== main;
   const rateReady = [main, payCur].every((c) => c === 'USD' || rates[c] > 0);
   const typed = toMinor(amount, payCur);
   const converted = foreign ? (rateReady ? convert(typed, payCur, main, rates) : 0) : typed;
-  // Paying "All" in other money can come out a cent off after rounding.
-  const value = Math.abs(converted - balance) <= 1 && foreign ? balance : converted;
+  // Paying "All" in other money pays exactly all: Sh.So 100,000 is $3.85,
+  // which on its own would be Sh.So 100,100 and leave 100 over.
+  const all = foreign && rateReady ? convert(balance, main, payCur, rates) : balance;
+  const value = foreign && typed > 0 && (typed === all || Math.abs(converted - balance) <= 1) ? balance : converted;
 
   // Owner only: fix the client's name or phone (a wrong number sends
   // WhatsApp reminders to someone else).
@@ -194,7 +198,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                     key={c}
                     className={payCur === c ? 'active' : ''}
                     onClick={() => {
-                      setPayCur(c);
+                      setPayCur(c === main ? null : c);
                       setAmount('');
                     }}
                   >
@@ -213,7 +217,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <button className="secondary-button" onClick={() => setAmount(fromMinor(foreign ? convert(balance, main, payCur, rates) : balance, payCur))}>
+              <button className="secondary-button" onClick={() => setAmount(fromMinor(all, payCur))}>
                 {t('All')}
               </button>
             </div>

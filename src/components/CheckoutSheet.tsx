@@ -67,7 +67,9 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [paidBy, setPaidBy] = useState<PaymentMethod>('cash');
   // Which money the buyer pays in: the shop's own, or one of the others it takes.
   const main = currencyCode();
-  const [payCur, setPayCur] = useState(main);
+  // (null = the shop's own, also when the owner changes it meanwhile.)
+  const [otherCur, setPayCur] = useState<string | null>(null);
+  const payCur = otherCur ?? main;
   const others = otherCurrencies();
   const { isOwner } = useSession();
   // Today's rate, "$1 = 26,000 Sh.So". The owner can type it here; it is used
@@ -139,7 +141,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const quickAmounts = [due, ...(NOTES[payCur] ?? [5000, 10000, 20000]).map((n) => n * scale)];
 
   function pickCurrency(code: string) {
-    setPayCur(code);
+    setPayCur(code === main ? null : code);
     setCashGiven('');
     setPartSent('');
   }

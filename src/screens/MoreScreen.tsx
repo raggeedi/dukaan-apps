@@ -50,7 +50,7 @@ export function MoreScreen({ restaurant = false }: Props) {
         <h1>{t('More')}</h1>
         <p>
           {t('Using the app as {name} ({role})', {
-            name: me?.name ? staffName(me.name) : (workerPhone ? t('Worker') : t('Owner')),
+            name: me?.name ? staffName(me.name) : isOwner ? t('Owner') : t('Worker'),
             role: isOwner ? t('owner') : t('cashier'),
           })}
         </p>

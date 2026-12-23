@@ -228,3 +228,19 @@ test('a shop: opening a weight bought by money again keeps the money', async ({ 
   await page.getByRole('button', { name: 'Type how much' }).click();
   await expect(page.getByRole('button', { name: /^Set .*UGX 1,000/ })).toBeVisible();
 });
+
+test('a table has one order, also when its number is typed as words', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  const save = page.getByRole('button', { name: /^Save · / });
+  await product(page, 'Chapati').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await page.locator('.table-grid button', { hasText: /^11$/ }).click();
+  await save.click();
+  await expect(page.locator('.wait-strip')).toBeVisible();
+  await product(page, 'Chapati').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await page.getByPlaceholder('e.g. blue shirt, outside, Ahmed').fill('11');
+  await expect(page.getByText(/already has an order waiting/)).toBeVisible();
+  await expect(save).toBeDisabled();
+});

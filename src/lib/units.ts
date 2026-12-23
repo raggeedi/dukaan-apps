@@ -72,9 +72,13 @@ export function measureNice(qty: number, unit: string | null | undefined = 'kg')
   return measureText(qty, unit);
 }
 
+// Pieces are whole. Only an old sale can have a part of one: half a kilo of
+// something that is now sold by the piece. It stays 0.5, not "1" or "0".
+const pieces = (qty: number) => String(Number(qty.toFixed(3)));
+
 // A quantity in words for any product: "3" for pieces, "½ kg", "4 yards".
 export function qtyNice(qty: number, unit: string | null | undefined) {
-  return isMeasuredUnit(unit) ? measureNice(qty, unit) : String(Math.round(qty));
+  return isMeasuredUnit(unit) ? measureNice(qty, unit) : pieces(qty);
 }
 
 // "Stock left" for any product: "12" for pieces, "24.5 kg", "80 yards".
@@ -98,7 +102,7 @@ const unitWordSql = (unit: string) =>
 export const itemLabelSql = () =>
   `(CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN ${NICE_QTY_SQL} || ' ' ||
            (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' ELSE ${unitWordSql('yard')} END) || ' '
-         ELSE printf('%d× ', i.qty) END || ${foodNameSql('p.name')})`;
+         ELSE printf('%g× ', round(i.qty, 3)) END || ${foodNameSql('p.name')})`;
 
 // ---- Sacks ----
 // Flour, rice and sugar arrive in sacks. A kiish is 50 kg, half a kiish 25 kg.

@@ -8,7 +8,7 @@ import { staffName } from '../lib/staffName';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { receiptSettings } from '../receipts/receiptSettings';
-import { isMeasuredUnit, lineTotal, measureNice } from '../lib/units';
+import { isMeasuredUnit, lineTotal, measureNice, qtyNice } from '../lib/units';
 import { stepFor, type CartLine } from '../cart/useCart';
 import type { Product } from '../db/schema';
 import { t, tn, type Text } from '../i18n/i18n';
@@ -54,7 +54,7 @@ function takenText(o: OpenOrder, now: number) {
 
 // How much of a dish: "2×" for pieces, "½ plate" for food by the plate.
 export function qtyText(qty: number, unit: string | null) {
-  return isMeasuredUnit(unit) ? measureNice(qty, unit) : `${qty}×`;
+  return isMeasuredUnit(unit) ? measureNice(qty, unit) : `${qtyNice(qty, unit)}×`;
 }
 
 // The clock for "14 min ago", moved on every 30 seconds.
@@ -144,6 +144,8 @@ export function SaveOrderSheet({
   const { data: busy } = useQuery<{ label: string }>("SELECT label FROM orders WHERE status = 'open' AND label IS NOT NULL");
   const busyTables = new Set(busy.map((b) => b.label.trim()));
   const label = words.trim() || table;
+  // "4" typed as words is table 4 too: one order per table.
+  const taken = busyTables.has(label);
   const saving = useBusy();
   const save = () =>
     saving.run(async () => {
@@ -200,8 +202,9 @@ export function SaveOrderSheet({
           placeholder={t('e.g. blue shirt, outside, Ahmed')}
           onChange={(e) => setWords(e.target.value)}
         />
+        {taken && !saving.busy && <p className="form-warning">{t('{name} already has an order waiting. Open it to add dishes.', { name: orderName({ label, number: null }) })}</p>}
         {error && <p className="sheet-note c-neg">{error}</p>}
-        <button className="primary-button" disabled={!label || saving.busy} onClick={save}>
+        <button className="primary-button" disabled={!label || taken || saving.busy} onClick={save}>
           {label ? t('Save · {name}', { name: orderName({ label, number: null }) }) : t('Pick a table or write a name')}
         </button>
       </div>
@@ -359,7 +362,7 @@ export function OrderScreen({
                 >
                   −
                 </button>
-                <span>{isMeasuredUnit(i.unit) ? measureNice(i.qty).split(' ')[0] : i.qty}</span>
+                <span>{isMeasuredUnit(i.unit) ? measureNice(i.qty).split(' ')[0] : qtyNice(i.qty, i.unit)}</span>
                 <button onClick={() => run(() => addMore(i, step))} aria-label={t('Add one')}>+</button>
               </div>
               <span className="order-line-total">{formatMoney(lineTotal(i.qty, i.unit_price))}</span>

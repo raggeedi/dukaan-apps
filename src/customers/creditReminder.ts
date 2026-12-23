@@ -89,11 +89,21 @@ export function entryLabel(e: HistoryEntry) {
 const methodName = (id: string | null) => tWord(methodInfo(id)?.label ?? '');
 
 // "0759 220311" → "256759220311", the form wa.me needs. The calling code
-// comes from the shop's country (old shops: guessed from the money).
+// comes from the shop's country (old shops: guessed from the money). Also
+// numbers written without the first 0 ("63 418 5520"), with 00 or +, or with
+// both the code and the 0 ("+252 063..."). Empty when the number can't be
+// completed: WhatsApp then asks who to send it to, and never picks a stranger
+// in another country.
 export function whatsAppNumber(phone: string, shop: { country?: string | null; currency?: string | null } | undefined) {
-  const digits = phone.replace(/\D/g, '');
-  if (digits.startsWith('0')) return (countryById(countryOfShop(shop))?.phone ?? '256') + digits.slice(1);
-  return digits;
+  const digits = phone.replace(/\D/g, '').replace(/^00/, '');
+  if (digits.length < 6) return '';
+  const code = countryById(countryOfShop(shop))?.phone;
+  if (code && digits.startsWith(`${code}0`)) return code + digits.slice(code.length + 1);
+  const abroad = /^\s*(\+|00)/.test(phone); // written with its own country code
+  // Without a code, numbers in these countries have at most 10 digits.
+  const local = !abroad && (digits.startsWith('0') || (digits.length <= 10 && !(code && digits.startsWith(code))));
+  if (!local) return digits;
+  return code ? code + digits.replace(/^0/, '') : '';
 }
 
 // The reminder message, day by day, with the balance at the end.
