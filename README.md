@@ -222,7 +222,7 @@ On a worker's own phone, Supabase sets `staff_id` to that worker, whatever the p
 - In the last 5 days a reminder sits on top of the Sell screen. When the month ends the whole app locks and shows how to pay. The data stays safe.
 - When a shop pays, tap **Paid · +1 month** on the admin page. Workers follow their shop's status.
 - Run `supabase/migrations/20261224000000_shop_approval.sql` once in the Supabase SQL editor, then make yourself the admin (the SQL is at the top of that file). Shops that already exist get one free month from that day.
-- The price, payment number and WhatsApp number are in `src/access/renewInfo.ts`.
+- The payment number and WhatsApp number are in `src/access/renewInfo.ts`. The app shows no price.
 - The online database also refuses changes from shops that are waiting, or locked for more than 7 days, so the lock can't be skipped by changing the app.
 
 ## Selling by weight (kg)
