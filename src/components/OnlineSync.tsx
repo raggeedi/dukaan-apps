@@ -64,6 +64,8 @@ export function OnlineSync() {
       const result = await logIn(loginEmail, password, newAccount);
       if (result === 'check-email') {
         setMessage(t('Account made. Open the email we sent you, tap the link, then log in here.'));
+      } else if (result === 'check-email-again') {
+        setMessage(t('This email was used before, but not confirmed. Open the new email we sent you and tap the link. Then log in with the first password you chose.'));
       } else {
         // Start fresh, so every screen uses the online shop and your role in it.
         location.reload();

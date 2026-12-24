@@ -94,7 +94,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
      FROM orders o LEFT JOIN staff st ON st.id = o.staff_id WHERE o.sale_id = ?`,
     [saleId],
   );
-  // The client's own money used up on this sale: not "still to pay".
+  // The client's own money used up on this sale: not demanded.
   const used = await db.get<{ used: number }>(
     'SELECT COALESCE(SUM(amount), 0) AS used FROM credit_entries WHERE sale_id = ? AND paid_by = ?',
     [saleId, USED_CREDIT],
@@ -272,18 +272,14 @@ export function receiptRows(r: Receipt): Row[] {
     rows.push({ kind: 'center', text: t('NOT PAID YET') });
     return rows;
   }
-  rows.push({ kind: 'pair', left: t('Total').toUpperCase(), right: money(r.total), bold: true });
-  if (r.paidCurrency && r.paidAmount != null) {
-    rows.push({ kind: 'pair', left: r.method, right: money(r.paidAmount, r.paidCurrency) });
-  } else if (r.cashGiven == null) {
-    rows.push({ kind: 'pair', left: t('Paid with'), right: r.method });
-  }
-  if (r.cashGiven != null) {
-    if (!r.paidCurrency) rows.push({ kind: 'pair', left: r.method, right: money(r.cashGiven) });
-    if (r.change > 0) rows.push({ kind: 'pair', left: t('Change given'), right: money(r.change, r.paidCurrency) });
-  }
+  // The three amounts a customer looks for: the bill, what was paid, and what
+  // the shop still demands.
+  rows.push({ kind: 'pair', left: t('Bill').toUpperCase(), right: money(r.total), bold: true });
+  const paid = paidNow(r);
+  rows.push({ kind: 'pair', left: [t('Paid'), paid.method].filter(Boolean).join(' - '), right: paid.amount });
+  if (r.change > 0) rows.push({ kind: 'pair', left: t('Change given'), right: money(r.change, r.paidCurrency) });
   if (r.creditUsed) rows.push({ kind: 'pair', left: t('Your money with the shop'), right: money(-r.creditUsed) });
-  if (r.bookChange > 0) rows.push({ kind: 'pair', left: t('Still to pay'), right: money(r.bookChange) });
+  if (r.bookChange > 0) rows.push({ kind: 'pair', left: t('Demand').toUpperCase(), right: money(r.bookChange), bold: true });
   if (r.bookChange < 0) rows.push({ kind: 'pair', left: t('Left with the shop'), right: money(-r.bookChange) });
   for (const b of r.back ?? []) {
     rows.push({ kind: 'rule' });
@@ -307,6 +303,7 @@ export function receiptRows(r: Receipt): Row[] {
   } else if (!r.cancelled && r.left != null) {
     rows.push({ kind: 'rule' });
     rows.push({ kind: 'pair', left: t('New total').toUpperCase(), right: money(r.left), bold: true });
+    if (r.bookChange > 0) rows.push({ kind: 'pair', left: t('Demand').toUpperCase(), right: money(demandNow(r)), bold: true });
   }
   if (r.footer) {
     rows.push({ kind: 'rule' });
@@ -314,6 +311,18 @@ export function receiptRows(r: Receipt): Row[] {
   }
   return rows;
 }
+
+// What came in with the sale, and how. Nothing came (all on credit): no method.
+function paidNow(r: Receipt) {
+  if (r.paidCurrency && r.paidAmount != null) return { amount: money(r.paidAmount, r.paidCurrency), method: r.paidAmount ? r.method : '' };
+  // Phone money for the whole bill saves no amount: it is the bill, less the
+  // client's own money used and what they did not pay.
+  const amount = r.cashGiven ?? Math.max(0, r.total - (r.creditUsed ?? 0) - r.bookChange);
+  return { amount: money(amount), method: amount ? r.method : '' };
+}
+
+// Still demanded for this sale after items were brought back.
+const demandNow = (r: Receipt) => Math.max(0, r.bookChange - (r.back ?? []).reduce((sum, b) => sum + b.offBook, 0));
 
 // "$6.50" / "UGX 5,500"; without the sign for the item lines (shorter on paper).
 function money(amount: number, code: string | null = null, sign = true) {
@@ -334,15 +343,11 @@ export function receiptMessage(r: Receipt): string {
     if (r.phone) out.push('', r.phone);
     return out.join('\n');
   }
-  out.push('', `*${t('Total')}: ${money(r.total)}*`);
-  const pay: string[] = [];
-  if (r.paidCurrency && r.paidAmount != null) pay.push(`${r.method} ${money(r.paidAmount, r.paidCurrency)}`);
-  else if (r.cashGiven != null) pay.push(`${r.method} ${money(r.cashGiven)}`);
-  else pay.push(`${t('Paid with')} ${r.method}`);
-  if (r.change > 0) pay.push(`${t('Change given')} ${money(r.change, r.paidCurrency)}`);
-  out.push(pay.join(' · '));
+  const paid = paidNow(r);
+  out.push('', `*${t('Bill')}: ${money(r.total)}*`, `${t('Paid')}: ${[paid.amount, paid.method].filter(Boolean).join(' · ')}`);
+  if (r.change > 0) out.push(`${t('Change given')}: ${money(r.change, r.paidCurrency)}`);
   if (r.creditUsed) out.push(`${t('Your money with the shop')}: ${money(-r.creditUsed)}`);
-  if (r.bookChange > 0) out.push(`${t('Still to pay')}: ${money(r.bookChange)}`);
+  if (r.bookChange > 0) out.push(`*${t('Demand')}: ${money(r.bookChange)}*`);
   if (r.bookChange < 0) out.push(`${t('Left with the shop')}: ${money(-r.bookChange)}`);
   for (const b of r.back ?? []) {
     out.push('', r.cancelled && r.back!.length === 1 ? `❌ *${t('Cancelled').toUpperCase()}* · ${receiptDate(b.time)}` : `↩️ *${backTitle(b)}* · ${receiptDate(b.time)}`);
@@ -352,7 +357,10 @@ export function receiptMessage(r: Receipt): string {
     if (b.given) out.push(`${t('Given back')} · ${b.method}: ${b.given}`);
   }
   if (r.cancelled && r.back!.length > 1) out.push('', `❌ *${t('Cancelled').toUpperCase()}*`);
-  else if (!r.cancelled && r.left != null) out.push('', `*${t('New total')}: ${money(r.left)}*`);
+  else if (!r.cancelled && r.left != null) {
+    out.push('', `*${t('New total')}: ${money(r.left)}*`);
+    if (r.bookChange > 0) out.push(`*${t('Demand')}: ${money(demandNow(r))}*`);
+  }
   if (r.footer || r.phone) out.push('');
   if (r.footer) out.push(r.footer);
   if (r.phone) out.push(r.phone);

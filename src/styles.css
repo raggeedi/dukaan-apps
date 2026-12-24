@@ -356,7 +356,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .card .sheet-note { margin: 12px 0; }
 .card .history-row:last-child { border-bottom: none; }
 .card-title { margin: 10px 0 2px; font-size: 15px; }
-.method-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; }
+.method-row { display: grid; grid-template-columns: minmax(70px, 120px) minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; }
 .bar { height: 12px; background: var(--soft); border-radius: 6px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 6px; background: var(--cash); }
 .bar-fill.airtel { background: var(--airtel); }
@@ -1239,3 +1239,11 @@ body { overflow-wrap: break-word; }
 .with-pic .product-emoji, .buy-row button { flex: none; }
 .change-box { gap: 4px 10px; flex-wrap: wrap; }
 .change-box > strong { margin-left: auto; }
+
+/* ---- Full amounts in small boxes ----
+   The letters shrink so the whole amount fits on one line. When they would get
+   too small to read, the money's sign goes on a line of its own. */
+.kpi, .today div { container-type: inline-size; }
+.kpi .fit-money, .today .fit-money { display: block; white-space: normal; overflow: visible; overflow-wrap: normal; line-height: 1.25; }
+.kpi .fit-money { font-size: clamp(15px, calc(100cqi / (var(--len) * 0.65)), 22px); }
+.today .fit-money { font-size: clamp(11.5px, calc(100cqi / (var(--len) * 0.65)), 17px); }

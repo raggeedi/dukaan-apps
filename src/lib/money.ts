@@ -62,17 +62,15 @@ export function formatMoney(amount: number, code = currency): string {
   return s === '$' ? `${sign}$${n}` : `${sign}${s} ${n}`;
 }
 
-// Short money for small boxes: UGX 186k, UGX 1.24M, $86.
+// Money for the small boxes: the full amount, so the boxes add up (13,500 once
+// showed as "14k", beside 10k in cash and 3,500 on credit). Only from 100
+// million is it shortened, to two decimals: UGX 135.24M.
 export function formatShort(amount: number, code = currency): string {
-  const sign = amount < 0 ? '−' : '';
   const n = Math.abs(amount) / scaleOf(code);
+  if (n < 100_000_000) return formatMoney(amount, code);
   const s = currencySign(code);
-  const join = (text: string) => (s === '$' ? `${sign}$${text}` : `${sign}${s} ${text}`);
-  if (n >= 999_500) return join(`${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`);
-  if (n >= 10_000) return join(`${Math.round(n / 1000)}k`);
-  // Dollars: show cents only for small amounts ($6.50, but $186).
-  if (decimalsOf(code) > 0 && n < 100) return join(n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  return join(Math.round(n).toLocaleString('en-US'));
+  const text = `${(n / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })}M`;
+  return `${amount < 0 ? '-' : ''}${s === '$' ? '$' : `${s} `}${text}`;
 }
 
 // What the owner typed in a money box → the whole number we save.

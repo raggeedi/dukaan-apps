@@ -1,7 +1,8 @@
 import { db } from '../db/database';
 
-// Receipts are optional. Every shop starts with them off; the owner switches
-// them on in More → Receipts. The settings live on the shop row (column
+// Receipts are optional. A new shop starts with WhatsApp receipts on, so Checkout
+// offers them (see sync/account.ts); older shops kept what they had, off unless
+// the owner switched them on. The owner changes it in More → Receipts. The settings live on the shop row (column
 // `receipt`, JSON text) so every phone of the shop, cashiers too, gets them.
 export type ReceiptSettings = {
   on: boolean; // give receipts at all
@@ -15,6 +16,9 @@ export type ReceiptSettings = {
 export type ReceiptChoice = 'none' | 'print' | 'whatsapp';
 
 export const RECEIPTS_OFF: ReceiptSettings = { on: false, printer: false, startOn: 'none', paper: 58, phone: '', footer: '' };
+
+// What a new shop starts with: WhatsApp only, and each sale starts on "No receipt".
+export const NEW_SHOP_RECEIPTS: ReceiptSettings = { ...RECEIPTS_OFF, on: true };
 
 // The shop column → settings. Anything missing or broken falls back to "off".
 export function readReceiptSettings(text: string | null | undefined): ReceiptSettings {

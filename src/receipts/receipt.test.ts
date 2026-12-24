@@ -78,7 +78,7 @@ describe('receipt', () => {
       expect(l).toMatch(/^[\x20-\x7e]*$/);
     }
     expect(lines.join('\n')).toContain('  1 1/2 kg x 1.20           1.80');
-    expect(lines.find((l) => l.startsWith('TOTAL'))).toBe('TOTAL' + ' '.repeat(21) + '$29.80');
+    expect(lines.find((l) => l.startsWith('BILL'))).toBe('BILL' + ' '.repeat(22) + '$29.80');
     expect(lines.find((l) => l.startsWith('Change given'))).toBe('Change given' + ' '.repeat(15) + '$0.20');
     expect(lines.at(-1)).toBe('      Mahadsanid! Soo noqo');
   });
@@ -91,27 +91,40 @@ describe('receipt', () => {
   it('shows money paid in other money, with the change in that money', () => {
     const rows = receiptRows(sale({ paidCurrency: 'SLSH', paidAmount: 260000, cashGiven: 260000, change: 6700 }));
     const lines = receiptLines(rows, 58);
-    expect(lines).toContain('Cash               Sh.SL 260,000');
+    expect(lines).toContain('Paid - Cash        Sh.SL 260,000');
     expect(lines).toContain('Change given         Sh.SL 6,700');
   });
 
-  it('says what the client still owes', () => {
+  it('shows the bill, what was paid and what is demanded', () => {
     const lines = receiptLines(receiptRows(sale({ customerName: 'Asha', cashGiven: 2000, change: 0, bookChange: 980 })), 58);
     expect(lines).toContain('Client: Asha');
-    expect(lines).toContain('Still to pay               $9.80');
+    expect(lines).toContain('BILL' + ' '.repeat(22) + '$29.80');
+    expect(lines).toContain('Paid - Cash' + ' '.repeat(15) + '$20.00');
+    expect(lines).toContain('DEMAND' + ' '.repeat(21) + '$9.80');
+  });
+
+  it('all on credit, all by phone, and items brought back from a sale on credit', () => {
+    const none = receiptMessage(sale({ customerName: 'Asha', cashGiven: 0, change: 0, bookChange: 2980 }));
+    expect(none).toContain('*Bill: $29.80*\nPaid: $0.00\n*Demand: $29.80*');
+    const phone = receiptMessage(sale({ method: 'Zaad', cashGiven: null, change: 0 }));
+    expect(phone).toContain('*Bill: $29.80*\nPaid: $29.80 · Zaad');
+    expect(phone).not.toContain('Demand');
+    const back = { time: new Date(2026, 11, 21, 15, 10), lines: [], given: '', method: 'Cash', offBook: 180, kept: 0 };
+    const less = receiptMessage(sale({ customerName: 'Asha', cashGiven: 2000, change: 0, bookChange: 980, back: [back], left: 2800 }));
+    expect(less).toContain('*New total: $28.00*\n*Demand: $8.00*');
   });
 
   it('shows a part paid by phone money and what is left to pay', () => {
     const lines = receiptLines(receiptRows(sale({ method: 'Zaad', cashGiven: 1000, change: 0, bookChange: 1980, customerName: 'Asha' })), 58);
-    expect(lines).toContain('Zaad' + ' '.repeat(22) + '$10.00');
-    expect(lines).toContain('Still to pay' + ' '.repeat(14) + '$19.80');
+    expect(lines).toContain('Paid - Zaad' + ' '.repeat(15) + '$10.00');
+    expect(lines).toContain('DEMAND' + ' '.repeat(20) + '$19.80');
   });
 
-  it("shows the client's own money used, and does not call it still to pay", () => {
+  it("shows the client's own money used, and does not demand it", () => {
     const r = sale({ customerName: 'Asha', cashGiven: 980, change: 0, bookChange: 0, creditUsed: 2000 });
     const lines = receiptLines(receiptRows(r), 58);
     expect(lines.some((l) => l.startsWith('Your money with the shop') && l.endsWith('-$20.00'))).toBe(true);
-    expect(lines.some((l) => l.startsWith('Still to pay'))).toBe(false);
+    expect(lines.some((l) => l.startsWith('DEMAND'))).toBe(false);
     expect(receiptMessage(r)).toContain('Your money with the shop: -$20.00');
   });
 
@@ -120,8 +133,8 @@ describe('receipt', () => {
     expect(text).toContain('*Dukaanka Hodan* 🧾');
     expect(text).toContain('1× Bariis, 1 kiish 50 kg  $28.00');
     expect(text).toContain('1½ kg Sonkor  $1.80');
-    expect(text).toContain('*Total: $29.80*');
-    expect(text).toContain('Cash $30.00 · Change given $0.20');
+    expect(text).toContain('*Bill: $29.80*');
+    expect(text).toContain('Paid: $30.00 · Cash\nChange given: $0.20');
   });
 
   it('a restaurant receipt names the table and the waiter', () => {
@@ -140,10 +153,10 @@ describe('receipt', () => {
     expect(lines).toContain('Table 4           21/12/26 14:32');
     expect(lines).toContain('TO PAY' + ' '.repeat(20) + '$29.80');
     expect(lines.at(-1)?.trim()).toBe('NOT PAID YET');
-    expect(lines.join('\n')).not.toMatch(/Paid with|TOTAL|Receipt/);
+    expect(lines.join('\n')).not.toMatch(/Paid|BILL|Receipt/);
     const text = receiptMessage(r);
     expect(text).toContain('*To pay: $29.80*\nNOT PAID YET');
-    expect(text).not.toMatch(/Paid with|Receipt/);
+    expect(text).not.toMatch(/Paid|Receipt/);
   });
 
   it('turns change into the money it was paid in', () => {

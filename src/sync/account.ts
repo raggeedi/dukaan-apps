@@ -17,6 +17,7 @@ import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
+import { NEW_SHOP_RECEIPTS } from '../receipts/receiptSettings';
 import { ensureOnlineOwner, ownerGetsShopId } from '../settings/settingsActions';
 import { forgetStartList, saveSells, type Sells } from '../lib/meat';
 import { reportError } from '../lib/errorReports';
@@ -98,7 +99,16 @@ export async function checkAccessAgain(): Promise<boolean> {
   return ok;
 }
 
-export type LoginResult = 'ok' | 'check-email';
+// 'check-email-again': this email was used before but never confirmed. A new
+// email was sent, and the password typed the first time is still the one.
+export type LoginResult = 'ok' | 'check-email' | 'check-email-again';
+
+// The email already has an account, with another password than the one typed.
+export class AccountExists extends Error {
+  constructor() {
+    super('User already registered'); // put in plain words by errorText
+  }
+}
 
 // What a new owner typed when signing up: kept on the phone until their shop
 // is made online (after they confirm their email, if Supabase asks for that).
@@ -118,14 +128,19 @@ export async function logIn(
   let { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
-  // Making a shop with a login that already exists (e.g. made as a worker, or
-  // on another phone before confirming the email): log in with it instead.
-  if (error && newShop && /already registered/i.test(error.message)) {
+  // The email already has an account (e.g. made as a worker, or on another
+  // phone): log in with it instead. When emails must be confirmed, Supabase
+  // doesn't say so: it answers as if an account was made, with an empty list of
+  // identities, and changes nothing. The app said "Account made", and then the
+  // new password was refused.
+  const taken = error ? /already registered/i.test(error.message) : !data.session && data.user?.identities?.length === 0;
+  if (newAccount && taken) {
     ({ data, error } = await auth.signInWithPassword({ email, password }));
+    if (error?.message === 'Invalid login credentials') throw new AccountExists();
   }
   if (error) throw error;
   // New accounts must click the link in their email first.
-  if (!data.session) return 'check-email';
+  if (!data.session) return usedBefore(data.user) ? 'check-email-again' : 'check-email';
   localStorage.setItem(EMAIL_KEY, email);
 
   try {
@@ -137,6 +152,13 @@ export async function logIn(
     throw problem;
   }
   return 'ok';
+}
+
+// Signed up before with this email, without tapping the link in it: the account
+// is older than the email just sent.
+function usedBefore(user: { created_at?: string; confirmation_sent_at?: string } | null) {
+  if (!user?.created_at || !user.confirmation_sent_at) return false;
+  return Date.parse(user.confirmation_sent_at) - Date.parse(user.created_at) > 30_000;
 }
 
 // The person chose to keep this phone's data instead of logging in to another shop.
@@ -241,12 +263,16 @@ async function linkShop(userId: string) {
     const money = country
       ? { country: country.id, currency: country.currency, extra_currencies: JSON.stringify(country.extras), pay_methods: JSON.stringify(country.methods) }
       : { currency: local?.currency ?? 'UGX' };
+    // Most owners never found the switch: new shops can give WhatsApp receipts
+    // from the start. A choice already made on this phone is kept.
+    const receipt = local?.receipt ?? JSON.stringify(NEW_SHOP_RECEIPTS);
     const { error: shopError } = await supabase!.from('shops').insert({
       id,
       name: typed?.name || local?.name || 'My Shop',
       phone: typed?.phone || null,
       ...money,
       business_type: typed?.businessType ?? local?.business_type ?? 'shop',
+      receipt,
       owner_id: userId,
     });
     if (shopError) throw shopError;
@@ -259,6 +285,7 @@ async function linkShop(userId: string) {
       markDemoCleared();
       await ensureShopAndOwner();
     }
+    await db.execute('UPDATE shops SET receipt = ? WHERE id = ?', [receipt, LOCAL_SHOP_ID]);
     // Use the typed name on this phone too (it goes up once approved).
     if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
     if (country)

@@ -301,7 +301,8 @@ describe('approval and monthly payment', () => {
   it('a new shop cannot send anything until it is approved', async () => {
     const owner = await makeLogin('new-owner');
     const shop = id();
-    await as(owner, 'insert into shops (id, name, owner_id) values ($1, $2, $3)', [shop, 'New', owner.id]);
+    // Made the way the app does it: with receipts on from the start.
+    await as(owner, 'insert into shops (id, name, owner_id, receipt) values ($1, $2, $3, $4)', [shop, 'New', owner.id, '{"on":true}']);
     await expect(
       as(owner, `insert into products (id, shop_id, name, price) values ($1, $2, 'x', 1)`, [id(), shop]),
     ).rejects.toThrow(refused);
