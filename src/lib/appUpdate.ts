@@ -57,6 +57,28 @@ export function useNewVersion() {
   return newer;
 }
 
+// The new version has installed itself, and the page must reload to use it.
+// Not while someone is busy: a reload closes the checkout or the product form
+// and loses what was typed. So wait until nothing is open on top of the screen,
+// no box has something typed in it, and nobody has touched it for a while.
+const QUIET_MS = 30_000;
+let lastTouch = 0;
+const busy = () =>
+  Date.now() - lastTouch < QUIET_MS ||
+  !!document.querySelector('.sheet-backdrop, .scanner') ||
+  [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=search], [type=checkbox], [type=radio], [type=file]), textarea')].some((box) => box.value !== '');
+let waiting = false;
+export function reloadWhenQuiet() {
+  if (waiting) return;
+  waiting = true;
+  const touched = () => (lastTouch = Date.now());
+  touched();
+  for (const event of ['pointerdown', 'keydown', 'input']) window.addEventListener(event, touched, { capture: true, passive: true });
+  setInterval(() => {
+    if (!busy()) location.reload();
+  }, 2_000);
+}
+
 // Loads the newest version: forgets the saved copy of the app's files and
 // opens it fresh from the internet. Only the app's files are forgotten; the
 // shop's data (products, sales, credit) is kept in its own database.

@@ -46,6 +46,8 @@ export const SO = {
   "Hello, my shop was not approved.": "Salaan, dukaankayga lama oggolaan.",
   "Hello, please approve my shop.": "Salaan, fadlan oggolow dukaankayga.",
   "Log out": "Ka bax",
+  "The date or time on this phone is wrong": "Taariikhda ama saacadda telefoonkan waa khalad",
+  "It is now {day}, {time}. Set it in the phone’s settings, or your sales go under the wrong day.": "Hadda waa {day}, {time}. Ka sax settings-ka telefoonka, haddii kale iibkaagu wuxuu gelayaa maalin khalad ah.",
   "How to renew": "Sida loo cusboonaysiiyo",
   "Send the monthly payment by Mobile Money to": "Lacagta bishii Mobile Money ahaan ugu dir lambarka",
   "Send us a WhatsApp message with your shop name.": "Noogu soo dir fariin WhatsApp ah oo wata magaca dukaankaaga.",

@@ -124,7 +124,7 @@ export async function logIn(
   newShop?: NewShop,
 ): Promise<LoginResult> {
   const auth = supabase!.auth;
-  if (newShop) localStorage.setItem(NEW_SHOP_KEY, JSON.stringify(newShop));
+  if (newShop) localStorage.setItem(NEW_SHOP_KEY, JSON.stringify({ ...newShop, email }));
   let { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
@@ -215,6 +215,8 @@ export async function setNewPassword(password: string) {
 
 // Link this phone to the logged-in person's online shop.
 async function linkShop(userId: string) {
+  const { data: login } = await supabase!.auth.getSession();
+  const typed = pendingNewShop(login.session?.user.email);
   const { data: member, error: memberError } = await supabase!
     .from('shop_members')
     .select('shop_id')
@@ -232,7 +234,7 @@ async function linkShop(userId: string) {
   }
   // Nothing to join and no shop typed on this phone: making an empty "My Shop"
   // here left workers stuck in a shop of their own, waiting for approval.
-  if (!joinShopId && !pendingNewShop()) {
+  if (!joinShopId && !typed) {
     throw new NoShopYet(
       t('This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.'),
     );
@@ -256,7 +258,6 @@ async function linkShop(userId: string) {
     // phone's shop name and currency. Everything on this phone goes up.
     // A new shop waits for MarketPro to approve it (see shop_access online).
     const local = await db.getOptional<Shop>('SELECT * FROM shops LIMIT 1');
-    const typed = pendingNewShop();
     const id = crypto.randomUUID();
     // The country picked on the Welcome screen sets the money and ways to pay.
     const country = countryById(typed?.country);
@@ -295,7 +296,6 @@ async function linkShop(userId: string) {
     // A restaurant also gets its tables straight away.
     if (typed?.businessType) await setBusinessType(typed.businessType, LOCAL_SHOP_ID);
     await ownerGetsShopId(id);
-    localStorage.removeItem(NEW_SHOP_KEY);
     // "What do you sell?": a meat shop gets its ready list once it is approved.
     saveSells(typed?.businessType === 'restaurant' ? null : (typed?.sells ?? null));
     setShopId(id);
@@ -303,11 +303,18 @@ async function linkShop(userId: string) {
     // even if asking online for the shop's dates fails in a moment.
     markWaiting();
   }
+  // The shop is open: what was typed at sign-up is done with. Left here, it
+  // made a second shop later, for a worker who logged in on this phone.
+  localStorage.removeItem(NEW_SHOP_KEY);
 }
 
-function pendingNewShop(): NewShop | null {
+// The shop typed at sign-up with this login's email. Another person's login on
+// the same phone must not get it.
+function pendingNewShop(email?: string): NewShop | null {
   try {
-    return JSON.parse(localStorage.getItem(NEW_SHOP_KEY) ?? 'null');
+    const typed: (NewShop & { email?: string }) | null = JSON.parse(localStorage.getItem(NEW_SHOP_KEY) ?? 'null');
+    if (typed?.email && email && typed.email.toLowerCase() !== email.toLowerCase()) return null;
+    return typed;
   } catch {
     return null;
   }

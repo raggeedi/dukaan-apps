@@ -70,9 +70,10 @@ export const meatKind = (id: string) => byId.get(id);
 //
 // What a meat shop never uses is left out there: yards and metres, barcodes,
 // sacks, and the categories and pictures of other shops. Other shops keep it all.
-// Only these three are looked for, so a group added to the list later doesn't
-// make older meat shops look like other shops.
-const MARKS = ['Beef', 'Goat', 'Chicken'];
+// Only these are looked for, so a group added to the list later doesn't make
+// older meat shops look like other shops. "Fish & other" is one of them because
+// a big shop may well type Beef, Goat and Chicken itself, and must keep its barcodes.
+const MARKS = ['Beef', 'Goat', 'Chicken', 'Fish & other'];
 export const isMeatShop = () => MARKS.every((c) => shopCategories().includes(c)) || savedSells() === 'meat';
 
 // Somali and English names, so the products follow the phone's language (foodNames.ts).

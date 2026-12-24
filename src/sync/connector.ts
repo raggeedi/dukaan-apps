@@ -29,6 +29,10 @@ export function refusedChanges(): Refused[] {
 export function clearRefusedChanges() {
   localStorage.removeItem(REFUSED_KEY);
 }
+// Rows waiting to go up that must not be kept online (see laterReturns).
+const NOT_KEPT_KEY = 'dukaan.notKept';
+const notKept = (): string[] => JSON.parse(localStorage.getItem(NOT_KEPT_KEY) ?? '[]') as string[];
+
 function rememberRefused(table: string, error: { code?: string; message?: string; details?: string }) {
   const message = [error.message, error.details, error.code && `(code ${error.code})`].filter(Boolean).join(' ');
   const list = [{ table, message, at: new Date().toISOString() }, ...refusedChanges()].slice(0, 5);
@@ -168,6 +172,10 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   private async sendOne(change: Change) {
     const data = rowOf(change);
     if (this.partOfOther(change)) return;
+    if (change.table === 'sales' && change.op === UpdateType.PUT && change.opData?.returns_sale_id && notKept().includes(change.id)) {
+      this.savedByOther.add(change.id);
+      return;
+    }
     const realShop = shopId();
     let result;
     if (change.table === 'shops') {
@@ -245,11 +253,25 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (error) throw error;
     if (!data || same(data.created_at, change.opData?.created_at)) return;
     this.savedByOther.add(change.id);
+    if (change.opData?.returns_sale_id) await this.laterReturns(change);
     rememberRefused('sales', {
       message: change.opData?.returns_sale_id
         ? t('Another phone already cancelled this sale ({money}). Only that one is kept.', { money: formatMoney(Math.abs(data.total)) })
         : t('Another phone already saved the payment of this order ({money}). Only that one is kept.', { money: formatMoney(data.total) }),
     });
+  }
+
+  // This phone took some of a sale back, and more of it later, all with no
+  // internet. The first one is not kept (another phone was first), so the
+  // later ones, worked out from it, are wrong too: together with the other
+  // phone's, more would come back than was sold. They are left out as well.
+  private async laterReturns(change: Change) {
+    const waiting = await db.getAll<{ data: string }>('SELECT data FROM ps_crud WHERE data LIKE ?', [`%${String(change.opData?.returns_sale_id)}%`]);
+    const ids = waiting
+      .map((row) => JSON.parse(row.data) as { op: string; type: string; id: string; data?: Row })
+      .filter((w) => w.op === 'PUT' && w.type === 'sales' && w.data?.returns_sale_id === change.opData?.returns_sale_id && w.id !== change.id)
+      .map((w) => w.id);
+    if (ids.length) localStorage.setItem(NOT_KEPT_KEY, JSON.stringify([...notKept(), ...ids].slice(-50)));
   }
 
   // Stock changes don't say which sale they are from, but what is sent at

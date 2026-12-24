@@ -21,7 +21,8 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   const save = page.locator('.ready-save button');
   await expect(save).toHaveCount(0); // nothing to save before a price is typed
   await page.getByLabel('Price of Goat without bone').fill('20000');
-  await page.getByLabel('Price of Goat liver').fill('18000');
+  // A dot is a thousands dot in shillings: 18.000 was saved as 18.
+  await page.getByLabel('Price of Goat liver').pressSequentially('18.000');
   await page.getByLabel('Price of Whole chicken').fill('25000');
   await page.getByLabel('Price of Fish').fill('12000');
   await page.locator('.ready-row', { hasText: 'Fish' }).locator('button').click(); // by the piece here

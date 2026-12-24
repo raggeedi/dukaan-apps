@@ -61,10 +61,15 @@ export function App() {
   useEffect(() => {
     whenStarted().then(recheck); // the start-up step asks online once
     const clock = setInterval(recheck, CLOCK_MS);
-    const online = setInterval(() => refreshAccess().then(recheck), ONLINE_MS);
+    const ask = () => void refreshAccess().then(recheck);
+    const online = setInterval(ask, ONLINE_MS);
+    // Back from another app, maybe from fixing the phone's date and time.
+    const onShow = () => document.visibilityState === 'visible' && ask();
+    document.addEventListener('visibilitychange', onShow);
     return () => {
       clearInterval(clock);
       clearInterval(online);
+      document.removeEventListener('visibilitychange', onShow);
     };
   }, []);
 

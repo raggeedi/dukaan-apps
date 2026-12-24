@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { convert, currencyCode, currencySign, formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { convert, currencyCode, currencySign, formatMoney, fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { otherCurrencies, ratesPerDollar } from '../lib/shopMoney';
 import { Money, MoneySign } from './MoneySign';
 import { methodInfo, type PaymentMethod } from '../lib/payments';
@@ -172,7 +172,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 step="any"
                 placeholder={t('Amount given back')}
                 value={giveBack}
-                onChange={(e) => setGiveBack(e.target.value)}
+                onChange={(e) => setGiveBack(typedMoney(e.target.value))}
               />
               <button className="secondary-button" onClick={() => setGiveBack(fromMinor(-balance))}>
                 {t('All')}
@@ -216,7 +216,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 step="any"
                 placeholder={t('Amount paid')}
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => setAmount(typedMoney(e.target.value, payCur))}
               />
               <button className="secondary-button" onClick={() => setAmount(fromMinor(all, payCur))}>
                 {t('All')}

@@ -80,7 +80,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .today { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .today.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .today div { background: var(--glass); border-radius: 16px; padding: 10px 12px; min-width: 0; }
-.today small { display: block; font-size: clamp(11px, 3.2vw, 12px); opacity: 0.85; }
+.today small { display: block; font-size: clamp(10px, 3.2vw, 12px); opacity: 0.85; }
 .today strong { font-size: clamp(13px, 4.1vw, 17px); white-space: nowrap; }
 .today .warn strong { color: #fef08a; }
 
@@ -1247,3 +1247,10 @@ body { overflow-wrap: break-word; }
 .kpi .fit-money, .today .fit-money { display: block; white-space: normal; overflow: visible; overflow-wrap: normal; line-height: 1.25; }
 .kpi .fit-money { font-size: clamp(15px, calc(100cqi / (var(--len) * 0.65)), 22px); }
 .today .fit-money { font-size: clamp(11.5px, calc(100cqi / (var(--len) * 0.65)), 17px); }
+
+/* Taking items back on a small phone: no price cut in two ("1,250,00" and "0").
+   When the name and the buttons don't both fit, the buttons go below. */
+.pick-back { flex-wrap: wrap; }
+.pick-back-name { flex: 1 1 96px; min-width: min-content; max-width: calc(100% - 60px); overflow-wrap: break-word; }
+.pick-back-name small { white-space: nowrap; }
+.pick-back .qty-controls { margin-left: auto; }
