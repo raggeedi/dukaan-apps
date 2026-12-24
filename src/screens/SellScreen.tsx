@@ -7,7 +7,8 @@ import { isMeatShop, savedSells, type Sells } from '../lib/meat';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
 import type { Cart } from '../cart/useCart';
-import { formatMoney, formatShort } from '../lib/money';
+import { FitMoney } from '../components/FitMoney';
+import { formatMoney } from '../lib/money';
 import { periodStart } from '../lib/dates';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
@@ -404,16 +405,16 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         <div className="today">
           <div>
             <small>{t('Sales today')}</small>
-            <strong>{formatShort(today.sales)}</strong>
+            <FitMoney amount={today.sales} />
           </div>
           <div>
             <small>{t('Cash in hand')}</small>
-            <strong>{formatShort(today.cash)}</strong>
+            <FitMoney amount={today.cash} />
           </div>
           {restaurant ? (
             <div className="warn">
               <small>{t('Credit today')}</small>
-              <strong>{formatShort(creditRows[0]?.credit ?? 0)}</strong>
+              <FitMoney amount={creditRows[0]?.credit ?? 0} />
             </div>
           ) : (
             <div className="warn">

@@ -27,14 +27,16 @@ describe('money', () => {
     expect(convert(100, 'USD', 'SOS', rates)).toBe(0); // no rate: 0, never a wrong number
   });
 
-  it('shortens big numbers for the small boxes', () => {
+  it('shows the full amount in the small boxes, and shortens only from 100 million', () => {
     setCurrency('UGX');
-    expect(formatShort(186000)).toBe('UGX 186k');
-    expect(formatShort(1240000)).toBe('UGX 1.24M');
-    expect(formatShort(999700)).toBe('UGX 1M');
+    expect(formatShort(13500)).toBe('UGX 13,500');
+    expect(formatShort(-13500)).toBe('-UGX 13,500');
+    expect(formatShort(99999999)).toBe('UGX 99,999,999');
+    expect(formatShort(135240000)).toBe('UGX 135.24M');
+    expect(formatShort(1250000000)).toBe('UGX 1,250M');
     setCurrency('USD');
     expect(formatShort(650)).toBe('$6.50');
-    expect(formatShort(18600)).toBe('$186');
+    expect(formatShort(18650)).toBe('$186.50');
   });
 
   it('keeps what is typed in a money box a number', () => {

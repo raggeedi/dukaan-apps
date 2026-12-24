@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
-import { formatMoney, formatShort } from '../lib/money';
+import { FitMoney } from '../components/FitMoney';
+import { formatMoney } from '../lib/money';
 import { dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
@@ -389,38 +390,38 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
         <div className="kpis">
           <div className="kpi">
             <small>{t('Sales')}</small>
-            <strong>{formatShort(summary.sales)}</strong>
+            <FitMoney amount={summary.sales} />
             {change !== null && (
               <em className={change >= 0 ? 'c-pos' : 'c-neg'}>
                 {change === 0
                   ? t('Same as {before}', { before: t(period.before) })
-                  : `${change > 0 ? '▲' : '▼'} ${t(change > 0 ? '{money} more than {before}' : '{money} less than {before}', { money: formatShort(Math.abs(change)), before: t(period.before) })}`}
+                  : `${change > 0 ? '▲' : '▼'} ${t(change > 0 ? '{money} more than {before}' : '{money} less than {before}', { money: formatMoney(Math.abs(change)), before: t(period.before) })}`}
               </em>
             )}
           </div>
           {isOwner && (
             <div className="kpi profit">
               <small>{t('Profit')}</small>
-              <strong className={shownProfit < 0 ? 'c-neg' : ''}>{formatShort(shownProfit)}</strong>
+              <FitMoney amount={shownProfit} className={shownProfit < 0 ? 'c-neg' : ''} />
               <em className={shownProfit < 0 ? 'c-neg' : 'c-pos'}>{shownProfit < 0 ? t('You lost money') : t('Money you made')}</em>
             </div>
           )}
           {withCosts ? (
             <button className="kpi kpi-button" onClick={() => setShowCosts(true)}>
               <small>{t('Costs')}</small>
-              <strong className="c-neg">{formatShort(costs.spent)}</strong>
+              <FitMoney amount={costs.spent} className="c-neg" />
               <em>{t('{n} written down', { n: costs.lines.length })} ›</em>
             </button>
           ) : (
             <div className="kpi">
               <small>{t('Money in')}</small>
-              <strong>{formatShort(moneyIn)}</strong>
+              <FitMoney amount={moneyIn} />
               <em>{t('Cash and phone money')}</em>
             </div>
           )}
           <div className="kpi credit">
             <small>{t('Sold on credit')}</small>
-            <strong>{formatShort(summary.credit_given)}</strong>
+            <FitMoney amount={summary.credit_given} />
             <em className="c-amb">{t('Not paid yet')}</em>
           </div>
         </div>
@@ -449,7 +450,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                 <div className="bar">
                   <div className="bar-fill" style={{ width: `${Math.max(0, share)}%`, background: m.color }} />
                 </div>
-                <strong>{formatShort(amount)}</strong>
+                <strong>{formatMoney(amount)}</strong>
               </div>
             );
           })}
@@ -470,7 +471,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                 <div className="bar">
                   <div className="bar-fill top" style={{ width: `${Math.max(0, (s.amount / staffMax) * 100)}%` }} />
                 </div>
-                <strong>{formatShort(s.amount)}</strong>
+                <strong>{formatMoney(s.amount)}</strong>
               </div>
             ))}
           </div>

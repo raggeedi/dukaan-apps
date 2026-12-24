@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
-import { formatShort } from '../lib/money';
+import { formatMoney } from '../lib/money';
 import { Money } from '../components/MoneySign';
 import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
@@ -50,7 +50,7 @@ export function StockScreen() {
     <div className="screen">
       <header className="sell-header">
         <h1>{t('Stock')}</h1>
-        <p>{t('Stock value {money} at selling price', { money: formatShort(value) })}</p>
+        <p>{t('Stock value {money} at selling price', { money: formatMoney(value) })}</p>
         <div className="today two">
           <div>
             <small>{t('Products')}</small>
