@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
-import { dayStart, monthYear, parseDbTime, sameDay, toDbTime } from '../lib/dates';
+import { createdSince, dayStart, monthYear, parseDbTime, sameDay, toDbTime } from '../lib/dates';
 import { getLang, t } from '../i18n/i18n';
 
 // Monday first.
@@ -26,7 +26,7 @@ export function CalendarSheet({
 
   // The times of every sale in this month, to know which days get a dot.
   const { data: sales } = useQuery<{ created_at: string }>(
-    'SELECT created_at FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
+    `SELECT created_at FROM sales WHERE ${createdSince(toDbTime(month))} AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [toDbTime(month), toDbTime(nextMonth)],
   );
   // The day numbers (1 to 31) that had at least one sale.
@@ -67,7 +67,7 @@ export function CalendarSheet({
             const day = new Date(month.getFullYear(), month.getMonth(), i + 1);
             const classes = [
               daysWithSales.has(i + 1) ? 'has-sales' : '',
-              sameDay(day, today) ? 'today' : '',
+              sameDay(day, today) ? 'is-today' : '',
               sameDay(day, value) ? 'picked' : '',
             ];
             return (

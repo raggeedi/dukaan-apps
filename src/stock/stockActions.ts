@@ -25,8 +25,9 @@ export async function setCountedStock(productId: string, counted: number, wholeP
       'SELECT SUM(qty_change) AS onHand FROM stock_moves WHERE product_id = ?',
       [productId],
     );
-    let change = roundQty(counted - (onHand ?? 0));
-    if (wholePieces) change = Math.round(change);
+    // Round what was counted, not the difference: a product changed from kg to
+    // pieces can have 24.5 in stock, and 8 on the shelf must become 8, not 8.5.
+    const change = roundQty((wholePieces ? Math.round(counted) : counted) - (onHand ?? 0));
     if (change === 0) return;
     await tx.execute(
       `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)

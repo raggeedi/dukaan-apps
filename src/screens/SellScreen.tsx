@@ -8,8 +8,8 @@ import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
 import { newSaleId, type Cart, type CartLine } from '../cart/useCart';
 import { FitMoney } from '../components/FitMoney';
-import { formatMoney } from '../lib/money';
-import { periodStart } from '../lib/dates';
+import { currencyCode, formatMoney } from '../lib/money';
+import { createdSince, periodStart } from '../lib/dates';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
 import { categoryLabel } from '../lib/categories';
@@ -29,7 +29,7 @@ import { RenewReminder, WrongClock } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
 import { ON_HAND, STOCK_JOIN, isMeasured, onHandSql } from '../lib/units';
 import { currentAccess } from '../access/access';
-import { t, tn, tWord } from '../i18n/i18n';
+import { getLang, t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
 import { PriceCheck } from '../settings/PriceCheck';
 import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
@@ -132,9 +132,9 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const todayStart = periodStart(0);
   const { data: todayRows } = useQuery<{ sales: number; cash: number }>(
     `SELECT
-       (SELECT COALESCE(SUM(total), 0) FROM sales WHERE datetime(created_at) >= ?) AS sales,
-       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND datetime(created_at) >= ?)
-       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND datetime(created_at) >= ?)
+       (SELECT COALESCE(SUM(total), 0) FROM sales WHERE ${createdSince(todayStart)} AND datetime(created_at) >= ?) AS sales,
+       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND ${createdSince(todayStart)} AND datetime(created_at) >= ?)
+       + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND ${createdSince(todayStart)} AND datetime(created_at) >= ?)
        -- money for costs taken from the drawer (restaurant)
        - (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE paid_by = 'cash' AND datetime(COALESCE(paid_at, created_at)) >= ?) AS cash`,
     [todayStart, todayStart, todayStart, todayStart],
@@ -148,7 +148,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // A restaurant has no stock: the third box shows what clients owe from today.
   const { data: creditRows } = useQuery<{ credit: number }>(
     `SELECT COALESCE(SUM(amount), 0) AS credit FROM credit_entries
-     WHERE sale_id IS NOT NULL AND amount > 0 AND COALESCE(paid_by, '') != ? AND datetime(created_at) >= ?`,
+     WHERE sale_id IS NOT NULL AND amount > 0 AND COALESCE(paid_by, '') != ? AND ${createdSince(todayStart)} AND datetime(created_at) >= ?`,
     [USED_CREDIT, todayStart],
   );
   // The chips on top: only the categories this shop really uses (a restaurant's
@@ -236,6 +236,11 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     if (isMeasured(p)) setWeighing({ product: p, editing: false });
     else cart.add(p);
   }
+
+  // The same function for every tile, so they are not all drawn again each time.
+  const tapNow = useRef(tapProduct);
+  tapNow.current = tapProduct;
+  const [onTapTile] = useState(() => (p: SellProduct) => tapNow.current(p));
 
   // Stock of a product right now (from the grid's query), for the How much panel.
   // (A product hidden by the search box still has the stock it was added with.)
@@ -484,7 +489,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
             key={p.id}
             product={p}
             inCart={cart.qtyOf(p.id)}
-            onTap={() => tapProduct(p)}
+            onTap={onTapTile}
+            look={`${getLang()} ${currencyCode()}`}
             restaurant={restaurant}
             soldOut={restaurant && p.sold_out_on === soldOutDay}
           />

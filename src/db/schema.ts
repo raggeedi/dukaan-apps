@@ -52,8 +52,10 @@ const stock_moves = new Table(
     staff_id: column.text,
     created_at: column.text,
   },
-  // An index makes "find all moves for this product" fast.
-  { indexes: { product: ['product_id'] } },
+  // An index makes "find all moves for this product" fast. With the quantity in
+  // it too, what is in stock is added up from the index alone: after a year
+  // of sales Sell and Stock would otherwise wait for every move to be read.
+  { indexes: { product_qty: ['product_id', 'qty_change'] } },
 );
 
 // People who buy from the shop often (clients). A walk-in buyer is not
@@ -113,7 +115,9 @@ const sales = new Table(
     cancel_answer: column.text,
     created_at: column.text,
   },
-  { indexes: { customer: ['customer_id'], returns: ['returns_sale_id'] } },
+  // (created: the Report and today's sales, see createdSince in lib/dates.ts.
+  // asked: the sales a cashier asked to cancel, on top of the Report.)
+  { indexes: { customer: ['customer_id'], returns: ['returns_sale_id'], created: ['created_at'], asked: ['cancel_asked_at'] } },
 );
 
 // The lines of a sale: which product, how many, and the price at that moment
@@ -153,7 +157,7 @@ const credit_entries = new Table(
     created_at: column.text,
   },
   // (sale: the Report looks up the credit of every sale.)
-  { indexes: { customer: ['customer_id'], sale: ['sale_id'] } },
+  { indexes: { customer: ['customer_id'], sale: ['sale_id'], created: ['created_at'] } },
 );
 
 // The shop itself: its name and money. There is one row for now.

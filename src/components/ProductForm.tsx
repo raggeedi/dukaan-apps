@@ -271,7 +271,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>
         )}
-        <label>
+        {/* Not a <label>: a tap on its words or a gap would press the first button (Piece). */}
+        <div className="field" role="group">
           {t('Sold by')}
           <div className="unit-grid" style={{ gridTemplateColumns: `repeat(${Math.min(units.length, 4)}, minmax(0, 1fr))` }}>
             {units.map((u) => (
@@ -280,7 +281,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               </button>
             ))}
           </div>
-        </label>
+        </div>
         <div className="form-row">
           <label>
             {t(PRICE_LABEL[unit])} *
