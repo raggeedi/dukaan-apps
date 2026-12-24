@@ -38,8 +38,8 @@ export async function setCountedStock(productId: string, counted: number, wholeP
 
 export type NewProduct = {
   name: string;
-  unit: Unit; // by the piece, or measured: kg, metre, yard
-  price: number; // for a measured product: the price of 1 kg / metre / yard
+  unit: Unit; // by the piece, or measured: kg, metre, yard, litre
+  price: number; // for a measured product: the price of 1 kg / metre / yard / litre
   costPrice: number | null; // buying price, optional
   category: string;
   emoji: string;

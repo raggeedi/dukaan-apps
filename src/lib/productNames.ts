@@ -1,6 +1,7 @@
 import { getLang, type Lang } from '../i18n/i18n';
 import { SO } from '../i18n/so';
 import { SHOP_PHOTOS, hasPhotoWord, type ShopPhoto } from './shopPhotos';
+import { MEAT_KINDS, isMeatShop, meatKind } from './meat';
 import type { Unit } from './units';
 
 // Making a product's name by tapping: what is it → which company → what size.
@@ -41,6 +42,7 @@ const CHOICES: Record<string, Choices> = {
   juice: { brands: 'Minute Maid|Rani|Sunquick|Tropicana|Ceres', UG: 'Splash|Oner', sizes: '200ml|250ml|300ml|400ml|500ml|1L|1.5L|2L' },
   'energy-drink': { brands: 'Red Bull|Monster|Sting|Predator', UG: 'Rock Boom', sizes: '250ml|330ml|400ml|500ml' },
   milk: { brands: 'Nido|Anchor|Almarai|Nestle', UG: 'Fresh Dairy|Jesa|Lato', sizes: '200ml|250ml|500ml|1L|400g|900g|2.5kg' },
+  'cow-milk': { sizes: '250ml|500ml|1L|2L|5L' },
   'camel-milk': { sizes: '250ml|500ml|1L|2L|5L' },
   'condensed-milk': { brands: 'Nestle|Rainbow', sizes: '170g|395g|397g|1kg' },
   yoghurt: { brands: 'Almarai|Activia', UG: 'Jesa|Fresh Dairy|Lato', sizes: '150ml|250ml|500ml|1L' },
@@ -191,9 +193,19 @@ export const kindById = (id: string) => KINDS.find((k) => k.id === id);
 export const COMMON_KINDS = ['water', 'soda', 'juice', 'milk', 'rice', 'sugar', 'flour', 'oil', 'spaghetti', 'tea', 'biscuits', 'soap-bar', 'washing-powder', 'tomato-paste', 'tissue']
   .map((id) => kindById(id)!);
 
+// What to show first in this shop: a meat shop sees its meat, not water and soda.
+export const firstKinds = () => (isMeatShop() ? MEAT_KINDS.map((k) => kindById(k.id)!) : COMMON_KINDS);
+// The picture groups: in a meat shop only its own. (Searching still finds
+// everything, for the meat shop that also sells charcoal or soda.)
+export const photoGroups = () => (isMeatShop() ? [{ title: 'Meat & fish' as const, photos: firstKinds() }] : SHOP_PHOTOS);
+// How a thing made in one tap is usually sold: goat liver by the kg, a hammer by the piece.
+export const usualUnit = (id: string): Unit | undefined => meatKind(id)?.unit;
+
 export const asksCompany = (id: string) => CHOICES[id]?.brands !== undefined;
 export const asksSize = (id: string) => !!(CHOICES[id]?.sizes || CHOICES[id]?.by);
 export const looseUnits = (id: string): Unit[] => CHOICES[id]?.by ?? [];
+// One tap writes the name: nothing to choose, or a meat shop's own thing, sold loose there.
+export const oneTap = (id: string) => (isMeatShop() && !!meatKind(id)) || (!asksCompany(id) && !asksSize(id));
 export const sizesOf = (id: string) => words(CHOICES[id]?.sizes);
 
 // Companies to tap: the country's own first.
@@ -211,10 +223,11 @@ const isKnownCompany = (id: string, company: string) => {
 
 // Which category the product goes in.
 const GRAINS = ['rice', 'flour', 'sugar', 'oats', 'maize', 'wheat', 'beans', 'lentils', 'green-peas', 'chickpeas'];
-const DAIRY = ['milk', 'camel-milk', 'condensed-milk', 'yoghurt', 'cheese', 'butter'];
+const DAIRY = ['milk', 'cow-milk', 'camel-milk', 'condensed-milk', 'yoghurt', 'cheese', 'butter'];
 const CLOTH = ['carpet', 'curtains', 'pillow', 'bed-sheets', 'blankets', 'towels', 'fabric'];
 const GROUP_CATEGORY: Partial<Record<string, string>> = {
   Food: 'Food',
+  'Meat & fish': 'Food',
   'Spices & nuts': 'Food',
   'Snacks & sweets': 'Snacks & sweets',
   'Fruit & vegetables': 'Fruit & vegetables',
@@ -229,6 +242,8 @@ const GROUP_CATEGORY: Partial<Record<string, string>> = {
   Hardware: 'Hardware',
 };
 export function categoryOf(id: string): string {
+  const meat = isMeatShop() && meatKind(id);
+  if (meat) return meat.category;
   if (GRAINS.includes(id)) return 'Grains & flour';
   if (DAIRY.includes(id)) return 'Milk & eggs';
   if (CLOTH.includes(id)) return 'Carpets & fabric';

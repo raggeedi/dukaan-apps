@@ -17,6 +17,8 @@ import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import type { BusinessType } from '../restaurant/restaurantActions';
+import { SellsPicker } from '../meat/StartList';
+import type { Sells } from '../lib/meat';
 import { COUNTRIES } from '../lib/countries';
 import { countryName } from '../settings/MoneySettings';
 
@@ -40,6 +42,8 @@ export function WelcomeScreen() {
   const [phone, setPhone] = useState('');
   // Shop or restaurant: decides which screens the app shows.
   const [businessType, setBusinessType] = useState<BusinessType>('shop');
+  // Meat or many things: a meat shop starts with a ready list (not answered = asked later).
+  const [sells, setSells] = useState<Sells>();
   // Where the shop is: sets its money and ways to pay (Uganda first, as before).
   const [country, setCountry] = useState('UG');
   const [email, setEmail] = useState('');
@@ -55,7 +59,7 @@ export function WelcomeScreen() {
     setMessage('');
     setGood(false);
     try {
-      const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType, country } : undefined;
+      const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType, country, sells } : undefined;
       const result = await logIn(email.trim(), password, newAccount, shop);
       if (result === 'check-email') {
         setMessage(`✅ ${t('Account made. Open the email we sent you, tap the link, then log in here.')}`);
@@ -125,6 +129,12 @@ export function WelcomeScreen() {
                   );
                 })}
               </div>
+              {businessType === 'shop' && (
+                <>
+                  <p className="sheet-note">{t('What do you sell?')}</p>
+                  <SellsPicker value={sells} onPick={setSells} />
+                </>
+              )}
               <input
                 placeholder={businessType === 'restaurant' ? t('Restaurant name') : t('Shop name')}
                 value={shopName}

@@ -11,7 +11,8 @@ import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
 import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeNames';
 import { onScan } from '../lib/scanGuard';
-import { COMMON_KINDS, asksCompany, asksSize, categoryOf, nameInMyLanguage, readName, writeName } from '../lib/productNames';
+import { categoryOf, firstKinds, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
+import { isMeatShop } from '../lib/meat';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -31,11 +32,11 @@ type Props = {
 };
 
 // The words for each unit, on the "Sold by" buttons and the price labels.
-const UNIT_LABEL: Record<Unit, Text> = { piece: 'Piece', kg: 'Kg', metre: 'Metre', yard: 'Yard' };
-const PRICE_LABEL: Record<Unit, Text> = { piece: 'Selling price', kg: 'Price for 1 kg', metre: 'Price for 1 metre', yard: 'Price for 1 yard' };
-const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying price / kg', metre: 'Buying price / metre', yard: 'Buying price / yard' };
-const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet' };
-const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard' };
+const UNIT_LABEL: Record<Unit, Text> = { piece: 'Piece', kg: 'Kg', metre: 'Metre', yard: 'Yard', litre: 'Litre' };
+const PRICE_LABEL: Record<Unit, Text> = { piece: 'Selling price', kg: 'Price for 1 kg', metre: 'Price for 1 metre', yard: 'Price for 1 yard', litre: 'Price for 1 litre' };
+const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying price / kg', metre: 'Buying price / metre', yard: 'Buying price / yard', litre: 'Buying price / litre' };
+const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet', litre: 'e.g. Camel milk' };
+const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard', litre: 'L' };
 
 // On a computer the cursor starts in the name box. On a phone that would open
 // the keyboard on top of the things to tap.
@@ -47,13 +48,19 @@ const hasKeyboard = () => window.matchMedia('(pointer: fine)').matches;
 export function ProductForm({ onClose, initialBarcode = '', scanned = false, onSaved, onLinked, product }: Props) {
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
+  const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
+  // A meat shop has no yards or barcodes, and other shops no litres, unless
+  // this product already uses one.
+  const notHere: Unit[] = meatShop ? ['metre', 'yard'] : ['litre'];
+  const units = UNITS.filter((u) => !notHere.includes(u) || u === product?.unit);
+  const showBarcode = !meatShop || !!product?.barcode || initialBarcode !== '';
   // Each box on the form has its own piece of state.
   const [name, setName] = useState(product?.name ?? '');
-  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : 'piece');
+  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : meatShop && !editing && !initialBarcode ? 'kg' : 'piece');
   const measured = isMeasuredUnit(unit);
   const [price, setPrice] = useState(fromMinor(product?.price));
   const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
-  const [category, setCategory] = useState(product?.category || 'Food');
+  const [category, setCategory] = useState(product?.category || (meatShop ? 'Fish & other' : 'Food'));
   const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
@@ -117,7 +124,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
   // A thing with no company and no size to choose is done in one tap.
   function tapKind(kind: string) {
-    if (kind && !asksCompany(kind) && !asksSize(kind)) return gotName({ kind, name: writeName({ kind, company: '', size: '' }) });
+    if (kind && oneTap(kind)) return gotName({ kind, unit: usualUnit(kind), name: writeName({ kind, company: '', size: '' }) });
     setNameKind(kind);
     setPicking('name');
   }
@@ -130,7 +137,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   // product's code must not change this one.
   const scannedHere = useRef<(code: string) => void>(() => {});
   scannedHere.current = (code) => {
-    if (sameBarcodes(barcode).includes(code)) return;
+    if (!showBarcode || sameBarcodes(barcode).includes(code)) return;
     if (barcode.trim()) setScanNote(t('Save this product first, then scan the next one.'));
     else void gotBarcode(code);
   };
@@ -247,7 +254,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           <div className="name-taps">
             <b>👆 {t('Tap to make the name')}</b>
             <div className="name-row">
-              {COMMON_KINDS.map((k) => (
+              {firstKinds().map((k) => (
                 <KindTile key={k.id} kind={k} onPick={tapKind} />
               ))}
             </div>
@@ -259,15 +266,15 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
         <label>
           {t('Name')} *
-          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
+          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(meatShop ? 'e.g. Goat liver' : NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
         </label>
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>
         )}
         <label>
           {t('Sold by')}
-          <div className="unit-grid">
-            {UNITS.map((u) => (
+          <div className="unit-grid" style={{ gridTemplateColumns: `repeat(${Math.min(units.length, 4)}, minmax(0, 1fr))` }}>
+            {units.map((u) => (
               <button type="button" key={u} className={unit === u ? 'active' : ''} onClick={() => setUnit(u)}>
                 {t(UNIT_LABEL[u])}
               </button>
@@ -311,7 +318,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
             />
           </label>
         </div>
-        <label>
+        {showBarcode && <label>
           {t('Barcode')}
           <div className="input-with-button">
             <input
@@ -341,7 +348,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               📷
             </button>
           </div>
-        </label>
+        </label>}
         {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
         {isOnlineShop() && sharedBarcodeKey(barcode) && (
           <p className="form-hint">{t('Other shops that scan this barcode get this name. Your price and stock stay private.')}</p>

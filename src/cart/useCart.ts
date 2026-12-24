@@ -6,8 +6,8 @@ import { isMeasured, lineTotal, exactQty } from '../lib/units';
 // One line in the cart: which product, and how many (kg for a kg product).
 export type CartLine = { product: Product; qty: number };
 
-// − and + in the cart: ¼ kg (or ¼ plate), ½ metre or yard, or one piece.
-export const stepFor = (product: Product) => (product.unit === 'kg' ? 0.25 : isMeasured(product) ? 0.5 : 1);
+// − and + in the cart: ¼ kg (or ¼ plate, ¼ litre), ½ metre or yard, or one piece.
+export const stepFor = (product: Product) => (product.unit === 'kg' || product.unit === 'litre' ? 0.25 : isMeasured(product) ? 0.5 : 1);
 
 // A "hook" is a reusable piece of React state plus the functions that change it.
 // The cart lives only in memory: it is cleared when the sale is finished.

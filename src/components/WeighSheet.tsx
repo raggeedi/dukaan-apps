@@ -28,7 +28,7 @@ const QUICK_LENGTHS = [0.5, 1, 2, 3, 4, 5, 10, 20];
 const plain = (n: number) => String(Number(n.toFixed(3)));
 
 // "How much?" for a product sold by weight or length: pick a quick amount,
-// type the kg (or metres, yards), or type the money the buyer gives
+// type the kg (or metres, yards, litres), or type the money the buyer gives
 // ("1,000 of rice") and the app works out how much.
 export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, plates = false }: Props) {
   const price = product.price ?? 0;
@@ -150,5 +150,6 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
 function typeHint(unit: string | null): Text {
   if (unit === 'metre') return 'or type the metres';
   if (unit === 'yard') return 'or type the yards';
+  if (unit === 'litre') return 'or type the litres';
   return 'or type the weight';
 }

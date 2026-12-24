@@ -18,6 +18,7 @@ import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
 import { ensureOnlineOwner, ownerGetsShopId } from '../settings/settingsActions';
+import { forgetStartList, saveSells, type Sells } from '../lib/meat';
 import { reportError } from '../lib/errorReports';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
@@ -103,7 +104,7 @@ export type LoginResult = 'ok' | 'check-email';
 // is made online (after they confirm their email, if Supabase asks for that).
 const NEW_SHOP_KEY = 'dukaan.newShop';
 // country: 'UG', 'SO'... picked when making the shop; it sets the money and ways to pay.
-export type NewShop = { name: string; phone: string; businessType?: BusinessType; country?: string };
+export type NewShop = { name: string; phone: string; businessType?: BusinessType; country?: string; sells?: Sells };
 
 // Log in (or create an account), then link this phone to the online shop.
 export async function logIn(
@@ -226,6 +227,7 @@ async function linkShop(userId: string) {
     if (!(await okToReplacePhoneData())) throw new KeptPhoneData(t('Login stopped. Nothing on this phone was deleted.'));
     await db.disconnectAndClear();
     setShopId(joinShopId);
+    forgetStartList(); // an answer typed for another shop
     markDemoCleared(); // the online shop is real: hide "Clear demo data"
   } else {
     // First phone for this account: make the online shop, using this
@@ -267,6 +269,8 @@ async function linkShop(userId: string) {
     if (typed?.businessType) await setBusinessType(typed.businessType, LOCAL_SHOP_ID);
     await ownerGetsShopId(id);
     localStorage.removeItem(NEW_SHOP_KEY);
+    // "What do you sell?": a meat shop gets its ready list once it is approved.
+    saveSells(typed?.businessType === 'restaurant' ? null : (typed?.sells ?? null));
     setShopId(id);
     // A new shop waits for approval. Saved now, so the phone keeps its changes
     // even if asking online for the shop's dates fails in a moment.
@@ -345,6 +349,7 @@ async function clearLogin(note = '') {
   setOnlineLogin(null, null);
   localStorage.removeItem(EMAIL_KEY);
   clearAccess();
+  forgetStartList();
   clearRefusedChanges(); // old "not saved online" messages belong to the old login
   sessionStorage.removeItem('dukaan.cart'); // a sale being rung up in the old shop
   sessionStorage.removeItem('dukaan.addingTo'); // and the table it was for

@@ -5,9 +5,10 @@ import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { countryOfShop } from '../lib/countries';
 import {
-  COMMON_KINDS, asksCompany, asksSize, cleanSize, companiesOf, joinChoices, kindById, looseUnits, sizesOf, usedBefore, writeName,
+  asksCompany, asksSize, cleanSize, companiesOf, firstKinds, joinChoices, kindById, looseUnits, oneTap, photoGroups, sizesOf, usedBefore, usualUnit, writeName,
 } from '../lib/productNames';
-import { SHOP_PHOTOS, searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
+import { searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
+import { isMeatShop } from '../lib/meat';
 import type { Unit } from '../lib/units';
 
 // What the sheet hands back: the name, and how it is sold when that was tapped.
@@ -72,7 +73,7 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
     onDone({ kind: id, unit: made.unit, name: writeName({ kind: id, company: made.company ?? '', size: made.size ?? '' }) });
 
   function pickKind(id: string) {
-    if (!asksCompany(id) && !asksSize(id)) return finish(id, {});
+    if (oneTap(id)) return finish(id, { unit: usualUnit(id) });
     setKind(id);
     setCompany('');
     setStep(firstStep(id));
@@ -136,7 +137,7 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
             <input
               className="pic-search"
               type="search"
-              placeholder={t('Search, e.g. sugar')}
+              placeholder={t(isMeatShop() ? 'Search, e.g. liver' : 'Search, e.g. sugar')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -151,9 +152,13 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
               </>
             ) : (
               <>
-                <h3>{t('Sold most')}</h3>
-                {grid(COMMON_KINDS)}
-                {SHOP_PHOTOS.map((g) => (
+                {!isMeatShop() && (
+                  <>
+                    <h3>{t('Sold most')}</h3>
+                    {grid(firstKinds())}
+                  </>
+                )}
+                {photoGroups().map((g) => (
                   <div key={g.title}>
                     <h3>{t(g.title)}</h3>
                     {grid(g.photos)}
