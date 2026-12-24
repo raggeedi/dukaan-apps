@@ -8,6 +8,7 @@ import {
   setNewPassword,
   forgetLogoutNote,
   logoutNote as savedLogoutNote,
+  AccountExists,
 } from '../sync/account';
 import { linkError } from '../sync/supabase';
 import { formatDay } from '../lib/dates';
@@ -61,15 +62,24 @@ export function WelcomeScreen() {
     try {
       const shop = withShop ? { name: shopName.trim(), phone: phone.trim(), businessType, country, sells } : undefined;
       const result = await logIn(email.trim(), password, newAccount, shop);
-      if (result === 'check-email') {
-        setMessage(`✅ ${t('Account made. Open the email we sent you, tap the link, then log in here.')}`);
+      if (result === 'check-email' || result === 'check-email-again') {
+        if (result === 'check-email') setMessage(`✅ ${t('Account made. Open the email we sent you, tap the link, then log in here.')}`);
+        else {
+          setMessage(`📧 ${t('This email was used before, but not confirmed. Open the new email we sent you and tap the link. Then log in with the first password you chose.')}`);
+          setPassword('');
+        }
         setGood(true);
         setMode('login');
       } else {
         location.reload(); // start again, linked to the online shop
       }
     } catch (error) {
-      setMessage(errorText((error as Error).message));
+      if (error instanceof AccountExists) {
+        // On to Log in, with the email filled in and the password empty.
+        setMode('login');
+        setPassword('');
+        setMessage(t('This email already has an account. Log in with the password you chose before, or tap "Forgot password?".'));
+      } else setMessage(errorText((error as Error).message));
     }
     setBusy(false);
   }

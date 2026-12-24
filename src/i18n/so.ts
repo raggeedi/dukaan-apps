@@ -381,6 +381,8 @@ export const SO = {
   "Cash": "Kaash",
   "Wrong email or password.": "Iimaylka ama erayga sirta waa khalad.",
   "Open the email we sent you and tap the link first.": "Marka hore fur iimaylka aan kuu dirnay oo taabo linkiga.",
+  "This email already has an account. Log in with the password you chose before, or tap \"Forgot password?\".": "Iimaylkan hore ayuu akoon u lahaa. Ku gal erayga sirta ah ee aad hore u dooratay, ama taabo \"Ma ilowday erayga sirta?\".",
+  "This email was used before, but not confirmed. Open the new email we sent you and tap the link. Then log in with the first password you chose.": "Iimaylkan hore ayaa loo isticmaalay, laakiin lama xaqiijin. Fur iimaylka cusub ee aan kuu dirnay oo taabo xiriirka. Kadibna ku gal erayga sirta ah ee ugu horreeyay ee aad dooratay.",
   "This email already has an account. Log in instead.": "Iimaylkan hore ayuu akoon u lahaa. Taa beddelkeed gal.",
   "No internet. Try again when you are online.": "Internet ma jiro. Isku day mar kale marka aad internet hesho.",
   // ---------- Restaurant mode ----------

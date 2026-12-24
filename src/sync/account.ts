@@ -98,7 +98,16 @@ export async function checkAccessAgain(): Promise<boolean> {
   return ok;
 }
 
-export type LoginResult = 'ok' | 'check-email';
+// 'check-email-again': this email was used before but never confirmed. A new
+// email was sent, and the password typed the first time is still the one.
+export type LoginResult = 'ok' | 'check-email' | 'check-email-again';
+
+// The email already has an account, with another password than the one typed.
+export class AccountExists extends Error {
+  constructor() {
+    super('User already registered'); // put in plain words by errorText
+  }
+}
 
 // What a new owner typed when signing up: kept on the phone until their shop
 // is made online (after they confirm their email, if Supabase asks for that).
@@ -118,14 +127,19 @@ export async function logIn(
   let { data, error } = newAccount
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
-  // Making a shop with a login that already exists (e.g. made as a worker, or
-  // on another phone before confirming the email): log in with it instead.
-  if (error && newShop && /already registered/i.test(error.message)) {
+  // The email already has an account (e.g. made as a worker, or on another
+  // phone): log in with it instead. When emails must be confirmed, Supabase
+  // doesn't say so: it answers as if an account was made, with an empty list of
+  // identities, and changes nothing. The app said "Account made", and then the
+  // new password was refused.
+  const taken = error ? /already registered/i.test(error.message) : !data.session && data.user?.identities?.length === 0;
+  if (newAccount && taken) {
     ({ data, error } = await auth.signInWithPassword({ email, password }));
+    if (error?.message === 'Invalid login credentials') throw new AccountExists();
   }
   if (error) throw error;
   // New accounts must click the link in their email first.
-  if (!data.session) return 'check-email';
+  if (!data.session) return usedBefore(data.user) ? 'check-email-again' : 'check-email';
   localStorage.setItem(EMAIL_KEY, email);
 
   try {
@@ -137,6 +151,13 @@ export async function logIn(
     throw problem;
   }
   return 'ok';
+}
+
+// Signed up before with this email, without tapping the link in it: the account
+// is older than the email just sent.
+function usedBefore(user: { created_at?: string; confirmation_sent_at?: string } | null) {
+  if (!user?.created_at || !user.confirmation_sent_at) return false;
+  return Date.parse(user.confirmation_sent_at) - Date.parse(user.created_at) > 30_000;
 }
 
 // The person chose to keep this phone's data instead of logging in to another shop.
