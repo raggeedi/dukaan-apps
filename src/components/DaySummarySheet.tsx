@@ -3,6 +3,7 @@ import { staffName } from '../lib/staffName';
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
+import { OLD_DEBT } from '../sales/saleMoney';
 import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { createdSince, dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
@@ -12,7 +13,7 @@ import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
-import { countsSql, creditSql, moneyInSql, OLD_DEBT } from '../sales/saleMoney';
+import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
 import { useCosts } from '../costs/useCosts';
 import { useOpenOrders } from '../restaurant/PayLater';
 
