@@ -17,6 +17,7 @@ import { SupabaseConnector, clearRefusedChanges } from './connector';
 import type { Shop } from '../db/schema';
 import { clearAccess, markWaiting, maySync, refreshAccess } from '../access/access';
 import { t, tn } from '../i18n/i18n';
+import { NEW_SHOP_RECEIPTS } from '../receipts/receiptSettings';
 import { ensureOnlineOwner, ownerGetsShopId } from '../settings/settingsActions';
 import { forgetStartList, saveSells, type Sells } from '../lib/meat';
 import { reportError } from '../lib/errorReports';
@@ -262,12 +263,16 @@ async function linkShop(userId: string) {
     const money = country
       ? { country: country.id, currency: country.currency, extra_currencies: JSON.stringify(country.extras), pay_methods: JSON.stringify(country.methods) }
       : { currency: local?.currency ?? 'UGX' };
+    // Most owners never found the switch: new shops can give WhatsApp receipts
+    // from the start. A choice already made on this phone is kept.
+    const receipt = local?.receipt ?? JSON.stringify(NEW_SHOP_RECEIPTS);
     const { error: shopError } = await supabase!.from('shops').insert({
       id,
       name: typed?.name || local?.name || 'My Shop',
       phone: typed?.phone || null,
       ...money,
       business_type: typed?.businessType ?? local?.business_type ?? 'shop',
+      receipt,
       owner_id: userId,
     });
     if (shopError) throw shopError;
@@ -280,6 +285,7 @@ async function linkShop(userId: string) {
       markDemoCleared();
       await ensureShopAndOwner();
     }
+    await db.execute('UPDATE shops SET receipt = ? WHERE id = ?', [receipt, LOCAL_SHOP_ID]);
     // Use the typed name on this phone too (it goes up once approved).
     if (typed?.name) await db.execute('UPDATE shops SET name = ? WHERE id = ?', [typed.name, LOCAL_SHOP_ID]);
     if (country)

@@ -108,7 +108,7 @@ export function ReceiptSheet({ saleId = '', orderId, start, onClose, onMessage, 
   const rows = receiptRows(receipt);
 
   if (mode === 'page') return <PrintPage rows={rows} paper={settings.paper} onClose={onClose} />;
-  if (mode === 'whatsapp') return <WhatsAppSheet receipt={receipt} onBack={start === 'preview' ? () => setMode('preview') : onClose} onSent={onClose} />;
+  if (mode === 'whatsapp') return <WhatsAppSheet receipt={receipt} rows={start === 'whatsapp' ? rows : null} paper={settings.paper} onBack={start === 'preview' ? () => setMode('preview') : onClose} onSent={onClose} />;
 
   return createPortal(
     <div className="sheet-backdrop top" onClick={onClose}>
@@ -192,7 +192,9 @@ function PrintPage({ rows, paper, onClose }: { rows: Row[]; paper: 58 | 80; onCl
 
 // Who gets the receipt on WhatsApp: the sale's client is filled in; anyone
 // else, pick a client or type the number. Empty: pick the person in WhatsApp.
-function WhatsAppSheet({ receipt, onBack, onSent }: { receipt: Receipt; onBack: () => void; onSent: () => void }) {
+// Straight after a sale the receipt itself shows below, so a shop without a
+// printer can show it to the customer on the phone.
+function WhatsAppSheet({ receipt, rows, paper, onBack, onSent }: { receipt: Receipt; rows: Row[] | null; paper: 58 | 80; onBack: () => void; onSent: () => void }) {
   const [number, setNumber] = useState(receipt.customerPhone ?? '');
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const search = number.replace(/\D/g, '');
@@ -243,6 +245,7 @@ function WhatsAppSheet({ receipt, onBack, onSent }: { receipt: Receipt; onBack: 
           💬 {t('Open WhatsApp')}
         </button>
         <p className="sheet-note center">{t('Leave it empty to pick the person inside WhatsApp.')}</p>
+        {rows && <ReceiptPaper rows={rows} paper={paper} />}
       </div>
     </div>,
     document.body,

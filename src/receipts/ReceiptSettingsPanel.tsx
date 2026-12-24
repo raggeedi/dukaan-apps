@@ -14,7 +14,7 @@ export function ReceiptSummary() {
   return <>{s.printer ? t('On · WhatsApp and printer') : t('On · WhatsApp')}</>;
 }
 
-// More → Receipts. Off for every shop until the owner switches it on.
+// More → Receipts. New shops start with WhatsApp receipts on.
 // Each change is saved at once (the words when the box is left).
 export function ReceiptSettingsPanel() {
   const [s, setS] = useState<ReceiptSettings>(receiptSettings());
@@ -66,7 +66,7 @@ export function ReceiptSettingsPanel() {
       <div className="receipt-toggle">
         <span>
           <strong>{t('Give receipts')}</strong>
-          <small>{t('Off at the start. When on, Checkout asks: No receipt, Print or WhatsApp. For cashiers too.')}</small>
+          <small>{t('When on, Checkout asks: No receipt, Print or WhatsApp. For cashiers too.')}</small>
         </span>
         <button className={`switch${s.on ? ' on' : ''}`} role="switch" aria-checked={s.on} aria-label={t('Give receipts')} onClick={() => change({ on: !s.on })} />
       </div>

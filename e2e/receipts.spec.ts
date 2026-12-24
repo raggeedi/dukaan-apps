@@ -161,5 +161,45 @@ test('paid in shillings in a dollar shop: the receipt shows the same change as t
   await page.getByRole('button', { name: /Confirm payment/ }).click();
   await page.getByRole('button', { name: /Open WhatsApp/ }).click();
   const link = await page.evaluate(() => decodeURIComponent((window as unknown as { opened: string[] }).opened[0]));
-  expect(link).toContain('Cash Sh.SL 50,000 · Change given Sh.SL 37,335');
+  expect(link).toContain('Paid: Sh.SL 50,000 · Cash\nChange given: Sh.SL 37,335');
 });
+
+// A client pays only part: the receipt shows the bill, what was paid, and what
+// the shop demands, on the screen and in the WhatsApp message.
+for (const so of [false, true]) {
+  test(`without a printer, a part-paid sale shows bill, paid and demand${so ? ' in Somali' : ''}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await catchPrintAndLinks(page);
+    await openApp(page);
+    await switchOnReceipts(page, false);
+    await product(page, 'Bread').click(); // 5,500
+    await page.locator('.cart-bar').click();
+    await page.getByRole('button', { name: 'Next: payment' }).click();
+    await page.getByRole('button', { name: /Client/ }).click();
+    await page.getByRole('button', { name: '+ Add new client' }).click();
+    await page.getByPlaceholder('Client name').fill('Asha');
+    await page.getByRole('button', { name: 'Save client' }).click();
+    await page.getByRole('button', { name: '5,000', exact: true }).click();
+    await page.locator('.receipt-choice').getByRole('button', { name: /WhatsApp/ }).click();
+    await page.getByRole('button', { name: /Confirm · You demand/ }).click();
+    const paper = page.locator('.receipt-paper');
+    await expect(paper).toContainText('BILLUGX 5,500');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    if (so) await page.evaluate(() => localStorage.setItem('dukaan.lang', 'so'));
+    if (so) await page.reload();
+
+    // Opened again from the Report.
+    await page.locator('nav button').nth(3).click();
+    await page.locator('.sale-row').first().click();
+    await page.locator('.sale-sheet').getByRole('button', { name: so ? /Rasiid/ : /Receipt/ }).click();
+    const words = so ? ['Biil', 'La bixiyay', 'Lagugu leeyahay'] : ['Bill', 'Paid', 'Demand'];
+    await expect(paper).toContainText(`${words[0].toUpperCase()}UGX 5,500`);
+    await expect(paper).toContainText('UGX 5,000');
+    await expect(paper).toContainText(`${words[2].toUpperCase()}UGX 500`);
+    await page.screenshot({ path: `test-results/receipt-demand${so ? '-so' : ''}.png` });
+    await page.locator('.receipt-sheet .whatsapp-button').click();
+    await page.locator('.sheet .whatsapp-button').last().click();
+    const link = await page.evaluate(() => decodeURIComponent((window as unknown as { opened: string[] }).opened[0]));
+    expect(link).toMatch(new RegExp(`\\*${words[0]}: UGX 5,500\\*\\n${words[1]}: UGX 5,000 · .+\\n\\*${words[2]}: UGX 500\\*`));
+  });
+}
