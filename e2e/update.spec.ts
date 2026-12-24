@@ -1,4 +1,4 @@
-import { appendFile, cp, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, cp, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +34,18 @@ test('a new version waits until the product form is closed', async ({ page }) =>
     await page.waitForTimeout(500);
     expect(await isOld()).toBe(true);
     await expect(page.locator('.sheet-backdrop')).toBeVisible();
+
+    // The scanner of the old version still opens, though its files are gone.
+    await rm(join(dir, 'assets', (await readdir(join(dir, 'assets'))).find((f) => f.startsWith('BarcodeScanner'))!));
+    await page.evaluate(async () => {
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name);
+        for (const file of await cache.keys()) if (file.url.includes('BarcodeScanner')) await cache.delete(file);
+      }
+    });
+    await page.locator('.sheet').getByRole('button', { name: /Scan/ }).first().click();
+    await expect(page.locator('.scanner-frame')).toBeVisible();
+    await page.locator('.scanner').getByRole('button', { name: 'Close' }).click();
 
     // Closed, and nobody touches the phone: now it reloads.
     await page.locator('.sheet-header .link-button').first().click();

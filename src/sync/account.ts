@@ -75,7 +75,7 @@ async function runSync() {
     linkProblem = (error as Error).message;
     // A login with no shop (see NoShopYet): log it out, so the Welcome screen
     // shows again instead of a phone stuck half logged in.
-    if (error instanceof NoShopYet || error instanceof KeptPhoneData) await supabase.auth.signOut();
+    if (error instanceof NoShopYet || error instanceof KeptPhoneData) await signOutHere();
     // The owner removed this worker: the shop's data has already left this
     // phone, so it showed an empty "My Shop". Go back to the Welcome screen
     // and say why, unless changes still wait to go up (then Log out on the
@@ -148,7 +148,7 @@ export async function logIn(
   } catch (problem) {
     // This login has no shop to open (or the person kept this phone's data):
     // don't leave the phone half logged in.
-    if (problem instanceof NoShopYet || problem instanceof KeptPhoneData) await auth.signOut();
+    if (problem instanceof NoShopYet || problem instanceof KeptPhoneData) await signOutHere();
     throw problem;
   }
   return 'ok';
@@ -355,6 +355,11 @@ function connect() {
   return db.connect(connector, SYNC_OPTIONS);
 }
 
+// Ends the login on this phone only. Without 'local', Supabase ends it on every
+// phone of this person (the owner's other phone stopped sending its sales), and
+// with no internet it does not end it here at all.
+const signOutHere = () => supabase?.auth.signOut({ scope: 'local' });
+
 // Log out: stop syncing and empty this phone. The data stays safe online.
 // Changes that have not gone online yet would be lost, so ask first.
 export async function logOut() {
@@ -378,7 +383,7 @@ export async function logOut() {
 async function clearLogin(note = '') {
   if (note) localStorage.setItem(LOGOUT_NOTE_KEY, note);
   await db.disconnectAndClear();
-  await supabase?.auth.signOut();
+  await signOutHere();
   setShopId(null);
   setOnlineLogin(null, null);
   localStorage.removeItem(EMAIL_KEY);
@@ -401,7 +406,7 @@ export const forgetLogoutNote = () => localStorage.removeItem(LOGOUT_NOTE_KEY);
 // Log out while the shop is still waiting for approval. Nothing has gone
 // online yet, so this phone's data is kept (logOut above would delete it).
 export async function logOutWhileWaiting() {
-  await supabase?.auth.signOut();
+  await signOutHere();
   setShopId(null);
   setOnlineLogin(null, null);
   localStorage.removeItem(EMAIL_KEY);

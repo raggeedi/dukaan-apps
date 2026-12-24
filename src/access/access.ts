@@ -44,6 +44,7 @@ export const isAdmin = () => localStorage.getItem(ADMIN_KEY) === '1';
 // Returns false when it couldn't ask (e.g. no internet): the saved answer stays.
 export async function refreshAccess(): Promise<boolean> {
   if (!supabase || !isOnlineShop()) return false;
+  const asked = Date.now();
   const { data, error } = await supabase.rpc('my_shop_access', { p_shop_id: shopId() });
   if (error || !data) return false;
   const row = data as {
@@ -54,14 +55,17 @@ export async function refreshAccess(): Promise<boolean> {
     is_admin: boolean;
     now: string;
   };
-  measured = { offsetMs: new Date(row.now).getTime() - Date.now(), started: clockStart() };
+  // The phone slept, or its clock was changed, while waiting for the answer: the
+  // time in it is old. The dates are still good; keep what was known of the clock.
+  const slow = Math.abs(Date.now() - asked) > 60_000;
+  if (!slow) measured = { offsetMs: new Date(row.now).getTime() - Date.now(), started: clockStart() };
   const value: Saved = {
     shopId: shopId(),
     approvedAt: row.approved_at,
     paidUntil: row.paid_until,
     lastPaidAt: row.last_paid_at,
     rejected: row.rejected,
-    clockOffsetMs: measured.offsetMs,
+    clockOffsetMs: slow ? (saved()?.clockOffsetMs ?? 0) : measured!.offsetMs,
   };
   localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
   localStorage.setItem(ADMIN_KEY, row.is_admin ? '1' : '0');
