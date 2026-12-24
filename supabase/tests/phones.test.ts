@@ -959,6 +959,35 @@ describe('a shop cancels a sale or takes items back', () => {
     expect(await stock('Tea')).toBe(5);
   });
 
+  it('two owner phones with no internet change the same old debt: it is changed once, and the other phone is told', async () => {
+    use(boss);
+    await addOldDebt({ name: 'Faadumo', phone: '' }, 20_000);
+    const { id } = await phoneDb.get<{ id: string }>("SELECT id FROM customers WHERE name = 'Faadumo'");
+    const none = await addCustomer('Cabdi', '');
+    const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+    await online(boss, tablet);
+    for (const p of [boss, tablet]) {
+      use(p);
+      await setOldDebt(id, 12_000);
+      await setOldDebt(none, p === boss ? 7_000 : 9_000); // its first old debt, not the same on both
+    }
+    await online(boss, tablet);
+    await online(boss);
+    for (const p of [boss, tablet]) {
+      use(p);
+      expect(await balance(id), p.name).toBe(12_000);
+      expect(await balance(none), p.name).toBe(7_000);
+    }
+    expect(refused(boss)).toEqual([]);
+    use(tablet);
+    // Only where the amounts were different.
+    expect(refusedChanges().map((r) => r.message)).toEqual([expect.stringMatching(/already changed the old debt of Cabdi/)]);
+    await setOldDebt(none, 9_000);
+    await online(tablet, boss);
+    use(boss);
+    expect(await balance(none)).toBe(9_000);
+  });
+
   it('two owner phones take one sale back, one of them in two parts: never more comes back than was sold', async () => {
     use(boss);
     const client = await addCustomer('Ali', '');

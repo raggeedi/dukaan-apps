@@ -1,5 +1,6 @@
 import { currentStaffId, db, shopId } from '../db/database';
 import { OLD_DEBT } from '../sales/saleMoney';
+import { countId } from '../stock/countId';
 
 // Saves a new client and returns their id, so the checkout can select them.
 export async function addCustomer(name: string, phone: string) {
@@ -34,12 +35,14 @@ export async function recordGiveBack(customerId: string, amount: number, paidBy:
 }
 
 type Tx = Parameters<Parameters<typeof db.writeTransaction>[0]>[0];
-const writeOldDebt = (tx: Tx, customerId: string, amount: number) =>
-  tx.execute(
+const writeOldDebt = async (tx: Tx, customerId: string, amount: number, id?: string) => {
+  const rowId = id ?? (await tx.get<{ id: string }>('SELECT uuid() AS id')).id;
+  await tx.execute(
     `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
-     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
-    [shopId(), customerId, amount, OLD_DEBT, currentStaffId()],
+     VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+    [rowId, shopId(), customerId, amount, OLD_DEBT, currentStaffId()],
   );
+};
 
 // Writes in a debt from the shop's paper book, for a client who is in the app
 // already or for a new one (saved together: never a client without the debt).
@@ -59,14 +62,18 @@ export async function addOldDebt(client: { id: string } | { name: string; phone:
 }
 
 // Fixes a client's old debt to the right amount (0 takes it away). The book is
-// never edited, so the difference is saved as one more entry.
+// never edited, so the difference is saved as one more entry. Its id is made
+// from the client and the old debt entries before it: when two phones with no
+// internet both fix it, only the first is kept online, and the difference is
+// not taken off twice (like counting stock, see stock/countId.ts).
 export async function setOldDebt(customerId: string, amount: number) {
   await db.writeTransaction(async (tx) => {
-    const { now } = await tx.get<{ now: number }>(
-      'SELECT COALESCE(SUM(amount), 0) AS now FROM credit_entries WHERE customer_id = ? AND sale_id IS NULL AND paid_by = ?',
+    const rows = await tx.getAll<{ id: string; amount: number }>(
+      'SELECT id, amount FROM credit_entries WHERE customer_id = ? AND sale_id IS NULL AND paid_by = ?',
       [customerId, OLD_DEBT],
     );
-    if (amount !== now) await writeOldDebt(tx, customerId, amount - now);
+    const change = amount - rows.reduce((sum, row) => sum + row.amount, 0);
+    if (change !== 0) await writeOldDebt(tx, customerId, change, countId(customerId, rows.map((row) => row.id)));
   });
 }
 

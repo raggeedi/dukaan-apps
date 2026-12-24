@@ -1358,6 +1358,7 @@ export const SO = {
   "Add an old debt": "Ku dar deyn hore",
   "What they owed before you used this app, from your paper book. Type 0 to take it away.": "Wixii lagu lahaa ka hor intaadan app-kan isticmaalin, ee buuggaaga ku qoran. Qor 0 si aad uga saarto.",
   "Old debt from the paper book": "Deyn hore oo buugga ku qornayd",
+  "Another phone already changed the old debt of {name}. That change is kept. Look at it, and change it again if it is not right.": "Taleefan kale ayaa hore u beddelay deynta hore ee {name}. Isbeddelkaas ayaa la hayaa. Fiiri, haddii aanay sax ahaynna mar kale beddel.",
   "Old debt corrected": "Deynta hore waa la saxay",
   "old debt from our paper book {money}": "deyn hore oo buuggayaga ku qornayd {money}",
   "old debt corrected, {money} less to pay": "deynta hore waa la saxay, {money} ayaa ka dhacday",
