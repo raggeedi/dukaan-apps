@@ -9,6 +9,7 @@ import { ProductForm } from '../components/ProductForm';
 import { ON_HAND, STOCK_JOIN, isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 import { foodName, foodNameSql } from '../lib/foodNames';
+import { isMeatShop } from '../lib/meat';
 import { sameBarcodes } from '../lib/barcodeNames';
 
 // A product plus how many the shop has right now.
@@ -63,7 +64,7 @@ export function StockScreen() {
         <input
           className="search"
           type="search"
-          placeholder={t('Name or barcode')}
+          placeholder={isMeatShop() ? t('Name') : t('Name or barcode')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

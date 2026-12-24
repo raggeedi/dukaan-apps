@@ -51,13 +51,33 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await page.locator('.add-product-bar').click();
   await expect(page.locator('.name-row button').first()).toContainText('Beef with bone');
   await page.screenshot({ path: 'test-results/meat-5-new.png' });
+  // Nothing that doesn't fit meat: no yards, barcodes, other categories or pictures.
+  await expect(page.locator('.unit-grid button')).toHaveText(['Piece', 'Kg']);
+  await expect(page.locator('.form .scan-button')).toHaveCount(0);
+  await page.locator('.select-like').click();
+  await expect(page.locator('.cat-grid button')).toHaveCount(5);
+  await page.locator('.sheet-backdrop.top .link-button').click();
+  await page.locator('.pic-row').click();
+  await expect(page.locator('.sheet-backdrop.top h3')).toHaveText(['Meat & fish']);
+  await page.locator('.sheet-backdrop.top .link-button').click();
+  await page.getByRole('button', { name: /All things/ }).click();
+  await expect(page.locator('.name-sheet h3')).toHaveText(['Meat & fish']);
+  await page.locator('.name-sheet .link-button').click();
   await page.locator('.name-row button', { hasText: 'Beef mince' }).click();
   await expect(page.getByLabel('Name *')).toHaveValue('Beef mince');
   await expect(page.locator('.select-like')).toContainText('Beef');
   await page.getByLabel('Price for 1 kg').fill('17000');
   await page.getByRole('button', { name: 'Save product' }).click();
+  // A delivery is typed in kg, not in sacks.
+  await page.locator('.buy-row', { hasText: 'Beef mince' }).getByRole('button', { name: 'Restock' }).click();
+  await expect(page.locator('.pick3')).toHaveCount(0);
+  await page.locator('.stepper input').fill('12.5');
+  await page.getByRole('button', { name: 'Add 12.5 kg to stock' }).click();
+  await expect(page.locator('.sheet')).toHaveCount(0);
   await tab(page, 'Sell');
+  await expect(page.locator('.scan-button')).toHaveCount(0);
   await expect(product(page, 'Beef mince')).toContainText('/ kg');
+  await expect(product(page, 'Beef mince')).toContainText('12.5 kg in stock');
   expect(errors).toEqual([]);
 });
 
@@ -70,6 +90,8 @@ test('a shop that sells many things is asked once and starts as before', async (
   await expect(page.locator('.start-card')).toHaveCount(0);
   await page.locator('.add-tile').click();
   await expect(page.locator('.name-row button').first()).toContainText('Water');
+  await expect(page.locator('.unit-grid button')).toHaveText(['Piece', 'Kg', 'Metre', 'Yard']);
+  await expect(page.locator('.form .scan-button')).toBeVisible();
 });
 
 test('the ready list in Somali', async ({ page }) => {
@@ -126,7 +148,7 @@ test('the answer at sign-up is kept while the shop waits for approval, and no li
   // phone doesn't mean an empty shop, so nothing can be added twice.
   approved = true;
   await page.getByRole('button', { name: 'Check again' }).click();
-  await expect(page.getByPlaceholder('Name or barcode')).toBeVisible();
+  await expect(page.getByPlaceholder('Name', { exact: true })).toBeVisible();
   await expect(page.locator('.add-tile')).toBeVisible();
   await expect(page.locator('.ready-list')).toHaveCount(0);
 });

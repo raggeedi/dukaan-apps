@@ -194,9 +194,9 @@ export const COMMON_KINDS = ['water', 'soda', 'juice', 'milk', 'rice', 'sugar', 
 
 // What to show first in this shop: a meat shop sees its meat, not water and soda.
 export const firstKinds = () => (isMeatShop() ? MEAT_KINDS.map((k) => kindById(k.id)!) : COMMON_KINDS);
-// The picture groups, a meat shop's own group on top.
-export const photoGroups = () =>
-  isMeatShop() ? [...SHOP_PHOTOS].sort((a, b) => Number(b.title === 'Meat & fish') - Number(a.title === 'Meat & fish')) : SHOP_PHOTOS;
+// The picture groups: in a meat shop only its own. (Searching still finds
+// everything, for the meat shop that also sells charcoal or soda.)
+export const photoGroups = () => (isMeatShop() ? SHOP_PHOTOS.filter((g) => g.title === 'Meat & fish') : SHOP_PHOTOS);
 // How a thing made in one tap is usually sold: goat liver by the kg, a hammer by the piece.
 export const usualUnit = (id: string): Unit | undefined => meatKind(id)?.unit;
 

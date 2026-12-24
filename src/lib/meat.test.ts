@@ -33,11 +33,12 @@ test('only a shop with all the meat categories is a meat shop', () => {
   expect(isMeatShop()).toBe(false);
   expect(firstKinds()[0].id).toBe('water');
   expect(categoryOf('goat-liver')).toBe('Food');
+  expect(photoGroups().length).toBeGreaterThan(10);
 
   shop(['Bakhuur', ...MEAT_CATEGORIES]);
   expect(isMeatShop()).toBe(true);
   expect(firstKinds()[0].id).toBe('beef-bone');
-  expect(photoGroups()[0].title).toBe('Meat & fish');
+  expect(photoGroups().map((g) => g.title)).toEqual(['Meat & fish']);
   expect(categoryOf('goat-liver')).toBe('Goat');
   expect(categoryOf('water')).toBe('Drinks');
 });

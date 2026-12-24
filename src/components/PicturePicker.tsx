@@ -1,5 +1,6 @@
 import { shownEmoji } from '../lib/emoji';
 import { foodPhotoData } from '../lib/foodPhotos';
+import { isMeatShop } from '../lib/meat';
 import { photoGroups } from '../lib/productNames';
 import { isAlwaysPhoto, searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
 import { FoodPhotoGrid } from './FoodPhotos';
@@ -99,7 +100,7 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
         <input
           className="pic-search"
           type="search"
-          placeholder={t('Search the pictures, e.g. sugar')}
+          placeholder={t(isMeatShop() ? 'Search, e.g. liver' : 'Search the pictures, e.g. sugar')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           // The list is inside the product form: Enter must not save it.
@@ -120,34 +121,39 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
                 {photoGrid(g.photos)}
               </div>
             ))}
-            <h3>{t('Food photos')}</h3>
-            <FoodPhotoGrid
-              onPick={(d) => {
-                onPhoto(d);
-                onClose();
-              }}
-            />
-            <p className="or">{t('or pick one')}</p>
-            {GROUPS.map((g) => (
-              <div key={g.title}>
-                <h3>{t(g.title)}</h3>
-                <div className="emoji-grid">
-                  {split(g.emojis).filter((e) => shownEmoji(e) === e && !isAlwaysPhoto(e)).map((e) => (
-                    <button
-                      type="button"
-                      key={e}
-                      className={!hasPhoto && e === emoji ? 'active' : ''}
-                      onClick={() => {
-                        onPickEmoji(e);
-                        onClose();
-                      }}
-                    >
-                      {e}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {/* Cooked dishes and emojis: not for raw meat. */}
+            {!isMeatShop() && (
+              <>
+                <h3>{t('Food photos')}</h3>
+                <FoodPhotoGrid
+                  onPick={(d) => {
+                    onPhoto(d);
+                    onClose();
+                  }}
+                />
+                <p className="or">{t('or pick one')}</p>
+                {GROUPS.map((g) => (
+                  <div key={g.title}>
+                    <h3>{t(g.title)}</h3>
+                    <div className="emoji-grid">
+                      {split(g.emojis).filter((e) => shownEmoji(e) === e && !isAlwaysPhoto(e)).map((e) => (
+                        <button
+                          type="button"
+                          key={e}
+                          className={!hasPhoto && e === emoji ? 'active' : ''}
+                          onClick={() => {
+                            onPickEmoji(e);
+                            onClose();
+                          }}
+                        >
+                          {e}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
           </>
         )}
       </div>

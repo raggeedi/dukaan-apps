@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { MoneySign } from '../components/MoneySign';
 import { foodName } from '../lib/foodNames';
-import { MEAT_CATEGORIES, MEAT_KINDS, forgetStartList, keepTypedPrices, saveSells, savedSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
+import { MEAT_CATEGORIES, MEAT_KINDS, forgetStartList, keepTypedPrices, saveSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
 import { moneyInputMode, toMinor } from '../lib/money';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
 import { kindById, writeName } from '../lib/productNames';
@@ -34,11 +34,11 @@ export function SellsPicker({ value, onPick }: { value?: Sells; onPick: (sells: 
 
 // The Sell screen of a shop with no products yet (owner only): asks what the
 // shop sells, and gives a meat shop its ready list. Nothing for other shops.
-export function StartList({ onMessage }: { onMessage: (text: string) => void }) {
-  const [sells, setSells] = useState(savedSells);
+type StartProps = { sells: Sells | null; onPick: (sells: Sells | null) => void; onMessage: (text: string) => void };
+export function StartList({ sells, onPick, onMessage }: StartProps) {
   function pick(next: Sells | null) {
     saveSells(next);
-    setSells(next);
+    onPick(next);
   }
   if (sells === 'all') return null;
   if (sells === 'meat') return <ReadyList onMessage={onMessage} onBack={() => pick(null)} />;

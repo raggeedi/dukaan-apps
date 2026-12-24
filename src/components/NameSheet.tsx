@@ -8,6 +8,7 @@ import {
   asksCompany, asksSize, cleanSize, companiesOf, firstKinds, joinChoices, kindById, looseUnits, photoGroups, sizesOf, usedBefore, usualUnit, writeName,
 } from '../lib/productNames';
 import { searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
+import { isMeatShop } from '../lib/meat';
 import type { Unit } from '../lib/units';
 
 // What the sheet hands back: the name, and how it is sold when that was tapped.
@@ -136,7 +137,7 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
             <input
               className="pic-search"
               type="search"
-              placeholder={t('Search, e.g. sugar')}
+              placeholder={t(isMeatShop() ? 'Search, e.g. liver' : 'Search, e.g. sugar')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -151,8 +152,12 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
               </>
             ) : (
               <>
-                <h3>{t('Sold most')}</h3>
-                {grid(firstKinds())}
+                {!isMeatShop() && (
+                  <>
+                    <h3>{t('Sold most')}</h3>
+                    {grid(firstKinds())}
+                  </>
+                )}
                 {photoGroups().map((g) => (
                   <div key={g.title}>
                     <h3>{t(g.title)}</h3>

@@ -49,6 +49,9 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
+  // A meat shop has no yards or barcodes, unless this product already uses one.
+  const units = meatShop ? UNITS.filter((u) => u === 'kg' || u === 'piece' || u === product?.unit) : UNITS;
+  const showBarcode = !meatShop || !!product?.barcode || initialBarcode !== '';
   // Each box on the form has its own piece of state.
   const [name, setName] = useState(product?.name ?? '');
   const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : meatShop && !editing && !initialBarcode ? 'kg' : 'piece');
@@ -132,7 +135,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   // product's code must not change this one.
   const scannedHere = useRef<(code: string) => void>(() => {});
   scannedHere.current = (code) => {
-    if (sameBarcodes(barcode).includes(code)) return;
+    if (!showBarcode || sameBarcodes(barcode).includes(code)) return;
     if (barcode.trim()) setScanNote(t('Save this product first, then scan the next one.'));
     else void gotBarcode(code);
   };
@@ -268,8 +271,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         )}
         <label>
           {t('Sold by')}
-          <div className="unit-grid">
-            {UNITS.map((u) => (
+          <div className={units.length === 2 ? 'unit-grid two' : 'unit-grid'}>
+            {units.map((u) => (
               <button type="button" key={u} className={unit === u ? 'active' : ''} onClick={() => setUnit(u)}>
                 {t(UNIT_LABEL[u])}
               </button>
@@ -313,7 +316,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
             />
           </label>
         </div>
-        <label>
+        {showBarcode && <label>
           {t('Barcode')}
           <div className="input-with-button">
             <input
@@ -343,7 +346,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               📷
             </button>
           </div>
-        </label>
+        </label>}
         {barcodeNote && <p className="form-warning">{barcodeNote}</p>}
         {isOnlineShop() && sharedBarcodeKey(barcode) && (
           <p className="form-hint">{t('Other shops that scan this barcode get this name. Your price and stock stay private.')}</p>

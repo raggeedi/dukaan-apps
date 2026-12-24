@@ -33,7 +33,9 @@ export const MEAT_KINDS: MeatKind[] = [
     ['goat-head', 'Goat head', 'piece', true],
   ]),
   ...kinds('Camel', [
-    ['camel-meat', 'Camel meat'],
+    ['camel-bone', 'Camel with bone'],
+    ['camel-boneless', 'Camel without bone'],
+    ['camel-mince', 'Camel mince'],
     ['camel-liver', 'Camel liver'],
   ]),
   ...kinds('Chicken', [
@@ -59,7 +61,11 @@ export const meatKind = (id: string) => byId.get(id);
 
 // Saving the ready list adds its categories to the shop, and those go online
 // with the shop's settings. So every phone of the shop knows it sells meat.
-export const isMeatShop = () => MEAT_CATEGORIES.every((c) => shopCategories().includes(c));
+// (While the list is still being filled in, the answer on this phone counts.)
+//
+// What a meat shop never uses is left out there: yards and metres, barcodes,
+// sacks, and the categories and pictures of other shops. Other shops keep it all.
+export const isMeatShop = () => MEAT_CATEGORIES.every((c) => shopCategories().includes(c)) || savedSells() === 'meat';
 
 // Somali and English names, so the products follow the phone's language (foodNames.ts).
 export const MEAT_NAMES = MEAT_KINDS.map((k): [so: string, en: string] => [SO[k.label], k.label]);

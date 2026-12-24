@@ -65,6 +65,7 @@ test('meat pictures: each cut its own, and other things never look like meat', (
   expect(named('Beer')).toBeNull(); // liver in Somali, but a drink in English
   expect(named('Kidney beans 400g')).toBe('beans');
   expect(named('Cod liver oil')).toBe('oil');
+  expect(named('Hilib geel')).toBe('camel-boneless');
   expect(named('Camel milk')).toBe('camel-milk');
 });
 

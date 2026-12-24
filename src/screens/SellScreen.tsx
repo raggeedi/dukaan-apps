@@ -3,6 +3,7 @@ import { foodName, foodNameSql } from '../lib/foodNames';
 import { staffName } from '../lib/staffName';
 import { useQuery, useStatus } from '@powersync/react';
 import { StartList } from '../meat/StartList';
+import { isMeatShop, savedSells, type Sells } from '../lib/meat';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
 import type { Cart } from '../cart/useCart';
@@ -157,6 +158,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   );
   const categories = ['All', ...groupRows.map((g) => g.category)];
   const soldOutDay = todayKey();
+  const [sells, setSells] = useState<Sells | null>(savedSells); // "What do you sell?", asked while there are no products
+  const barcodes = !restaurant && !isMeatShop();
   // A shop with no products at all: ask the owner what it sells. Online, only
   // once everything has come down, so a second phone doesn't take a full shop
   // for an empty one.
@@ -423,14 +426,14 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
           <input
             className="search"
             type="search"
-            placeholder={restaurant ? t('Find a dish') : t('Name or barcode')}
+            placeholder={restaurant ? t('Find a dish') : barcodes ? t('Name or barcode') : t('Name')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void searchEnter(e.currentTarget.value);
             }}
           />
-          {!restaurant && (
+          {barcodes && (
             <button className="scan-button" onClick={() => setScanning(true)} aria-label={t('Scan barcode')}>
               📷
             </button>
@@ -458,7 +461,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         </div>
       )}
 
-      {emptyShop && <StartList onMessage={showMessage} />}
+      {emptyShop && <StartList sells={sells} onPick={setSells} onMessage={showMessage} />}
 
       {!emptyShop && <div className="chips page-chips">
         {categories.map((c) => (
@@ -487,7 +490,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         {/* Owner only: a tile at the end of the grid to add a new product.
             (A restaurant adds dishes on the Menu tab.) */}
         {/* (Not while loading: a tap meant for the first product would open the form.) */}
-        {isOwner && !restaurant && !isLoading && (
+        {isOwner && !restaurant && !isLoading && !(emptyShop && sells === 'meat') && (
           <button className="product-card add-tile" onClick={() => setAdding(true)}>
             <span className="product-emoji">＋</span>
             <span className="product-name">{t('New product')}</span>

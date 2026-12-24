@@ -1272,6 +1272,7 @@ export const SO = {
   "New total": "Wadarta cusub",
 
   // Meat shops
+  "Search, e.g. liver": "Raadi, tusaale beer",
   "Meat & fish": "Hilib iyo kalluun",
   "Beef with bone": "Hilib lo' laf leh",
   "Beef without bone": "Hilib lo' laf la'",
@@ -1286,6 +1287,9 @@ export const SO = {
   "Goat tripe": "Shucuur adhi",
   "Goat stomach": "Calool adhi",
   "Goat head": "Madax adhi",
+  "Camel with bone": "Hilib geel laf leh",
+  "Camel without bone": "Hilib geel laf la'",
+  "Camel mince": "Hilib geel shiidan",
   "Camel liver": "Beer geel",
   "Whole chicken": "Digaag dhan",
   "Chicken with bone": "Digaag laf leh",
