@@ -130,3 +130,57 @@ test('searching the stock keeps the totals on top', async ({ page }) => {
   await expect(page.locator('.stock-row')).toHaveCount(1);
   expect(await totals()).toEqual(before);
 });
+
+test('restocking: a typed delivery and a typed buying price are both kept', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  const row = page.locator('.stock-row', { hasText: 'Soap bar' });
+  await row.click();
+  const sheet = page.locator('.sheet');
+  const arrived = sheet.locator('.stepper input');
+  const cost = sheet.locator('input[type=number]').last();
+  // Saving the price first: the panel stays, with the delivery still in it.
+  await arrived.fill('7');
+  await cost.fill('990');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Saved ✓' })).toBeVisible();
+  await expect(arrived).toHaveValue('7');
+  // Adding the delivery saves a price that was typed but not saved.
+  await cost.fill('1010');
+  await sheet.getByRole('button', { name: 'Add 7 to stock' }).click();
+  await expect(row).toContainText('25in stock');
+  await row.click();
+  await expect(cost).toHaveValue('1010');
+});
+
+test('restocking sacks: a typed sack price follows the kind of sack', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  const row = page.locator('.stock-row', { hasText: 'Beans' });
+  const before = await row.locator('.stock-count').innerText();
+  await row.click();
+  const cost = page.locator('.sheet input[type=number]').last();
+  await cost.fill('200000'); // 1 kiish, 50 kg: 4,000 a kg
+  await page.locator('.pick3 button').nth(1).click();
+  await expect(cost).toHaveValue('100000');
+  await page.locator('.pick3 button').nth(2).click();
+  await expect(cost).toHaveValue('4000');
+  await page.locator('.sheet .primary-button').click();
+  await expect(row.locator('.stock-count')).not.toHaveText(before, { useInnerText: true });
+  await row.click();
+  await expect(cost).toHaveValue('200000');
+});
+
+test('the mouse wheel over a price box does not change the price', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  await page.locator('.add-product-bar').click();
+  const price = page.getByLabel('Selling price');
+  await price.fill('500');
+  await price.hover();
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.wheel(0, 40);
+    await page.waitForTimeout(100);
+  }
+  await expect(price).toHaveValue('500');
+});

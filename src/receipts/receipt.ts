@@ -89,7 +89,14 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
   );
   const main = currencyCode();
   const foreign = sale.paid_currency && sale.paid_rate ? sale.paid_currency : null;
-  const toPaid = (n: number) => (foreign ? inPaidMoney(n, main, foreign, sale.paid_rate!) : n);
+  // Change in other money is what was handed over less the bill in that money,
+  // as the checkout showed it. The change saved in dollars is only whole
+  // cents: Sh.SL 40,820 came back as 40,800, and the receipt didn't add up.
+  const saved = sale.change_given ?? 0;
+  const change =
+    foreign && saved > 0 && sale.paid_amount != null
+      ? Math.max(0, sale.paid_amount - inPaidMoney(sale.total - used.used, main, foreign, sale.paid_rate!))
+      : saved;
   return {
     code: receiptCode(sale.id),
     restaurant: shop.restaurant,
@@ -110,7 +117,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     // paid_amount is what was really handed over in the other money.
     // Phone money also saves cash_given when a client paid only part of the bill.
     cashGiven: sale.paid_by === 'cash' || sale.cash_given != null ? (foreign ? sale.paid_amount : sale.cash_given) : null,
-    change: toPaid(sale.change_given ?? 0),
+    change,
     bookChange: (sale.book_change ?? 0) - used.used,
     creditUsed: used.used,
   };

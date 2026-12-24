@@ -282,3 +282,48 @@ test('a shilling shop: paying All in dollars clears the debt to the last shillin
   await page.getByRole('button', { name: /Save payment · .*5,500/ }).click();
   await expect(page.locator('.sheet .change-box').first()).toContainText('Clear');
 });
+
+test('checkout: the chosen client stays on the screen, and can take it all on credit', async ({ page }) => {
+  await openApp(page);
+  await product(page, 'Bread').click();
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.locator('.client-row', { hasText: 'Grace Atim' }).click();
+  // Looking for someone else: the sale still goes to Grace, so Grace is shown.
+  await page.locator('.sheet input[type=search]').fill('Musa');
+  await expect(page.locator('.client-row')).toHaveCount(2);
+  await expect(page.locator('.client-row.selected')).toContainText('Grace Atim');
+  await page.getByRole('button', { name: 'Pays nothing now, all on credit' }).click();
+  await page.getByRole('button', { name: /Confirm · You demand .*5,500/ }).click();
+  await expect(page.locator('.toast')).toContainText('You demand UGX 5,500');
+});
+
+test('a part typed for phone money is forgotten when the client’s own money pays it all', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Credit');
+  const row = page.locator('.stock-row', { hasText: 'Grace Atim' });
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await row.click();
+  await page.getByPlaceholder('Amount paid').fill('500000'); // far more than they owe
+  await page.getByRole('button', { name: /Save payment/ }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('Client demands');
+  const held = Number((await page.locator('.sheet .change-box strong').first().innerText()).replace(/\D/g, ''));
+  await page.locator('.sheet').getByRole('button', { name: 'Close' }).click();
+
+  await tab(page, 'Sell');
+  await product(page, 'Bread').click();
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.locator('.sheet').getByRole('button', { name: /MTN MoMo/ }).click();
+  await page.getByRole('button', { name: 'Only part' }).click();
+  await page.locator('.part-sent input').fill('100');
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.locator('.client-row', { hasText: 'Grace Atim' }).click();
+  await expect(page.locator('.sheet')).toContainText('Left to pay now: UGX 0');
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  await expect(page.locator('.toast')).toContainText('Sale of UGX 5,500 saved');
+  await tab(page, 'Credit');
+  await row.click();
+  await expect(page.locator('.sheet .change-box strong').first()).toHaveText(`UGX ${(held - 5500).toLocaleString('en-US')}`);
+});

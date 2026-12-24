@@ -136,3 +136,18 @@ test('the admin corrects and hides names', async ({ page }) => {
   await page.getByRole('button', { name: 'Save name' }).click();
   await expect.poll(() => saved[1]).toEqual({ p_barcode: COLA.barcode, p_name: 'Coca Cola', p_hidden: false });
 });
+
+test('the name of an earlier barcode never lands on the next one', async ({ page }) => {
+  await onlinePhone(page, () => []);
+  await page.route('**/rpc/shared_barcode_names', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fulfill({ json: [COLA] });
+  });
+  await scan(page, '5449000000996');
+  const code = page.getByRole('textbox', { name: 'Barcode' });
+  await code.fill('036000291452'); // another packet, which has no name yet
+  await code.press('Enter');
+  await page.waitForResponse('**/rpc/shared_barcode_names');
+  await page.waitForTimeout(500);
+  await expect(nameBox(page)).toHaveValue('');
+});

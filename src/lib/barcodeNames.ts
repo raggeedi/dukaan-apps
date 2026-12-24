@@ -25,6 +25,17 @@ export function sharedBarcodeKey(barcode: string): string | null {
   return key;
 }
 
+// The ways scanners write one packet's barcode: a 12-digit code is also read as
+// 13 digits with a 0 in front. The camera and a USB scanner can differ, so the
+// shop's own products are looked up by all of them. Always 4, the code first.
+export function sameBarcodes(barcode: string): string[] {
+  const code = barcode.trim();
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return [code, code, code, code];
+  const digits = code.replace(/^0+/, '');
+  const forms = [8, 12, 13, 14].filter((n) => n >= digits.length).map((n) => digits.padStart(n, '0'));
+  return [code, ...forms.filter((f) => f !== code), code, code, code].slice(0, 4);
+}
+
 // This row of the phone's list is not a name: it remembers how far the phone
 // has downloaded. It is in the same table so logging out empties both.
 const CURSOR = 'cursor';
@@ -35,6 +46,7 @@ type SharedName = { barcode: string; name: string | null; changed_at: string };
 
 let running: Promise<void> | null = null;
 let lastCheck = 0;
+let lastShop = ''; // logging in to another shop starts with an empty list
 
 // Gets the names that changed since last time. Never throws: with no internet
 // the phone keeps the list it has.
@@ -64,6 +76,7 @@ async function download() {
     if (error) return;
     const rows = data as SharedName[];
     lastCheck = Date.now();
+    lastShop = shopId();
     if (!rows.length) return;
     const last = rows[rows.length - 1];
     await db.writeTransaction(async (tx) => {
@@ -91,12 +104,16 @@ export async function findBarcodeName(barcode: string): Promise<string | null> {
   return look();
 }
 
+// Gets the list when this shop's is old or not here yet. Also called when a
+// phone has just logged in, so it is there before the internet goes.
+export function checkBarcodeNames() {
+  if (lastShop !== shopId() || Date.now() - lastCheck > CHECK_AGAIN_MS) void refreshBarcodeNames();
+}
+
 // Keeps the list fresh: when the app opens, when the internet comes back, and
 // a few times a day while it stays open. Call once.
 export function startBarcodeNames() {
-  const check = () => {
-    if (Date.now() - lastCheck > CHECK_AGAIN_MS) void refreshBarcodeNames();
-  };
+  const check = checkBarcodeNames;
   window.addEventListener('online', check);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') check();
