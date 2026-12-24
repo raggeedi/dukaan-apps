@@ -13,12 +13,13 @@ import { MoreScreen } from './screens/MoreScreen';
 import { AdminScreen } from './screens/AdminScreen';
 import { LockedScreen, NewPasswordScreen, WaitingScreen, WelcomeScreen } from './access/AccessScreens';
 import { passwordRecovery } from './sync/supabase';
-import { currentAccess, isAdmin, refreshAccess } from './access/access';
-import { checkStillMember, whenStarted } from './sync/account';
+import { currentAccess, isAdmin } from './access/access';
+import { checkStillMember, lookAgain, whenStarted } from './sync/account';
 import { t, useLang } from './i18n/i18n';
 import { MenuScreen } from './restaurant/MenuScreen';
 import { setPlateMode } from './lib/units';
 import { updateNow, useNewVersion } from './lib/appUpdate';
+import { useBackButton } from './lib/backButton';
 
 // Tabs that only a shop has, and tabs that only a restaurant has.
 const SHOP_ONLY = ['stock'];
@@ -32,6 +33,7 @@ const ONLINE_MS = 30 * 60_000;
 // The app's frame: shows one screen at a time, plus the bottom tab bar.
 export function App() {
   const [tab, setTab] = useState('sell');
+  useBackButton(() => setTab('sell'));
   // The sale being rung up: kept here, so it is still there after a look at
   // another tab.
   const cart = useCart();
@@ -62,7 +64,7 @@ export function App() {
     whenStarted().then(recheck); // the start-up step asks online once
     const clock = setInterval(recheck, CLOCK_MS);
     const ask = () => {
-      void refreshAccess().then(recheck);
+      void lookAgain().then(recheck);
       void checkStillMember().catch(() => {});
     };
     const online = setInterval(ask, ONLINE_MS);

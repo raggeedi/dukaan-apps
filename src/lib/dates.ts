@@ -52,6 +52,16 @@ export function periodStart(daysBack: number): string {
   return start.toISOString().slice(0, 19).replace('T', ' ');
 }
 
+// SQL that goes with datetime(created_at) >= start: only rows from the day
+// before `start` or later. It changes nothing in the answer, but created_at
+// itself (not datetime() of it) can use the index, so a phone with years of
+// sales reads only the days it needs. Both kinds of time start with the day.
+export function createdSince(start: string, column = 'created_at'): string {
+  const day = new Date(`${start.slice(0, 10)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return `${column} >= '${day.toISOString().slice(0, 10)}'`;
+}
+
 // Changes at midnight (phone time). A report left open overnight uses it to
 // start "Today" on the new day, instead of counting yesterday's sales too.
 export const thisDay = () => dayStart(new Date()).getTime();

@@ -94,3 +94,25 @@ test('a worker who is removed while the app is open is told', async ({ page }) =
     await expect(page.getByText('The shop owner removed this login from the shop.')).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
 });
+
+test('a shop approved while the app is open starts going online when the app comes back', async ({ page }) => {
+  const access = await shopPhone(page, 20);
+  const approved = access.approved_at;
+  (access as { approved_at: string | null }).approved_at = null;
+  await page.reload();
+  await expect(page.getByText('Waiting for approval')).toBeVisible({ timeout: 30_000 });
+  let syncs = 0;
+  await page.context().route('**/fake-powersync/**', (route) => {
+    syncs++;
+    return route.fulfill({ status: 401, body: '' });
+  });
+  await page.unroute('**/fake-powersync/**');
+  access.approved_at = approved;
+  // Back from WhatsApp: a phone tells the app both of these, once.
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page.locator('nav')).toBeVisible();
+  await expect.poll(() => syncs).toBeGreaterThan(0);
+});

@@ -464,7 +464,7 @@ function StaffSettings() {
         {emailTaken(email) && takenNote}
         <p className="sheet-note">
           {t(
-            'With an email, the worker can use their own phone: they open the app, go to More → Online backup and make an account with that same email. They join this shop as a cashier. This needs Online backup turned on here. Removing them here takes their access away.',
+            'With an email, the worker can use their own phone: they open the app, tap Log in, type that same email and a new password, then tap “make your login”. They join this shop as a cashier. Removing them here takes their access away.',
           )}
         </p>
       </div>

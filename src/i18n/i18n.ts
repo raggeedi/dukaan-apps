@@ -67,15 +67,15 @@ const LOGIN_ERRORS: Record<string, Text> = {
   'Invalid login credentials': 'Wrong email or password.',
   'Email not confirmed': 'Open the email we sent you and tap the link first.',
   'User already registered': 'This email already has an account. Log in instead.',
-  'Failed to fetch': 'No internet. Try again when you are online.',
-  'Load failed': 'No internet. Try again when you are online.', // iPhone
-  'NetworkError when attempting to fetch resource.': 'No internet. Try again when you are online.',
   'Password should be at least 6 characters.': 'The password must have 6 or more letters or numbers.',
   'Email rate limit exceeded': 'Too many emails were sent. Wait a few minutes, then try again.',
 };
 export function errorText(message: string): string {
   const known = LOGIN_ERRORS[message];
   if (known) return t(known);
+  // Logging in says "Failed to fetch", and saving the shop "TypeError: Failed to
+  // fetch". (iPhone: "Load failed", Firefox: "NetworkError when ...".)
+  if (/failed to fetch|load failed|networkerror/i.test(message)) return t('No internet. Try again when you are online.');
   if (/invalid format|valid email/i.test(message)) return t('Check the email address: it looks wrong.');
   if (/only request this after|rate limit/i.test(message)) return t('Too many tries. Wait a minute, then try again.');
   return message;

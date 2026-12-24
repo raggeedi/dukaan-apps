@@ -1,7 +1,7 @@
 import { useQuery } from '@powersync/react';
 import { useCostTypes } from './costActions';
 import { daysBetween, findType, monthStart, monthlyShare, typeIdOf, type CostType } from './costTypes';
-import { dayStart, parseDbTime, toDbTime } from '../lib/dates';
+import { createdSince, dayStart, parseDbTime, toDbTime } from '../lib/dates';
 
 export type CostRow = {
   id: string;
@@ -48,7 +48,7 @@ export const sumOf = (list: { amount: number }[]) => list.reduce((total, l) => t
 export function useCosts(start: string, end: string) {
   const { types } = useCostTypes();
   const { data: totals } = useQuery<{ sales: number }>(
-    'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
+    `SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [start, end],
   );
   const { data: rows } = useQuery<CostRow>(

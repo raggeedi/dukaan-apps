@@ -6,7 +6,7 @@ import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { FitMoney } from '../components/FitMoney';
 import { formatMoney } from '../lib/money';
-import { dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
+import { createdSince, dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
 import { itemLabelSql, MEASURED_SQL, qtyNice } from '../lib/units';
@@ -164,13 +164,13 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
             COALESCE(SUM(total), 0) AS sales,
             -- new credit only: a client's own money used up is not "sold on credit"
             COALESCE(SUM(${creditSql()}), 0) AS credit_given
-     FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
+     FROM sales s WHERE ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [end, start, end],
   );
 
   // 1b. Sales in the period before, for the "▲ UGX 12k more than yesterday" line.
   const { data: prevRows } = useQuery<{ sales: number }>(
-    'SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?',
+    `SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE ${createdSince(prevStart)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [prevStart, start],
   );
 
@@ -178,10 +178,10 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   //    sales (total minus what went in the book) plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?
+       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries
-       WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end],
   );
@@ -192,19 +192,20 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
             -- items without a buying price: pieces one by one, a kg / metre / yard / litre line counts as 1
             COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ${MEASURED_SQL} THEN (CASE WHEN i.qty < 0 THEN -1 ELSE 1 END) ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
-     FROM sale_items i JOIN sales s ON s.id = i.sale_id
+     FROM sales s CROSS JOIN sale_items i ON i.sale_id = s.id
      LEFT JOIN products p ON p.id = i.product_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
 
   // 4. The five products that brought in the most money.
   const { data: top } = useQuery<TopRow>(
     `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
-     FROM sale_items i
-     JOIN sales s ON s.id = i.sale_id
-     JOIN products p ON p.id = i.product_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     -- CROSS JOIN: read the sales of the period first, then only their items
+     FROM sales s
+     CROSS JOIN sale_items i ON i.sale_id = s.id
+     CROSS JOIN products p ON p.id = i.product_id
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY i.product_id HAVING SUM(i.qty) > 0.0001
      ORDER BY amount DESC
      LIMIT 5`,
@@ -216,7 +217,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, SUM(${countsSql()}) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY s.staff_id HAVING SUM(${countsSql()}) > 0 OR SUM(s.total) <> 0
      ORDER BY amount DESC`,
     [end, start, end, end],
@@ -227,7 +228,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   const { data: backs } = useQuery<BackRow>(
     `SELECT s.return_reason AS reason, s.staff_id, st.name, COUNT(*) AS count, -SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE s.returns_sale_id IS NOT NULL AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     WHERE s.returns_sale_id IS NOT NULL AND ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY s.return_reason, s.staff_id`,
     [start, end],
   );
@@ -237,7 +238,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
     `SELECT s.id, s.total, s.paid_by, s.created_at, s.cancel_note, a.name AS asker, c.name AS customer_name,
             (SELECT group_concat(${itemLabelSql()}, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) AS items
      FROM sales s LEFT JOIN staff a ON a.id = s.cancel_asked_by LEFT JOIN customers c ON c.id = s.customer_id
-     WHERE s.cancel_asked_at IS NOT NULL AND s.cancel_answer IS NULL
+     WHERE s.cancel_asked_at > '' AND s.cancel_answer IS NULL -- (> '' uses the index, IS NOT NULL doesn't)
      ORDER BY julianday(s.cancel_asked_at) LIMIT 20`,
   );
 
@@ -265,7 +266,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
      LEFT JOIN sales o ON o.id = s.returns_sale_id
      LEFT JOIN customers c ON c.id = s.customer_id
      LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
        -- taken back in the same period: shown on the sale itself
        AND (s.returns_sale_id IS NULL OR datetime(o.created_at) < ?)
      ORDER BY julianday(s.created_at) DESC

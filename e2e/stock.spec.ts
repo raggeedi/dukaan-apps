@@ -184,3 +184,30 @@ test('the mouse wheel over a price box does not change the price', async ({ page
   }
   await expect(price).toHaveValue('500');
 });
+
+test('a kilo product stays one when its words are tapped; changed to pieces, a count is the count', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  const beans = page.locator('.stock-row', { hasText: 'Beans' }); // 24.5 kg
+  await beans.click();
+  await page.locator('.edit-pill').click();
+  await page.locator('.field', { has: page.locator('.unit-grid') }).click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('.unit-grid button.active')).toHaveText('Kg');
+  await page.locator('.unit-grid').getByRole('button', { name: 'Piece' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await beans.click();
+  await page.getByPlaceholder('Real count').fill('8');
+  await page.getByRole('button', { name: 'Set count' }).click();
+  await expect(beans).toContainText(/8\s*in stock/);
+  // 8, not 8.5 shown as 8: the panel says it exactly.
+  await beans.click();
+  await expect(page.locator('.sheet-note strong').first()).toHaveText('8');
+});
+
+test('today on the calendar is drawn like the other days', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /📅/ }).click();
+  const [today, other] = [page.locator('.cal-grid .is-today'), page.locator('.cal-grid button:not(.is-today)').first()];
+  expect(await today.evaluate((el) => getComputedStyle(el).display)).toBe(await other.evaluate((el) => getComputedStyle(el).display));
+});

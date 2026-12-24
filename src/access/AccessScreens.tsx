@@ -51,7 +51,9 @@ export function WelcomeScreen() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   // An old "new password" link opens the app with an error: say so.
-  const [message, setMessage] = useState(linkError ? `${linkError}. ${t('Tap "Forgot password?" again.')}` : logoutNote);
+  const [message, setMessage] = useState(
+    !linkError ? logoutNote : `${/expired|invalid/i.test(linkError) ? t('This link has expired.') : `${linkError}.`} ${t('Tap "Forgot password?" again.')}`,
+  );
   const [good, setGood] = useState(false); // the message is good news, not an error
 
   async function submit(newAccount: boolean, withShop: boolean) {

@@ -7,6 +7,7 @@ import { reportError } from '../lib/errorReports';
 import { SHOP_SETTINGS } from './shopSettings';
 import { inMoneyOnline } from './oldMoney';
 import { formatMoney } from '../lib/money';
+import { foodName } from '../lib/foodNames';
 
 // Postgres error codes that will never succeed if we try again
 // (bad data, broken rule, or not allowed by Row Level Security).
@@ -197,6 +198,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       // email that is already in Staff) is a real refusal, shown on More.
       if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) {
         if (change.table === 'sales') await this.checkSavedByOther(change);
+        if (change.table === 'stock_moves') await this.checkCountedByOther(change);
         return;
       }
     } else if (change.op === UpdateType.PATCH) {
@@ -258,6 +260,19 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       message: change.opData?.returns_sale_id
         ? t('Another phone already cancelled this sale ({money}). Only that one is kept.', { money: formatMoney(Math.abs(data.total)) })
         : t('Another phone already saved the payment of this order ({money}). Only that one is kept.', { money: formatMoney(data.total) }),
+    });
+  }
+
+  // Another phone counted this product too, while one of them had no internet
+  // (they make the same id, see stock/countId.ts). The first count is kept.
+  // Say so when the other one found another number.
+  private async checkCountedByOther(change: Change) {
+    const { data, error } = await supabase!.from('stock_moves').select('qty_change').eq('id', change.id).maybeSingle();
+    if (error) throw error;
+    if (!data || Number(data.qty_change) === Number(change.opData?.qty_change)) return;
+    const product = await db.getOptional<{ name: string }>('SELECT name FROM products WHERE id = ?', [change.opData?.product_id]);
+    rememberRefused('stock_moves', {
+      message: t('Another phone already counted {name}. Its count is kept. If the stock is not right, count it again.', { name: foodName(product?.name ?? '') }),
     });
   }
 

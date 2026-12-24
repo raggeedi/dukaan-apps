@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { formatMoney } from '../lib/money';
-import { formatTime } from '../lib/dates';
+import { createdSince, formatTime } from '../lib/dates';
 import { Money } from '../components/MoneySign';
 import { shownEmoji } from '../lib/emoji';
 import { staffName } from '../lib/staffName';
@@ -602,7 +602,7 @@ export function useNotOnBill(start: string, end: string) {
   const { data } = useQuery<OrderLine & { label: string | null; number: number | null; total: number }>(
     `SELECT i.*, o.label, o.number, s.total
      FROM sales s JOIN orders o ON o.sale_id = s.id JOIN order_items i ON i.order_id = o.id
-     WHERE i.removed_at IS NULL AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     WHERE i.removed_at IS NULL AND ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
        AND (SELECT SUM(x.qty) FROM order_items x WHERE x.order_id = o.id AND x.removed_at IS NULL)
          > (SELECT COALESCE(SUM(y.qty), 0) FROM sale_items y WHERE y.sale_id = s.id) + 0.001`,
     [start, end],

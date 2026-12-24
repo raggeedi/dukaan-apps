@@ -48,15 +48,26 @@ function reconnectWhenBack() {
   if (listening || !supabase) return;
   listening = true;
   const reconnect = () => {
-    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-    if (db.connected || db.currentStatus.connecting) return;
-    if (!isOnlineShop() || !maySync()) return;
-    db.connect(connector, SYNC_OPTIONS).catch(() => {}); // PowerSync keeps retrying
+    if (document.visibilityState === 'visible' && navigator.onLine) connectIfNeeded();
   };
   document.addEventListener('visibilitychange', reconnect);
   window.addEventListener('online', reconnect);
   window.addEventListener('focus', reconnect);
 }
+function connectIfNeeded() {
+  if (db.connected || db.currentStatus.connecting) return;
+  if (!isOnlineShop() || !maySync()) return;
+  connect().catch(() => {}); // PowerSync keeps retrying
+}
+
+// Asked now and then while the app is open, and when it comes back to the
+// front: may this shop use the app? A shop approved meanwhile starts syncing
+// here. Before, it opened and sold, but nothing went online until the app was
+// left and opened once more.
+export async function lookAgain(): Promise<void> {
+  if (await refreshAccess()) connectIfNeeded();
+}
+
 // Wait until the start-up sync step above has finished (used by the More tab).
 export function whenStarted() {
   return started;
