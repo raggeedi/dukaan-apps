@@ -560,6 +560,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       {panel === 'cart' && (
         <CartSheet
           lines={cart.lines}
+          onHandOf={restaurant ? undefined : onHandOf}
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}

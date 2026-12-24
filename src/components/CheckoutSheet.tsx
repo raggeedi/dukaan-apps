@@ -8,7 +8,7 @@ import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopM
 import { saveRates } from '../settings/settingsActions';
 import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
-import { addCustomer } from '../customers/customerActions';
+import { addCustomer, sameClient } from '../customers/customerActions';
 import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
@@ -68,6 +68,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [addingClient, setAddingClient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [same, setSame] = useState(''); // that client is in the app already: asked once
   const [oneWay, setOneWay] = useState<PaymentMethod>('cash');
   // Mobile money and cash together: type what came by phone, the rest is cash.
   const [together, setTogether] = useState(false);
@@ -216,6 +217,10 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   async function saveNewClient() {
     if (newName.trim() === '') return;
     await addingSave.run(async () => {
+      const found = same ? '' : await sameClient(newName, newPhone);
+      setSame(found);
+      // Busy for a moment: a double tap must not go past the question.
+      if (found) return void (await new Promise((done) => setTimeout(done, 600)));
       const id = await addCustomer(newName.trim(), newPhone.trim());
       setCustomerId(id); // Select the new client straight away.
       setAddingClient(false);
@@ -363,13 +368,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
         {buyer === 'client' && addingClient && (
           <div className="client-picker">
-            <input placeholder={t('Client name')} value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+            <input placeholder={t('Client name')} value={newName} onChange={(e) => { setNewName(e.target.value); setSame(''); }} autoFocus />
             <input
               placeholder={t('Phone (optional)')}
               inputMode="tel"
               value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
+              onChange={(e) => { setNewPhone(e.target.value); setSame(''); }}
             />
+            {same && <p className="form-warning">{t('You already have this client: {who}. Save again only if this is someone else.', { who: same })}</p>}
             <div className="count-row">
               <button className="link-button" onClick={() => setAddingClient(false)}>
                 {t('Cancel')}

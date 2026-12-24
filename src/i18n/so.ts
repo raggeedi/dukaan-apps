@@ -231,6 +231,7 @@ export const SO = {
   "or type the weight": "ama qor miisaanka",
   "or the money the buyer gives": "ama lacagta uu iibsaduhu bixinayo",
   "Money": "Lacag",
+  "You already have this client: {who}. Save again only if this is someone else.": "Macmiilkan hore ayaad u haysay: {who}. Mar kale kaydi oo keliya haddii uu qof kale yahay.",
   "That is more than the {qty} in stock.": "Taasi way ka badan tahay {qty} ee kaydka ku jira.",
   "Set": "Deji",
   "Add": "Ku dar",

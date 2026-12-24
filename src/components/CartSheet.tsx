@@ -3,11 +3,12 @@ import { InlinePic } from './ProductPic';
 import { foodName } from '../lib/foodNames';
 import type { CartLine } from '../cart/useCart';
 import { MAX_MONEY, formatMoney } from '../lib/money';
-import { isMeasured, isPlateMode, measureNice, lineTotal, unitWord } from '../lib/units';
+import { isMeasured, isPlateMode, measureNice, moreThan, lineTotal, stockText, unitWord } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 type Props = {
   lines: CartLine[];
+  onHandOf?: (product: CartLine['product']) => number; // stock now (a restaurant has none)
   total: number;
   onAdd: (line: CartLine) => void;
   onRemoveOne: (line: CartLine) => void;
@@ -22,7 +23,7 @@ type Props = {
 // The panel that slides up from the bottom and lists what is in the cart.
 // For kg products − and + change by ¼ kg, and tapping the weight lets you type it.
 // The number of pieces can be typed too: a carton of 48 is not 47 taps on +.
-export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onSetQty, onRemoveLine, onFinish, onClose, finishLabel }: Props) {
+export function CartSheet({ lines, onHandOf, total, onAdd, onRemoveOne, onTapWeight, onSetQty, onRemoveLine, onFinish, onClose, finishLabel }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       {/* stopPropagation: a tap inside the sheet should not close it */}
@@ -34,6 +35,9 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onSet
 
         {lines.map((line) => {
           const kg = isMeasured(line.product);
+          // A shop that never typed its stock (0 left) isn't told every time.
+          const onHand = onHandOf?.(line.product) ?? 0;
+          const tooMany = onHand > 0 && moreThan(line.qty, onHand);
           return (
             <div className="cart-line" key={line.product.id}>
               <button
@@ -47,6 +51,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onSet
                 <InlinePic product={line.product} /> {foodName(line.product.name)}
                 {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
                 {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord(1, line.product.unit)}</small>}
+                {tooMany && <small className="c-amb">{t('That is more than the {qty} in stock.', { qty: stockText(onHand, line.product.unit) })}</small>}
               </span>
               <div className="qty-controls">
                 <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('A bit less') : t('Remove one')}>−</button>
