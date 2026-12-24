@@ -36,7 +36,7 @@ const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
 const { changeCostTypes, daysInMonth, typeNamed } = await import('../../src/costs/costTypes');
-const { recordRepayment, addCustomer, deleteCustomer, updateCustomer } = await import('../../src/customers/customerActions');
+const { addOldDebt, recordRepayment, setOldDebt, addCustomer, deleteCustomer, updateCustomer } = await import('../../src/customers/customerActions');
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
 const stockActions = await import('../../src/stock/stockActions');
@@ -519,6 +519,22 @@ describe('the rest of the restaurant', () => {
     await saveMoneySettings({ country: 'UG', currency: 'USD', extras: [], rates: {}, methods: ['cash'], convertFrom: { code: 'UGX', perDollar: { UGX: 3700 } } });
     await allAgree();
     expect(await asAdminSql('select amount from credit_entries where shop_id = $1', [shop])).toEqual([{ amount: -1 }]);
+    expect(refused(boss)).toEqual([]);
+  });
+
+  it('old debts from the paper book reach every phone, and are fixed without editing the book', async () => {
+    use(boss);
+    await addOldDebt({ name: 'Faadumo', phone: '0700 111222' }, 45_000);
+    const { id } = await phoneDb.get<{ id: string }>("SELECT id FROM customers WHERE name = 'Faadumo'");
+    await addOldDebt({ id }, 5_000);
+    await setOldDebt(id, 40_000); // written too high
+    await setOldDebt(id, 40_000); // the same again: nothing new
+    await allAgree();
+    expect(await asAdminSql('select amount, paid_by, sale_id from credit_entries where shop_id = $1 order by amount', [shop])).toEqual([
+      { amount: -10_000, paid_by: 'olddebt', sale_id: null },
+      { amount: 5_000, paid_by: 'olddebt', sale_id: null },
+      { amount: 45_000, paid_by: 'olddebt', sale_id: null },
+    ]);
     expect(refused(boss)).toEqual([]);
   });
 

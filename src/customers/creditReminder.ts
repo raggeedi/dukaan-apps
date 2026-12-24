@@ -5,7 +5,7 @@ import { countryById, countryOfShop } from '../lib/countries';
 import { formatDay, parseDbTime } from '../lib/dates';
 import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
-import { KEPT_MONEY, paidParts, USED_CREDIT } from '../sales/saleMoney';
+import { KEPT_MONEY, OLD_DEBT, paidParts, USED_CREDIT } from '../sales/saleMoney';
 import { reasonShort } from '../sales/returnReasons';
 
 // One line of a client's credit history, with what they bought when it was a sale.
@@ -91,8 +91,12 @@ export const isUsedCredit = (e: HistoryEntry) => !!e.sale_id && e.paid_by === US
 // Money of a cancelled sale that the client left with the shop.
 export const isKeptMoney = (e: HistoryEntry) => !!e.sale_id && e.paid_by === KEPT_MONEY;
 
+// A debt copied from the shop's paper book (below 0: it was written too high).
+export const isOldDebt = (e: HistoryEntry) => !e.sale_id && e.paid_by === OLD_DEBT;
+
 // Plain words for one entry, used on the page and in the message.
 export function entryLabel(e: HistoryEntry) {
+  if (isOldDebt(e)) return e.amount > 0 ? t('Old debt from the paper book') : t('Old debt corrected');
   if (!e.sale_id && e.amount > 0) return `${t('Given back')} · ${methodName(e.paid_by)}`;
   if (!e.sale_id) return `${t('Paid')} · ${methodName(e.paid_by)}`;
   if (isKeptMoney(e)) return t('Kept for next time');
@@ -132,7 +136,8 @@ export function reminderText(shopName: string, clientName: string, balance: numb
     for (const e of d.entries) {
       const money = formatMoney(Math.abs(e.amount));
       const bought = e.items ? `${e.items} → ` : '';
-      if (!e.sale_id && e.amount > 0) lines.push(t('We gave you back {money} ({method})', { money, method: methodName(e.paid_by) }));
+      if (isOldDebt(e)) lines.push(e.amount > 0 ? t('old debt from our paper book {money}', { money }) : t('old debt corrected, {money} less to pay', { money }));
+      else if (!e.sale_id && e.amount > 0) lines.push(t('We gave you back {money} ({method})', { money, method: methodName(e.paid_by) }));
       else if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
       else if (isKeptMoney(e)) lines.push(`↩️ ${bought}${t('we keep {money} for you', { money })}`);
       else if (e.returns && e.return_reason === 'mistake') lines.push(`↩️ ${bought}${t('written by mistake, {money} less to pay', { money })}`);

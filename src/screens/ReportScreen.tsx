@@ -14,7 +14,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
-import { countsSql, creditSql, moneyInSql, owedSql, paidParts } from '../sales/saleMoney';
+import { countsSql, creditSql, moneyInSql, OLD_DEBT, owedSql, paidParts } from '../sales/saleMoney';
 import { SaleSheet } from '../sales/SaleSheet';
 import { RETURN_REASONS, reasonShort } from '../sales/returnReasons';
 import { refuseToCancel } from '../sales/saveReturn';
@@ -193,7 +193,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
        ${moneyInSql(`${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)}
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries
-       WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       WHERE sale_id IS NULL AND paid_by IS NOT '${OLD_DEBT}' AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end, start, end],
   );

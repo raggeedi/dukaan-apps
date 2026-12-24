@@ -4,6 +4,8 @@ import type { Customer } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NewClientSheet } from '../components/NewClientSheet';
+import { OldDebtsSheet } from '../components/OldDebtsSheet';
+import { useSession } from '../session/SessionContext';
 import { sendCreditReminder } from '../customers/creditReminder';
 import { WhatsAppIcon } from '../components/WhatsAppIcon';
 import { t } from '../i18n/i18n';
@@ -18,6 +20,8 @@ export function CreditScreen() {
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [selected, setSelected] = useState<CustomerWithBalance | null>(null);
   const [adding, setAdding] = useState(false);
+  const [oldDebts, setOldDebts] = useState(false);
+  const { isOwner } = useSession();
 
   // Balance = the sum of every book entry for that client.
   const { data: clients, isLoading } = useQuery<CustomerWithBalance>(
@@ -77,6 +81,18 @@ export function CreditScreen() {
         </button>
       </div>
 
+      {/* A new shop copies its paper book here (owner only). */}
+      {isOwner && !searching && (
+        <button className="old-debts-button" onClick={() => setOldDebts(true)}>
+          <span>📒</span>
+          <span>
+            <strong>{t('Write in old debts')}</strong>
+            <small>{t('What clients owed you before, from your paper book')}</small>
+          </span>
+          <span className="shop-row-arrow">›</span>
+        </button>
+      )}
+
       {isLoading && <p className="empty">{t('Loading…')}</p>}
       {!isLoading && shown.length === 0 && (
         <p className="empty">{searching ? t('No client found.') : onlyOpen ? t('The book is clear. 🎉') : t('No clients yet.')}</p>
@@ -118,6 +134,7 @@ export function CreditScreen() {
       </button>
 
       {selected && <CustomerSheet customerId={selected.id} onClose={() => setSelected(null)} />}
+      {oldDebts && <OldDebtsSheet clients={clients} onClose={() => setOldDebts(false)} />}
       {adding && <NewClientSheet onClose={() => setAdding(false)} />}
     </div>
   );

@@ -1,4 +1,5 @@
 import { currentStaffId, db, shopId } from '../db/database';
+import { OLD_DEBT } from '../sales/saleMoney';
 
 // Saves a new client and returns their id, so the checkout can select them.
 export async function addCustomer(name: string, phone: string) {
@@ -30,6 +31,43 @@ export async function recordGiveBack(customerId: string, amount: number, paidBy:
      VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [shopId(), customerId, amount, paidBy, currentStaffId()],
   );
+}
+
+type Tx = Parameters<Parameters<typeof db.writeTransaction>[0]>[0];
+const writeOldDebt = (tx: Tx, customerId: string, amount: number) =>
+  tx.execute(
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
+     VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+    [shopId(), customerId, amount, OLD_DEBT, currentStaffId()],
+  );
+
+// Writes in a debt from the shop's paper book, for a client who is in the app
+// already or for a new one (saved together: never a client without the debt).
+export async function addOldDebt(client: { id: string } | { name: string; phone: string }, amount: number) {
+  await db.writeTransaction(async (tx) => {
+    let id = 'id' in client ? client.id : '';
+    if (!('id' in client)) {
+      ({ id } = await tx.get<{ id: string }>('SELECT uuid() AS id'));
+      await tx.execute(
+        `INSERT INTO customers (id, shop_id, name, phone, created_at)
+         VALUES (?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+        [id, shopId(), client.name, client.phone || null],
+      );
+    }
+    await writeOldDebt(tx, id, amount);
+  });
+}
+
+// Fixes a client's old debt to the right amount (0 takes it away). The book is
+// never edited, so the difference is saved as one more entry.
+export async function setOldDebt(customerId: string, amount: number) {
+  await db.writeTransaction(async (tx) => {
+    const { now } = await tx.get<{ now: number }>(
+      'SELECT COALESCE(SUM(amount), 0) AS now FROM credit_entries WHERE customer_id = ? AND sale_id IS NULL AND paid_by = ?',
+      [customerId, OLD_DEBT],
+    );
+    if (amount !== now) await writeOldDebt(tx, customerId, amount - now);
+  });
 }
 
 // Fixes a client's name or phone (owner only; the online database refuses it from workers).

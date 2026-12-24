@@ -12,7 +12,7 @@ import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
-import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
+import { countsSql, creditSql, moneyInSql, OLD_DEBT } from '../sales/saleMoney';
 import { useCosts } from '../costs/useCosts';
 import { useOpenOrders } from '../restaurant/PayLater';
 
@@ -42,7 +42,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     `SELECT paid_by, SUM(amount) AS amount FROM (
        ${moneyInSql(`${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)}
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND paid_by IS NOT '${OLD_DEBT}' AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end, start, end],
   );

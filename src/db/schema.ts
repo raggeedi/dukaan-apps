@@ -156,6 +156,7 @@ const credit_entries = new Table(
     // The sale this came from (empty for a payment made on the Credit tab).
     sale_id: column.text,
     // How a Credit-tab payment was made: 'cash', 'momo', 'evc' ... (lib/payments.ts).
+    // Or a word for an entry that is no payment: 'olddebt' ... (sales/saleMoney.ts).
     paid_by: column.text,
     // Who wrote it (staff id). Empty for old entries.
     staff_id: column.text,
