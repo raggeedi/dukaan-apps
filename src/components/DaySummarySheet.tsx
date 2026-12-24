@@ -13,6 +13,7 @@ import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
 import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
+import { NO_COST_SQL, noCostText } from '../sales/noCost';
 import { useCosts } from '../costs/useCosts';
 import { useOpenOrders } from '../restaurant/PayLater';
 
@@ -54,9 +55,10 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
      GROUP BY paid_by HAVING SUM(amount) <> 0`,
     [start, end, start, end],
   );
-  const { data: profitRows } = useQuery<{ profit: number }>(
-    `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
+  const { data: profitRows } = useQuery<{ profit: number; unknown_qty: number }>(
+    `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit, ${NO_COST_SQL} AS unknown_qty
      FROM sales s CROSS JOIN sale_items i ON i.sale_id = s.id
+     LEFT JOIN products p ON p.id = i.product_id
      WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
@@ -104,6 +106,8 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const cashSpent = spentRows[0]?.cash ?? 0;
   // A restaurant's profit takes off its costs, like on the Report.
   const profit = restaurant ? costs.profit : (profitRows[0]?.profit ?? 0);
+  // "Profit 0" is not true when nobody typed what the goods cost: say so.
+  const noCost = isOwner && !restaurant ? (profitRows[0]?.unknown_qty ?? 0) : 0;
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   const backFor = (id: string) => backRows.find((m) => m.paid_by === id)?.amount ?? 0;
@@ -121,6 +125,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   function summaryText() {
     const lines = [`*${shopName} · ${title}*`, `${t('Sales')}: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
     if (isOwner) lines.push(`${t('Profit')}: ${formatMoney(profit)}`);
+    if (noCost > 0) lines.push(`_${noCostText(noCost)}_`);
     lines.push('');
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
@@ -171,6 +176,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
             )}
           </span>
         </div>
+        {noCost > 0 && <p className="sheet-note center">{noCostText(noCost)}</p>}
 
         <h3>{t('Money in')}</h3>
         {methods.map((m) => (

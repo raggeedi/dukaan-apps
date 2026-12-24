@@ -195,3 +195,18 @@ test('a cashier can only ask; the owner sees it on the Report', async ({ page })
   await expect(card).toHaveCount(0);
   await expect(page.locator('.card', { hasText: 'Who made those sales' })).toContainText('Test Amina');
 });
+
+test('a sale without a buying price: the day summary says it is not in the profit', async ({ page }) => {
+  await openApp(page);
+  await tab(page, 'Stock');
+  await page.getByRole('button', { name: /Add product|New product/ }).first().click();
+  await page.getByLabel('Name').fill('Test Mystery');
+  await page.getByLabel('Selling price').fill('7000');
+  await page.getByRole('button', { name: 'Save product' }).click();
+  const before = Number(/(\d+) items? sold had no buying price/.exec((await summary(page)).text)?.[1] ?? 0);
+  await toCheckout(page, 'Test Mystery');
+  await page.getByRole('button', { name: 'Exact' }).click();
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  await expect(page.locator('.toast')).toContainText(/saved/);
+  await expect.poll(async () => (await summary(page)).text).toMatch(new RegExp(`\\b${before + 1} items? sold had no buying price`));
+});

@@ -127,6 +127,34 @@ test('order: quick double taps count right, and adding survives a look at anothe
   expect(errors).toEqual([]);
 });
 
+test('in an order: Back goes one page back, and tapping Sell shows the menu', async ({ page }) => {
+  const errors = await openApp(page);
+  await makeRestaurant(page);
+  await product(page, 'Chapati').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await page.locator('.table-grid').getByRole('button', { name: '7', exact: true }).click();
+  await page.getByRole('button', { name: /Save · Table 7/ }).click();
+  const chip = page.locator('.wait-chip', { hasText: 'Table 7' });
+  await chip.click();
+  await expect(page.locator('.order-screen')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.order-cards')).toBeVisible();
+  await page.goBack();
+  await expect(product(page, 'Chapati')).toBeVisible();
+
+  await chip.click();
+  await expect(page.locator('.order-screen')).toBeVisible();
+  await tab(page, 'Sell');
+  await expect(product(page, 'Chapati')).toBeVisible();
+  // The same for the costs in the Report.
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /See all costs/ }).click();
+  await expect(page.locator('.back-button')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: /See all costs/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a plate dish: half a plate of rice', async ({ page }) => {
   await openApp(page);
   await makeRestaurant(page);

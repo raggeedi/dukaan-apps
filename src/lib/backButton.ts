@@ -11,10 +11,15 @@ import { useEffect, useRef } from 'react';
 // added during a tap: Chrome skips steps a page adds by itself.
 const isStep = () => (history.state as { step?: boolean } | null)?.step === true;
 
-// Closes the panel, form or scanner on top, the same way as a tap beside it.
-// False when nothing is open.
+// The ‹ of a page inside a tab: a restaurant's order, its Waiting to pay list,
+// or the costs.
+const pageBack = () => document.querySelector<HTMLElement>('.back-button');
+export const insidePage = () => pageBack() !== null;
+
+// Closes the panel, form or scanner on top, the same way as a tap beside it,
+// or else the page inside the tab. False when nothing is open.
 function closeTop() {
-  const open = [...document.querySelectorAll<HTMLElement>('.sheet-backdrop, .scanner')].at(-1);
+  const open = [...document.querySelectorAll<HTMLElement>('.sheet-backdrop, .scanner')].at(-1) ?? pageBack();
   if (!open) return false;
   (open.matches('.scanner') ? open.querySelector<HTMLElement>('.scanner-top button') : open)?.click();
   return true;
