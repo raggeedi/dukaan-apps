@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t, type Text } from '../i18n/i18n';
-import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
+import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor, typedMoney } from '../lib/money';
 import { PayMethodPicker } from '../components/PayMethodPicker';
 import { useBusy } from '../lib/useBusy';
 import { reportError } from '../lib/errorReports';
@@ -191,7 +191,7 @@ export function CostSheet({ cost, startMonthly = false, startDay, startMonth, on
             className="big-input"
             inputMode={moneyInputMode()}
             value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+            onChange={(e) => setAmount(typedMoney(e.target.value))}
           />
         </label>
 
