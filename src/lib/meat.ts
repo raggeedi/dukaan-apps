@@ -31,6 +31,7 @@ export const MEAT_KINDS: MeatKind[] = [
     ['goat-tripe', 'Goat tripe'],
     ['goat-stomach', 'Goat stomach'],
     ['goat-head', 'Goat head', 'piece', true],
+    ['goat-brain', 'Goat brain', 'piece', true],
   ]),
   ...kinds('Camel', [
     ['camel-bone', 'Camel with bone'],

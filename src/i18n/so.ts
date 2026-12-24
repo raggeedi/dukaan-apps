@@ -1287,6 +1287,7 @@ export const SO = {
   "Goat tripe": "Shucuur adhi",
   "Goat stomach": "Calool adhi",
   "Goat head": "Madax adhi",
+  "Goat brain": "Maskax adhi",
   "Camel with bone": "Hilib geel laf leh",
   "Camel without bone": "Hilib geel laf la'",
   "Camel mince": "Hilib geel shiidan",

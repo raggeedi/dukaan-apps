@@ -78,6 +78,7 @@ export const SHOP_PHOTOS: { title: Text; photos: ShopPhoto[] }[] = [
       photo('goat-tripe', 'Goat tripe', 'tripe|shucuur'),
       photo('goat-stomach', 'Goat stomach'),
       photo('goat-head', 'Goat head', 'mutton head|madax ari'),
+      photo('goat-brain', 'Goat brain', 'mutton brain|maskax ari'),
       photo('camel-bone', 'Camel with bone', 'camel meat with bone'),
       photo('camel-boneless', 'Camel without bone', 'camel meat|hilib geel|boneless camel|camel boneless'),
       photo('camel-mince', 'Camel mince', 'minced camel'),
