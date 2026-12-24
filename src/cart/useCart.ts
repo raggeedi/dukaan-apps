@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
+import { db } from '../db/database';
 import type { Product } from '../db/schema';
 import { isMeasured, lineTotal, exactQty } from '../lib/units';
 
@@ -19,11 +20,27 @@ export function useCart() {
   useEffect(() => {
     try {
       if (lines.length) sessionStorage.setItem(CART_KEY, JSON.stringify(lines));
-      else sessionStorage.removeItem(CART_KEY);
+      else {
+        sessionStorage.removeItem(CART_KEY);
+        sessionStorage.removeItem(SAVING_KEY);
+      }
     } catch {
       // full (big photos) or not allowed: the cart just isn't kept
     }
   }, [lines]);
+
+  // The app closed or reloaded right after Confirm: the sale was saved, but
+  // the cart was still kept. Empty it, so it can't be sold a second time.
+  useEffect(() => {
+    const saleId = sessionStorage.getItem(SAVING_KEY);
+    if (!saleId) return;
+    db.getOptional('SELECT id FROM sales WHERE id = ?', [saleId])
+      .then((saved) => {
+        if (saved && sessionStorage.getItem(SAVING_KEY) === saleId) setLines([]);
+        if (sessionStorage.getItem(SAVING_KEY) === saleId) sessionStorage.removeItem(SAVING_KEY);
+      })
+      .catch(() => {});
+  }, []);
 
   // The cart stays while other tabs are open, and meanwhile the owner may
   // change a price (or the shop's money, which changes every price) or delete
@@ -112,6 +129,18 @@ export function useCart() {
 }
 
 export type Cart = ReturnType<typeof useCart>;
+
+// The id of the sale this cart is being saved as, until the cart is empty.
+const SAVING_KEY = 'dukaan.savingSale';
+export async function newSaleId(): Promise<string> {
+  const { id } = await db.get<{ id: string }>('SELECT uuid() AS id');
+  try {
+    sessionStorage.setItem(SAVING_KEY, id);
+  } catch {
+    // not allowed: then the cart isn't kept either
+  }
+  return id;
+}
 
 const CART_KEY = 'dukaan.cart';
 function savedCart(): CartLine[] {

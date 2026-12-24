@@ -54,17 +54,32 @@ export async function refreshAccess(): Promise<boolean> {
     is_admin: boolean;
     now: string;
   };
+  measured = { offsetMs: new Date(row.now).getTime() - Date.now(), started: clockStart() };
   const value: Saved = {
     shopId: shopId(),
     approvedAt: row.approved_at,
     paidUntil: row.paid_until,
     lastPaidAt: row.last_paid_at,
     rejected: row.rejected,
-    clockOffsetMs: new Date(row.now).getTime() - Date.now(),
+    clockOffsetMs: measured.offsetMs,
   };
   localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
   localStorage.setItem(ADMIN_KEY, row.is_admin ? '1' : '0');
   return true;
+}
+
+// How far this phone's clock was from the online one, asked since the app
+// opened. `started` is when the app opened, by the phone's clock: when that
+// moves, someone changed the clock, and the answer is no longer true.
+let measured: { offsetMs: number; started: number } | null = null;
+const clockStart = () => Date.now() - performance.now();
+const WRONG_CLOCK_MS = 10 * 60_000;
+
+// The right time, when this phone's clock is wrong: its sales would go under
+// the wrong day on every phone's Report. null = the clock is fine, or not known.
+export function rightTimeIfWrong(): Date | null {
+  if (!measured || Math.abs(clockStart() - measured.started) > 60_000) return null;
+  return Math.abs(measured.offsetMs) > WRONG_CLOCK_MS ? new Date(Date.now() + measured.offsetMs) : null;
 }
 
 // A shop just made on this phone: save "waiting for approval" straight away.

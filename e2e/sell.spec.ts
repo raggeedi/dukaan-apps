@@ -54,3 +54,26 @@ test('mobile money sale needs no cash', async ({ page }) => {
   await expect(page.getByText('Sale of UGX 600 saved')).toBeVisible();
   await expect(product(page, 'Eggs')).toContainText('15 in stock');
 });
+
+test('the app closes just after Confirm: the sale is saved once, and is not still in the cart', async ({ page }) => {
+  await openApp(page);
+  await product(page, 'Bread').click();
+  await page.locator('.cart-bar').click();
+  await page.getByRole('button', { name: 'Next: payment' }).click();
+  await page.getByRole('button', { name: 'Exact' }).click();
+  // The phone stops before it could forget the cart.
+  await page.evaluate(() => {
+    Storage.prototype.removeItem = () => {};
+  });
+  await page.getByRole('button', { name: /Confirm payment/ }).click();
+  // (The product already said "Only 2 left" with one in the cart.)
+  await expect(page.getByText(/Sale of .*5,500 saved/)).toBeVisible();
+  await page.reload();
+  await expect(product(page, 'Bread')).toContainText('Only 2 left');
+  await expect(page.locator('.cart-bar')).toHaveCount(0);
+
+  // A cart that was not paid yet is still there.
+  await product(page, 'Bread').click();
+  await page.reload();
+  await expect(page.locator('.cart-bar')).toContainText('1 item');
+});

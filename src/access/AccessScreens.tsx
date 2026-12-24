@@ -11,8 +11,8 @@ import {
   AccountExists,
 } from '../sync/account';
 import { linkError } from '../sync/supabase';
-import { formatDay } from '../lib/dates';
-import { REMIND_DAYS, isAdmin, type Access } from './access';
+import { clock, formatDay, formatDayYear } from '../lib/dates';
+import { REMIND_DAYS, isAdmin, rightTimeIfWrong, type Access } from './access';
 import { PAY_NUMBER, whatsAppLink } from './renewInfo';
 import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
@@ -416,6 +416,23 @@ export function LockedScreen(props: { shopName: string; paidUntil: Date; onCheck
         <div className="safe-note">✅ {t('Your sales, stock and credit are all safe.')}</div>
         <RenewSteps />
         <Actions shopName={props.shopName} text={t('Hello, I paid for next month.')} onChecked={props.onChecked} />
+      </div>
+    </div>
+  );
+}
+
+// On the Sell screen when the phone's own date or time is wrong.
+export function WrongClock() {
+  const right = rightTimeIfWrong();
+  if (!right) return null;
+  return (
+    <div className="renew-reminder-wrap">
+      <div className="renew-reminder">
+        <span className="renew-reminder-icon">🕒</span>
+        <span className="renew-reminder-text">
+          <strong>{t('The date or time on this phone is wrong')}</strong>
+          {t('It is now {day}, {time}. Set it in the phone’s settings, or your sales go under the wrong day.', { day: formatDayYear(right), time: clock(right) })}
+        </span>
       </div>
     </div>
   );

@@ -865,6 +865,103 @@ describe('a shop cancels a sale or takes items back', () => {
     expect(refusedChanges().map((r) => r.message).join()).toMatch(/already cancelled this sale/);
   });
 
+  it('two owner phones take one sale back, one of them in two parts: never more comes back than was sold', async () => {
+    use(boss);
+    const client = await addCustomer('Ali', '');
+    const sale = await sell([['Tea', 4], ['Rice', 1]], { customerId: client, cashGiven: 0 });
+    const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+    await online(boss, tablet);
+    use(tablet);
+    await takeBack(sale); // all of it
+    use(boss);
+    for (const part of [{ Tea: 1 }, { Tea: 2 }, { Rice: 1 }] as Record<string, number>[]) {
+      await new Promise((r) => setTimeout(r, 3));
+      await takeBack(sale, part);
+    }
+    await online(tablet, boss);
+    await online(tablet);
+    for (const p of [boss, tablet]) {
+      use(p);
+      expect(await stock('Tea'), p.name).toBe(0);
+      expect(await stock('Rice'), p.name).toBe(0);
+      expect(await balance(client), p.name).toBe(0);
+      expect(await day()).toMatchObject({ sales: 0, money: 0, credit: 0, count: 0 });
+    }
+    expect(refused(boss)).toHaveLength(1);
+    // A later sale, taken back in two parts, is not in the way.
+    const next = await sell([['Tea', 4]]);
+    await takeBack(next, { Tea: 1 });
+    await takeBack(next, { Tea: 1 });
+    await online(boss);
+    expect(await stock('Tea')).toBe(-2);
+  });
+
+  it.each([1, 2, 3, 4])('random days with sales taken back, on four phones that are often offline (%i): goods, money and book still fit', async (seed) => {
+    let s = seed * 104729;
+    const rnd = (n: number) => Math.floor((s = (s * 48271) % 2147483647) / 1000) % n;
+    const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+    const phones = [boss, tablet, amina, bilal];
+    use(boss);
+    const milk = { name: 'Milk', unit: 'litre', price: 3000, costPrice: 1800, category: 'Drinks', emoji: '', photo: null, barcode: '', lowStockAt: 5 } as const;
+    await stockActions.createProduct({ ...milk, startingStock: 40 });
+    const clients = [await addCustomer('Ali', ''), await addCustomer('Sahra', '0700')];
+    await online(...phones);
+    let done = 0;
+    for (let i = 0; i < 80; i++) {
+      const phone = phones[rnd(4)];
+      use(phone);
+      await new Promise((r) => setTimeout(r, 2));
+      const what = rnd(12);
+      const name = ['Tea', 'Rice', 'Milk'][rnd(3)];
+      if (what < 5) {
+        const who = rnd(3) ? clients[rnd(2)] : null;
+        const lines: [string, number][] = [[name, name === 'Tea' ? 1 + rnd(4) : 0.25 * (1 + rnd(6))]];
+        if (name !== 'Tea') lines.push(['Tea', 1]);
+        const cart = await Promise.all(lines.map(([n, qty]) => line(n, qty)));
+        const total = cart.reduce((sum, l) => sum + Math.round(l.qty * l.product.price!), 0);
+        const clientCredit = who ? Math.min(Math.max(0, -(await balance(who))), total) : 0;
+        await sell(lines, { customerId: who, clientCredit, keepExtra: !!who && !!rnd(2), cashGiven: who ? rnd(12) * 1000 : total });
+      } else if (what < 8 && phone.role === 'owner') {
+        const sales = await phoneDb.getAll<{ id: string }>('SELECT id FROM sales WHERE returns_sale_id IS NULL ORDER BY id');
+        const sale = sales[rnd(sales.length || 1)];
+        const d = sale && (await loadSale(sale.id));
+        if (!d || !d.lines.some((l) => l.left > 0)) continue;
+        const part = Object.fromEntries(d.lines.map((l) => [l.product.name!, Math.min(l.left, l.product.unit === 'piece' ? rnd(3) : 0.25 * rnd(4))]));
+        const all = rnd(2) || Object.values(part).every((q) => q <= 0);
+        await takeBack(sale.id, all ? null : part, { reason: (['mistake', 'returned', 'broken'] as const)[rnd(3)], keep: !!d.sale.customer_id && !!rnd(2) });
+        done++;
+      } else if (what === 8) await recordRepayment(clients[rnd(2)], 500 * (1 + rnd(5)), 'cash');
+      else if (what === 9) await stockActions.addStockMove((await dish(name)).id, 10, 'restock');
+      else if (what === 10 && phone.role === 'owner') await phoneDb.execute('UPDATE products SET price = price + 100 WHERE name = ?', [name]);
+      else await online(phone);
+    }
+    await online(...phones);
+    await online(...phones);
+    expect(done).toBeGreaterThan(3);
+    const seen: unknown[] = [];
+    for (const p of phones) {
+      // (Two owner phones may both take one sale back: only the first is kept, and the second is told.)
+      for (const r of refused(p)) expect(r.message).toMatch(/already cancelled this sale/);
+      use(p);
+      seen.push([await stock('Tea'), await stock('Rice'), await stock('Milk'), await balance(clients[0]), await balance(clients[1])]);
+      // Goods: what sales took out is what was sold and not brought back whole.
+      const goods = await phoneDb.get<{ sold: number; out: number }>(
+        `SELECT (SELECT SUM(i.qty) FROM sale_items i JOIN sales s ON s.id = i.sale_id WHERE COALESCE(s.return_reason, '') <> 'broken') AS sold,
+                (SELECT -SUM(qty_change) FROM stock_moves WHERE reason = 'sale') AS out`,
+      );
+      expect(goods.out, p.name).toBeCloseTo(goods.sold, 3);
+      // The book: every sale and return has exactly its own entries.
+      const off = `SELECT s.id FROM sales s WHERE s.customer_id IS NOT NULL
+                   AND COALESCE(s.book_change, 0) <> (SELECT COALESCE(SUM(e.amount), 0) FROM credit_entries e WHERE e.sale_id = s.id)`;
+      expect(await phoneDb.getAll(off), p.name).toEqual([]);
+      // Nothing is brought back more than it was sold.
+      const over = `SELECT s.id FROM sales s WHERE s.returns_sale_id IS NULL
+                    AND s.total + (SELECT COALESCE(SUM(r.total), 0) FROM sales r WHERE r.returns_sale_id = s.id) < 0`;
+      expect(await phoneDb.getAll(over), p.name).toEqual([]);
+    }
+    for (const other of seen.slice(1)) expect(other).toEqual(seen[0]);
+  });
+
   it('a cashier asks, the owner says no; asks again, and the owner cancels it', async () => {
     use(amina);
     const sale = await sell([['Tea', 1]]);

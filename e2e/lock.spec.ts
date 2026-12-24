@@ -7,12 +7,12 @@ const SHOP = '11111111-1111-1111-1111-111111111111';
 const USER = { id: '22222222-2222-4222-8222-222222222222', aud: 'authenticated', email: 'owner@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const DAY = 24 * 60 * 60 * 1000;
 
-async function shopPhone(page: Page, daysLeft: number) {
-  const access = { approved_at: '2026-01-01T00:00:00Z', paid_until: new Date(Date.now() + daysLeft * DAY).toISOString(), last_paid_at: null, rejected: false, is_admin: false };
+async function shopPhone(page: Page, daysLeft: number, clockOff = 0) {
+  const access = { clockOff, approved_at: '2026-01-01T00:00:00Z', paid_until: new Date(Date.now() + daysLeft * DAY).toISOString(), last_paid_at: null, rejected: false, is_admin: false };
   await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
   await page.route('**/fake-supabase/**', (route) => {
     const url = route.request().url();
-    if (url.includes('my_shop_access')) return route.fulfill({ json: { ...access, now: new Date().toISOString() } });
+    if (url.includes('my_shop_access')) return route.fulfill({ json: { ...access, now: new Date(Date.now() + access.clockOff).toISOString() } });
     if (url.includes('/shop_members')) return route.fulfill({ json: [{ shop_id: SHOP, role: 'owner' }] });
     if (url.includes('/auth/v1/user')) return route.fulfill({ json: USER });
     return route.fulfill({ json: [] });
@@ -52,4 +52,15 @@ test('the last days of the month show how to pay, and the shop still sells', asy
   await page.locator('.renew-reminder').click();
   await expect(page.getByText('How to renew')).toBeVisible();
   await expect(page.locator('nav')).toBeVisible();
+});
+
+test('a phone with the wrong date is told, until it is right', async ({ page }) => {
+  const access = await shopPhone(page, 20, 2 * DAY);
+  const note = page.getByText('The date or time on this phone is wrong');
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: 'test-results/wrong-clock.png' });
+  // The owner goes to the phone's settings, fixes the date and comes back.
+  access.clockOff = 0;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(note).toHaveCount(0);
 });

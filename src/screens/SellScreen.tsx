@@ -6,7 +6,7 @@ import { StartList } from '../meat/StartList';
 import { isMeatShop, savedSells, type Sells } from '../lib/meat';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
-import type { Cart } from '../cart/useCart';
+import { newSaleId, type Cart, type CartLine } from '../cart/useCart';
 import { FitMoney } from '../components/FitMoney';
 import { formatMoney } from '../lib/money';
 import { periodStart } from '../lib/dates';
@@ -25,7 +25,7 @@ import type { Shop } from '../db/schema';
 import { BarcodeScanner } from '../components/LazyBarcodeScanner';
 import { db, isOnlineShop, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
-import { RenewReminder } from '../access/AccessScreens';
+import { RenewReminder, WrongClock } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
 import { ON_HAND, STOCK_JOIN, isMeasured, onHandSql } from '../lib/units';
 import { currentAccess } from '../access/access';
@@ -35,7 +35,6 @@ import { PriceCheck } from '../settings/PriceCheck';
 import { OrderScreen, SaveOrderSheet, WaitingList, WaitingStrip } from '../restaurant/PayLater';
 import { OrderChangedError, OrderClosedError, addToOrder, orderCartLines, orderPayment } from '../restaurant/orderActions';
 import { lineTotal } from '../lib/units';
-import type { CartLine } from '../cart/useCart';
 import { reportError } from '../lib/errorReports';
 import { USED_CREDIT } from '../sales/saleMoney';
 
@@ -253,6 +252,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         total: cart.total,
         ...choice,
         noStock: restaurant,
+        saleId: await newSaleId(),
       });
     } catch (error) {
       console.error('The sale could not be saved:', error);
@@ -441,6 +441,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
           )}
         </div>
       </header>
+      <WrongClock />
       <RenewReminder access={currentAccess()} />
       {isOwner && <PriceCheck />}
       {restaurant && !addingTo && (

@@ -25,7 +25,7 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/plus-jakarta-sans/800.css';
 import './styles.css';
 import { registerSW } from 'virtual:pwa-register';
-import { setRegistration } from './lib/appUpdate';
+import { reloadWhenQuiet, setRegistration } from './lib/appUpdate';
 import { startBarcodeNames } from './lib/barcodeNames';
 import { startScanGuard } from './lib/scanGuard';
 import { startNumberWheelGuard } from './lib/numberWheel';
@@ -34,9 +34,11 @@ import { reportError, startErrorReports } from './lib/errorReports';
 // Keep the app up to date. The service worker saves the app on the phone so it
 // opens offline, but a phone keeps the old copy for as long as the app stays
 // open. So look for a new version when the app is opened again (and every 30
-// minutes); a new version installs itself and the page reloads.
+// minutes); a new version installs itself and the page reloads, once nobody is
+// in the middle of something.
 registerSW({
   immediate: true,
+  onNeedReload: reloadWhenQuiet,
   onRegisteredSW(_url, registration) {
     setRegistration(registration);
     if (!registration) return;
