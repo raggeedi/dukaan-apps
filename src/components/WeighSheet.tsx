@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { foodName } from '../lib/foodNames';
 import type { Product } from '../db/schema';
-import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
+import { formatMoney, fromMinor, moneyInputMode, moneyNumber, toMinor, typedMoney } from '../lib/money';
 import { MoneySign } from './MoneySign';
 import { ProductPic } from './ProductPic';
 import { qtyForMoney, measureNice, measureText, moreThan, lineTotal, roundQty, unitWord } from '../lib/units';
@@ -125,7 +125,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
             min={0}
             placeholder="0"
             value={money}
-            onChange={(e) => typeMoney(e.target.value)}
+            onChange={(e) => typeMoney(typedMoney(e.target.value))}
             aria-label={t('Money')}
           />
         </label>

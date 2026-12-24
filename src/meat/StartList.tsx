@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MoneySign } from '../components/MoneySign';
 import { foodName } from '../lib/foodNames';
 import { MEAT_CATEGORIES, MEAT_KINDS, forgetStartList, keepTypedPrices, saveSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
-import { moneyInputMode, toMinor } from '../lib/money';
+import { moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
 import { kindById, writeName } from '../lib/productNames';
 import { unitWord } from '../lib/units';
@@ -74,6 +74,7 @@ function ReadyList({ onMessage, onBack }: { onMessage: (text: string) => void; o
         })),
       );
       forgetStartList();
+      window.scrollTo(0, 0); // from the end of the long list to the first product
       onMessage(tn(added, '{n} product added', '{n} products added'));
     } catch (error) {
       console.error('The ready list could not be saved:', error);
@@ -107,7 +108,7 @@ function ReadyList({ onMessage, onBack }: { onMessage: (text: string) => void; o
                     placeholder="0"
                     value={price}
                     aria-label={t('Price of {name}', { name })}
-                    onChange={(e) => change(k, { price: e.target.value })}
+                    onChange={(e) => change(k, { price: typedMoney(e.target.value) })}
                   />
                 </label>
                 {k.either ? (

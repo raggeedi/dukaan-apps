@@ -3,7 +3,7 @@ import type { ProductWithStock } from '../screens/StockScreen';
 import { addStockMove, setCostPrice, setCountedStock } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units';
-import { formatMoney, fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { formatMoney, fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { ProductPic } from './ProductPic';
 import { t, type Text } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
@@ -198,8 +198,8 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
                 onChange={(e) => {
                   setCostTyped(true);
                   setCostSaved(false);
-                  if (sack) setSackCost(e.target.value);
-                  else setCost(e.target.value);
+                  if (sack) setSackCost(typedMoney(e.target.value));
+                  else setCost(typedMoney(e.target.value));
                 }}
               />
               <button className="secondary-button" disabled={(sack ? sackCost : cost) === '' || saving.busy} onClick={saveCost}>

@@ -16,7 +16,7 @@ import { isMeatShop } from '../lib/meat';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
-import { fromMinor, moneyInputMode, toMinor } from '../lib/money';
+import { fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { t, type Text } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 
@@ -284,7 +284,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         <div className="form-row">
           <label>
             {t(PRICE_LABEL[unit])} *
-            <input ref={priceBox} type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <input ref={priceBox} type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
           </label>
           {isOwner && (
             <label>
@@ -294,7 +294,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
                 inputMode={moneyInputMode()}
                 step="any"
                 value={costPrice}
-                onChange={(e) => setCostPrice(e.target.value)}
+                onChange={(e) => setCostPrice(typedMoney(e.target.value))}
                 placeholder={t('for profit')}
               />
             </label>

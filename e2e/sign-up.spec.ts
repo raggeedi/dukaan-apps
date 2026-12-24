@@ -66,3 +66,29 @@ test('a new shop starts with WhatsApp receipts on', async ({ page }) => {
   await expect.poll(() => made.length).toBe(1);
   expect(JSON.parse(made[0].receipt)).toMatchObject({ on: true, printer: false });
 });
+
+test("a shop typed at sign-up is not made for another person's login on the same phone", async ({ page }) => {
+  let made = 0;
+  const worker = { ...user({ created_at: '2026-12-01T06:50:00Z' }), id: '33333333-3333-4333-8333-333333333333', email: 'worker@example.com' };
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const access_token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: worker.id, exp, role: 'authenticated' })}.x`;
+  // The owner makes an account here and must still open the email.
+  await signUp(page, user({ identities: [{ id: '1' }], created_at: '2026-12-24T06:50:00Z', confirmation_sent_at: '2026-12-24T06:50:02Z' }), async (route) => {
+    const url = route.request().url();
+    if (url.includes('/auth/v1/token')) await route.fulfill({ json: { access_token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: worker } });
+    else if (url.includes('join_shop_by_invite')) await route.fulfill({ json: null });
+    else if (url.includes('/rest/v1/shops') && route.request().method() === 'POST') {
+      made++;
+      await route.fulfill({ status: 201, body: '' });
+    } else return false;
+    return true;
+  });
+  await expect(page.getByText('Account made.')).toBeVisible();
+  // Then a worker who is not in Staff yet logs in on the same phone.
+  await page.getByPlaceholder('Email').fill(worker.email);
+  await page.getByPlaceholder(/Password/).fill('secret123');
+  await page.getByRole('button', { name: 'Log in', exact: true }).last().click();
+  await expect(page.getByText('This login is not in a shop yet.')).toBeVisible();
+  expect(made).toBe(0);
+});

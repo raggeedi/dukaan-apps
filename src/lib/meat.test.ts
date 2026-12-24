@@ -35,6 +35,10 @@ test('only a shop with all the meat categories is a meat shop', () => {
   expect(categoryOf('goat-liver')).toBe('Food');
   expect(photoGroups().length).toBeGreaterThan(10);
 
+  // A big shop with a meat counter typed these itself: it keeps its barcodes.
+  shop(['Beef', 'Goat', 'Chicken']);
+  expect(isMeatShop()).toBe(false);
+
   shop(['Bakhuur', ...MEAT_CATEGORIES]);
   expect(isMeatShop()).toBe(true);
   expect(firstKinds()[0].id).toBe('beef-bone');
