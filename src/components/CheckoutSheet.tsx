@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
 import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor, typedMoney } from '../lib/money';
-import { methodInfo, type PaymentMethod } from '../lib/payments';
+import { methodInfo, payMethods, type PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
 import { saveRates } from '../settings/settingsActions';
@@ -19,6 +19,10 @@ export type CheckoutChoice = {
   // In the shop's money, even when paid in other money. Cash: what was handed
   // over. Phone money: the part that came (null = the whole amount came).
   cashGiven: number | null;
+  // Mobile money and cash together: the part that came by phone, in the shop's
+  // money. paidBy is then 'cash', and cashGiven only the cash.
+  mobileBy: PaymentMethod | null;
+  mobileAmount: number;
   clientCredit: number; // money we hold for this client, used up on this sale
   keepExtra: boolean; // client overpaid: keep the extra in the book
   // Paid in other money (e.g. Sh.SL in a dollar shop): which, how much, and the rate.
@@ -64,7 +68,13 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [addingClient, setAddingClient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [paidBy, setPaidBy] = useState<PaymentMethod>('cash');
+  const [oneWay, setOneWay] = useState<PaymentMethod>('cash');
+  // Mobile money and cash together: type what came by phone, the rest is cash.
+  const [together, setTogether] = useState(false);
+  const phoneWays = payMethods().filter((m) => m.id !== 'cash');
+  const [phoneWay, setPhoneWay] = useState<PaymentMethod | null>(null);
+  const mobileBy = phoneWays.find((m) => m.id === phoneWay)?.id ?? phoneWays[0]?.id ?? null;
+  const [mobileSent, setMobileSent] = useState(''); // as typed, in the shop's money
   // Which money the buyer pays in: the shop's own, or one of the others it takes.
   const main = currencyCode();
   // (null = the shop's own, also when the owner changes it meanwhile.)
@@ -123,7 +133,15 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const balance = isClient ? (balanceRow?.balance ?? 0) : 0;
   // If the client demands money from us, it is used up first on this sale.
   const clientCredit = Math.min(Math.max(0, -balance), total);
-  const toPay = total - clientCredit;
+  const leftToPay = total - clientCredit;
+  // Both ways: from here on it is a cash payment of what the phone money left.
+  // (With nothing left to pay there is nothing to split.)
+  const both = together && mobileBy !== null && leftToPay > 0;
+  const paidBy: PaymentMethod = both ? 'cash' : oneWay;
+  const mobileTyped = both ? toMinor(mobileSent, main) : 0;
+  const mobileTooMuch = mobileTyped >= leftToPay; // that is no split any more
+  const mobileAmount = mobileTooMuch ? 0 : mobileTyped;
+  const toPay = leftToPay - mobileAmount;
 
   // What they must pay now, in the money they pay with (8,500 Sh.SL for $1).
   const foreign = payCur !== main;
@@ -178,14 +196,15 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // Phone money: a part must be typed, be less than the bill, and only a client can owe.
   const partReady = !partTyped || (partSent !== '' && difference < 0 && isClient);
   const paymentReady =
-    rateReady && balanceReady && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
+    rateReady && balanceReady && (!both || mobileAmount > 0) && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
   const partEntered = partTyped && partSent !== '';
   // The way they paid, in words: "Cash", "Zaad".
   const methodName = tWord(methodInfo(paidBy)?.label ?? '');
+  const mobileName = tWord(methodInfo(mobileBy)?.label ?? '');
 
   // Words on the Confirm button.
-  let confirmLabel = rateReady ? t('Confirm payment · {money}', { money: show(due) }) : t('Confirm payment');
+  let confirmLabel = rateReady ? t('Confirm payment · {money}', { money: both ? formatMoney(leftToPay) : show(due) }) : t('Confirm payment');
   if ((cashEntered || partEntered) && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
     confirmLabel = t('Confirm · Client demands {money}', { money: show(difference) });
@@ -213,21 +232,82 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       setRatesPerDollar(changed);
       void saveRates(changed);
     }
+    // Both ways, but no cash came: a client who paid part by phone, the rest is on credit.
+    const noCash = both && givenMain === 0;
     await onConfirm({
       customerId: buyer === 'client' ? customerId : null,
-      paidBy,
-      cashGiven: paidBy === 'cash' || partTyped ? givenMain : null,
+      paidBy: noCash ? mobileBy! : paidBy,
+      cashGiven: noCash ? mobileAmount : paidBy === 'cash' || partTyped ? givenMain : null,
+      mobileBy: both && !noCash ? mobileBy : null,
+      mobileAmount: both && !noCash ? mobileAmount : 0,
       clientCredit,
       keepExtra,
-      paidCurrency: foreign ? payCur : null,
-      paidAmount: foreign ? given : null,
+      paidCurrency: foreign && !noCash ? payCur : null,
+      paidAmount: foreign && !noCash ? given : null,
       paidChange: foreign && paidBy === 'cash' && difference > 0 && !(isClient && keepExtra) ? difference : null,
       // "1 of the shop's money = this many of the other": $1 = 8,500 Sh.SL.
       // Worked out from the rates, not by changing 1 of the money: Sh.So 1 is $0.00.
-      paidRate: foreign ? (payCur === 'USD' ? 1 : rates[payCur]) / (main === 'USD' ? 1 : rates[main]) : null,
+      paidRate: foreign && !noCash ? (payCur === 'USD' ? 1 : rates[payCur]) / (main === 'USD' ? 1 : rates[main]) : null,
       receipt: choices.includes(receipt) ? receipt : 'none',
     });
   }
+
+  // Which money they pay in (only when the shop takes other money too).
+  const whichMoney = others.length > 0 && (
+      <>
+        <h3>{both ? t('Cash in which money?') : t('Pays in which money?')}</h3>
+        <div className="segmented cur">
+          {[main, ...others].map((c) => (
+            <button key={c} className={payCur === c ? 'active' : ''} onClick={() => pickCurrency(c)}>
+              <MoneySign code={c} /> {c === 'USD' ? t('Dollar') : currencySign(c)}
+            </button>
+          ))}
+        </div>
+        {foreign && (
+          <>
+            {isOwner && rateReady && !editingRate ? (
+              <p className="hint">
+                {t("Today's rate")}: $1 = {rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', ')}{' '}
+                <button type="button" className="link-button inline" onClick={() => setEditingRate(true)}>
+                  {t('Change')}
+                </button>
+              </p>
+            ) : isOwner ? (
+              rateCodes.map((code) => (
+                <div className="rate-row" key={code}>
+                  <span>{t("Today's rate")}: $1 =</span>
+                  <input
+                    inputMode="decimal"
+                    value={typedRates[code] ?? (ratesPerDollar()[code] ? String(ratesPerDollar()[code]) : '')}
+                    placeholder={t('today’s rate')}
+                    onChange={(e) => setTypedRates({ ...typedRates, [code]: e.target.value.replace(/[^\d.,]/g, '') })}
+                  />
+                  <MoneySign code={code} size={18} />
+                </div>
+              ))
+            ) : (
+              <p className="hint">
+                {rateReady
+                  ? t("Today's rate: $1 = {rate}. Change it in More.", {
+                      rate: rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', '),
+                    })
+                  : t('Ask the owner to type today’s rate first.')}
+              </p>
+            )}
+            {rateReady ? (
+              <div className="change-box">
+                <span className="small">{formatMoney(toPay)} =</span>
+                <strong>
+                  <Money amount={due} code={payCur} size={24} />
+                </strong>
+              </div>
+            ) : (
+              isOwner && <p className="form-warning">{t('Type today’s rate to work out the amount.')}</p>
+            )}
+          </>
+        )}
+      </>
+    );
 
   return (
     <div className="sheet-backdrop" onClick={onBack}>
@@ -306,69 +386,73 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             <strong>−{formatMoney(clientCredit)}</strong>
           </div>
         )}
-        {clientCredit > 0 && <p className="sheet-note">{t('Left to pay now: {money}', { money: formatMoney(toPay) })}</p>}
+        {clientCredit > 0 && <p className="sheet-note">{t('Left to pay now: {money}', { money: formatMoney(leftToPay) })}</p>}
 
-        {/* ---- 2. How are they paying ---- */}
-        {/* ---- 2. Which money (only when the shop takes other money too) ---- */}
-        {others.length > 0 && (
-          <>
-            <h3>{t('Pays in which money?')}</h3>
-            <div className="segmented cur">
-              {[main, ...others].map((c) => (
-                <button key={c} className={payCur === c ? 'active' : ''} onClick={() => pickCurrency(c)}>
-                  <MoneySign code={c} /> {c === 'USD' ? t('Dollar') : currencySign(c)}
-                </button>
-              ))}
-            </div>
-            {foreign && (
-              <>
-                {isOwner && rateReady && !editingRate ? (
-                  <p className="hint">
-                    {t("Today's rate")}: $1 = {rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', ')}{' '}
-                    <button type="button" className="link-button inline" onClick={() => setEditingRate(true)}>
-                      {t('Change')}
-                    </button>
-                  </p>
-                ) : isOwner ? (
-                  rateCodes.map((code) => (
-                    <div className="rate-row" key={code}>
-                      <span>{t("Today's rate")}: $1 =</span>
-                      <input
-                        inputMode="decimal"
-                        value={typedRates[code] ?? (ratesPerDollar()[code] ? String(ratesPerDollar()[code]) : '')}
-                        placeholder={t('today’s rate')}
-                        onChange={(e) => setTypedRates({ ...typedRates, [code]: e.target.value.replace(/[^\d.,]/g, '') })}
-                      />
-                      <MoneySign code={code} size={18} />
-                    </div>
-                  ))
-                ) : (
-                  <p className="hint">
-                    {rateReady
-                      ? t("Today's rate: $1 = {rate}. Change it in More.", {
-                          rate: rateCodes.map((c) => `${(rates[c] ?? 0).toLocaleString('en-US')} ${currencySign(c)}`).join(', '),
-                        })
-                      : t('Ask the owner to type today’s rate first.')}
-                  </p>
-                )}
-                {rateReady ? (
-                  <div className="change-box">
-                    <span className="small">{formatMoney(toPay)} =</span>
-                    <strong>
-                      <Money amount={due} code={payCur} size={24} />
-                    </strong>
-                  </div>
-                ) : (
-                  isOwner && <p className="form-warning">{t('Type today’s rate to work out the amount.')}</p>
-                )}
-              </>
-            )}
-          </>
-        )}
+        {/* ---- 2. Which money. Paid both ways: it is asked below, for the cash part. ---- */}
+        {!both && whichMoney}
 
         {/* ---- 3. How are they paying ---- */}
         <h3>{t('How are they paying?')}</h3>
-        <PayMethodPicker value={paidBy} onPick={setPaidBy} />
+        <PayMethodPicker
+          value={both ? '' : paidBy}
+          onPick={(m) => {
+            setOneWay(m);
+            setTogether(false);
+          }}
+        />
+        {phoneWays.length > 0 && leftToPay > 0 && (
+          <button type="button" className={`pay-method together ${both ? 'active' : ''}`} onClick={() => setTogether(true)}>
+            <span>💵 + 📱</span>
+            {t('Cash and mobile money together')}
+          </button>
+        )}
+
+        {/* ---- 3b. Both: what came by phone first, then the cash ---- */}
+        {both && (
+          <>
+            {phoneWays.length > 1 && (
+              <>
+                <h3>{t('Which mobile money?')}</h3>
+                {phoneWays.length === 2 ? (
+                  <div className="segmented">
+                    {phoneWays.map((m) => (
+                      <button key={m.id} className={mobileBy === m.id ? 'active' : ''} onClick={() => setPhoneWay(m.id)}>
+                        {m.icon} {tWord(m.label)}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <PayMethodPicker value={mobileBy} onPick={setPhoneWay} noCash />
+                )}
+              </>
+            )}
+            <h3>{t('How much came by {method}?', { method: mobileName })}</h3>
+            <label className="cash-display part-sent">
+              <small>{t('Amount they sent')}</small>
+              <input
+                inputMode={decimalsOf(main) ? 'decimal' : 'numeric'}
+                placeholder="0"
+                value={mobileSent}
+                onChange={(e) => setMobileSent(typedMoney(e.target.value, main).slice(0, 10))}
+                autoFocus
+              />
+            </label>
+            <p className="hint">{t('Check the {method} message on your phone, then type what came.', { method: mobileName })}</p>
+            {mobileTooMuch ? (
+              <p className="form-warning">{t('That is the whole bill. Choose only {method}.', { method: mobileName })}</p>
+            ) : (
+              mobileAmount > 0 && (
+                <div className="change-box">
+                  <span>{t('Left to pay in cash')}</span>
+                  <strong>
+                    <Money amount={toPay} size={22} />
+                  </strong>
+                </div>
+              )
+            )}
+            {mobileAmount > 0 && whichMoney}
+          </>
+        )}
 
         {/* ---- 4. Phone money: the whole amount, or only part (the rest goes in the book) ---- */}
         {paidBy !== 'cash' && rateReady && toPay > 0 && (
@@ -402,7 +486,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         )}
 
         {/* ---- 4. Cash given and change (cash only) ---- */}
-        {paidBy === 'cash' && rateReady && (
+        {paidBy === 'cash' && rateReady && (!both || mobileAmount > 0) && (
           <>
             <h3>{t('Cash given')}</h3>
             <div className="cash-display" aria-live="polite">
@@ -419,7 +503,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
               ))}
             </div>
             {/* All on credit: without it, only typing 0 let the sale be saved. */}
-            {isClient && toPay > 0 && (
+            {isClient && toPay > 0 && !both && (
               <button className="secondary-button all-credit" onClick={() => setCashGiven('0')}>
                 {t('Pays nothing now, all on credit')}
               </button>
@@ -443,7 +527,29 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                 </button>
               </div>
             )}
-            {cashEntered && difference > 0 && isClient && keepExtra ? (
+            {both && cashEntered && difference >= 0 ? (
+              // Both ways: what came by each, and what is over.
+              <div className="paid-split">
+                <div className="paid-now">
+                  <span>{mobileName}</span>
+                  <strong>
+                    <Money amount={mobileAmount} size={20} />
+                  </strong>
+                </div>
+                <div className="paid-now">
+                  <span>{methodName}</span>
+                  <strong>
+                    <Money amount={given} code={payCur} size={20} />
+                  </strong>
+                </div>
+                <div className={isClient && keepExtra && difference > 0 ? 'still-owed c-neg' : 'still-owed'}>
+                  <span>{isClient && keepExtra && difference > 0 ? t('Client demands') : t('Change to give')}</span>
+                  <strong>
+                    <Money amount={difference} code={payCur} size={20} />
+                  </strong>
+                </div>
+              </div>
+            ) : cashEntered && difference > 0 && isClient && keepExtra ? (
               <div className="change-box demand">
                 <span>{t('Client demands')}</span>
                 <strong>
@@ -485,6 +591,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         {(cashEntered || partEntered) && difference < 0 && isClient && (
           <>
             <div className="paid-split">
+              {both && (
+                <div className="paid-now">
+                  <span>{t('Paid now · {method}', { method: mobileName })}</span>
+                  <strong>
+                    <Money amount={mobileAmount} size={20} />
+                  </strong>
+                </div>
+              )}
               <div className="paid-now">
                 <span>{t('Paid now · {method}', { method: methodName })}</span>
                 <strong>

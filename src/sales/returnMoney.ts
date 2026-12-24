@@ -30,6 +30,15 @@ export function returnMoney(r: ReturnMoneyInput) {
   return { offBook, giveBack: r.keep ? 0 : back, kept: ownAgain + (r.keep ? back : 0), canKeep: back };
 }
 
+// A sale paid by mobile money and cash together: how the money given back is
+// split so each part goes back the way it came. Cash first, because it is in
+// the drawer; the rest by phone, never more than came that way.
+//   cash / mobile: what came each way, less what was given back that way before
+export function splitBack(giveBack: number, cash: number, mobile: number) {
+  const byMobile = Math.min(Math.max(0, mobile), Math.max(0, giveBack - Math.max(0, cash)));
+  return { mobile: byMobile, cash: giveBack - byMobile };
+}
+
 // The money for `qty` of a line of which `left` is not brought back yet. Each
 // line was rounded to whole money when sold; worked out this way, bringing it
 // back in parts adds up to exactly what was paid.

@@ -31,7 +31,7 @@ const orders = await import('../../src/restaurant/orderActions');
 const { itemLabelSql, qtyForMoney } = await import('../../src/lib/units');
 const { saveSale } = await import('../../src/sales/saveSale');
 const { askToCancel, loadSale, planReturn, refuseToCancel, saveReturn } = await import('../../src/sales/saveReturn');
-const { countsSql, creditSql } = await import('../../src/sales/saleMoney');
+const { countsSql, creditSql, moneyInSql } = await import('../../src/sales/saleMoney');
 const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
@@ -714,12 +714,13 @@ describe('the owner changes the money while another phone has no internet', () =
     await saveSale({ ...cash, noStock: false, customerId: client, cashGiven: 2000, lines, total: 7000 });
     await recordRepayment(client, 10, 'cash'); // less than half a cent
     await saveSale({ ...cash, cashGiven: 7400, lines, total: 7000, paidCurrency: 'KES', paidAmount: 258, paidRate: 0.035 });
+    await saveSale({ ...cash, cashGiven: 3000, mobileBy: 'momo', mobileAmount: 4100, lines, total: 7000 });
     const order = await orders.saveOrder([await line('Rice', 1)], '4');
     await pay(await orders.saveOrder([await line('Tea', 2)], '5'));
     return order;
   }
   const amounts = async () => [
-    await asAdminSql('select total, cash_given, change_given, book_change, round(paid_rate::numeric, 6) as rate from sales where shop_id = $1 order by total, cash_given', [shop]),
+    await asAdminSql('select total, cash_given, change_given, book_change, mobile_by, mobile_amount, round(paid_rate::numeric, 6) as rate from sales where shop_id = $1 order by total, cash_given', [shop]),
     await asAdminSql('select qty, unit_price, unit_cost from sale_items where shop_id = $1 order by 1, 2, 3', [shop]),
     await asAdminSql('select amount from credit_entries where shop_id = $1 order by 1', [shop]),
     await asAdminSql('select qty, unit_price from order_items where shop_id = $1 order by 1, 2', [shop]),
@@ -832,6 +833,45 @@ describe('a shop cancels a sale or takes items back', () => {
     expect(await balance(client)).toBe(-8000);
     expect(await day()).toMatchObject({ sales: 0, money: 8000, credit: 0, count: 0, profit: 0 });
     await allAgree();
+  });
+
+  it('paid by mobile money and cash together: each is counted, and goes back, its own way', async () => {
+    const byWay = async () =>
+      Object.fromEntries(
+        (await phoneDb.getAll<{ paid_by: string; amount: number }>(`SELECT paid_by, SUM(amount) AS amount FROM (${moneyInSql('1 = 1')}) GROUP BY paid_by`)).map((r) => [r.paid_by, r.amount]),
+      );
+    const both = { mobileBy: 'momo', mobileAmount: 8000 } as const;
+    use(amina);
+    const sale = await sell([['Tea', 5], ['Rice', 1]], { ...both, cashGiven: 6000 }); // 13,000: change 1,000
+    await everyoneOnline();
+    expect(await asAdminSql('select paid_by, cash_given, change_given, mobile_by, mobile_amount from sales where id = $1', [sale])).toEqual([
+      { paid_by: 'cash', cash_given: 6000, change_given: 1000, mobile_by: 'momo', mobile_amount: 8000 },
+    ]);
+    use(boss);
+    expect(await byWay()).toEqual({ cash: 5000, momo: 8000 });
+    // Some items: cash first. Then the rest: what is left of each.
+    expect((await takeBack(sale, { Tea: 2 }, { asPaid: true })).ways).toEqual({ mobile: 0, cash: 2000 });
+    expect(await byWay()).toEqual({ cash: 3000, momo: 8000 });
+    expect((await takeBack(sale, null, { asPaid: true })).ways).toEqual({ mobile: 8000, cash: 3000 });
+    expect(await byWay()).toEqual({ cash: 0, momo: 0 });
+
+    // A client who pays both ways and still not all, then cancels it all in cash.
+    const client = await addCustomer('Sarah', '');
+    const part = await sell([['Tea', 5], ['Rice', 1]], { ...both, customerId: client, cashGiven: 3000 });
+    expect(await balance(client)).toBe(2000);
+    expect(await byWay()).toEqual({ cash: 3000, momo: 8000 });
+    expect(await takeBack(part)).toMatchObject({ offBook: 2000, giveBack: 11000 });
+    expect(await balance(client)).toBe(0);
+    expect(await byWay()).toEqual({ cash: -8000, momo: 8000 });
+
+    // Only the phone part is left to give back: one row, all by phone.
+    const last = await sell([['Tea', 5], ['Rice', 1]], { ...both, cashGiven: 5000 });
+    await takeBack(last, { Tea: 5 }, { asPaid: true });
+    const { id: row } = await takeBack(last, null, { asPaid: true });
+    expect(await phoneDb.get('SELECT paid_by, mobile_by, mobile_amount FROM sales WHERE id = ?', [row])).toEqual({ paid_by: 'momo', mobile_by: null, mobile_amount: null });
+    expect(await byWay()).toEqual({ cash: -8000, momo: 8000 });
+    await allAgree();
+    for (const p of [boss, amina, bilal]) expect(refused(p), p.name).toEqual([]);
   });
 
   it('broken: not back in stock, and what it cost is lost', async () => {

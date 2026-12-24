@@ -31,7 +31,7 @@ type Props = {
   onClose: () => void;
 };
 
-type Done = { giveBack: number; giveText: string; paidBy: string; kept: number; offBook: number; value: number; all: boolean; reason: ReturnReason; lines: { line: SaleDetails['lines'][number]; qty: number }[] };
+type Done = { given: { by: string; text: string }[]; kept: number; offBook: number; value: number; all: boolean; reason: ReturnReason; lines: { line: SaleDetails['lines'][number]; qty: number }[] };
 
 // One sale (Report → tap it): what was sold and how it was paid. The owner can
 // cancel it or take some items back; a cashier can ask the owner to.
@@ -101,11 +101,12 @@ function SaleView({ details, receiptsOn, onReceipt, onMessage, onClose, onReturn
   const waiting = !!sale.cancel_asked_at && !sale.cancel_answer && !cancelled;
   const when = parseDbTime(sale.created_at);
   const foreign = sale.paid_currency && sale.paid_amount != null && sale.paid_rate ? sale.paid_currency : null;
+  const mobile = sale.mobile_by ? (sale.mobile_amount ?? 0) : 0; // the part by phone, next to cash
   const paid = sale.cash_given ?? sale.total - details.usedOwn;
   // Paid in other money: the change was given in that money too, as on the receipt.
   const change =
     foreign && sale.change_given
-      ? Math.max(0, sale.paid_amount! - inPaidMoney(sale.total - details.usedOwn, currencyCode(), foreign, sale.paid_rate!))
+      ? Math.max(0, sale.paid_amount! - inPaidMoney(sale.total - details.usedOwn - mobile, currencyCode(), foreign, sale.paid_rate!))
       : (sale.change_given ?? 0);
 
   async function ask() {
@@ -159,6 +160,7 @@ function SaleView({ details, receiptsOn, onReceipt, onMessage, onClose, onReturn
         ))}
         <Row label={<b>{t('Total')}</b>} value={formatMoney(sale.total)} />
         {details.usedOwn > 0 && <Row label={t('Used the money they left')} value={formatMoney(details.usedOwn)} />}
+        {mobile > 0 && <Row label={tWord(methodInfo(sale.mobile_by)?.label ?? '')} value={formatMoney(mobile)} />}
         {(foreign || paid > 0) && (
           <Row label={tWord(methodInfo(sale.paid_by)?.label ?? 'Cash')} value={foreign ? formatMoney(sale.paid_amount!, foreign) : formatMoney(paid)} />
         )}
@@ -228,19 +230,30 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
   // at the rate of that sale. The owner can choose the shop's money instead.
   const other = sale.paid_currency && sale.paid_rate ? sale.paid_currency : null;
   const [inOther, setInOther] = useState(true);
+  // Paid by mobile money and cash together: each part back the way it came, or
+  // all of it in cash.
+  const together = !!sale.mobile_by;
+  const [asPaid, setAsPaid] = useState(together);
   const saving = useBusy();
 
   const picked = Object.fromEntries(lines.map((l) => [l.id, some ? Math.min(l.left, counts[l.id] ?? 0) : l.left]));
   const plan = planReturn(details, picked, keep);
   const client = !!sale.customer_id;
-  const otherAmount = other && inOther ? inPaidMoney(plan.giveBack, currencyCode(), other, sale.paid_rate!) : null;
-  const giveText = otherAmount !== null ? formatMoney(otherAmount, other!) : formatMoney(plan.giveBack);
+  const byMobile = asPaid ? plan.ways.mobile : 0;
+  const rest = plan.giveBack - byMobile; // in cash, or all of it the way picked
+  const otherAmount = other && inOther ? inPaidMoney(rest, currencyCode(), other, sale.paid_rate!) : null;
+  const restText = otherAmount !== null ? formatMoney(otherAmount, other!) : formatMoney(rest);
+  // What is given back, each way: "MTN MoMo UGX 10,000", "Cash UGX 4,500".
+  const given = [
+    ...(byMobile > 0 ? [{ by: sale.mobile_by!, text: formatMoney(byMobile) }] : []),
+    ...(rest > 0 ? [{ by: together ? 'cash' : paidBy, text: restText }] : []),
+  ];
   const nItems = plan.lines.reduce((sum, { line, qty }) => sum + (isMeasured(line.product) ? 1 : qty), 0);
 
   async function save() {
     await saving.run(async () => {
       try {
-        await saveReturn({ saleId: sale.id, picked, reason, keep, paidBy, otherAmount, expected: plan });
+        await saveReturn({ saleId: sale.id, picked, reason, keep, paidBy: together ? 'cash' : paidBy, asPaid, otherAmount, expected: plan });
       } catch (error) {
         if (error instanceof SaleChangedError) {
           onMessage(t('This sale has just changed. Look again.'));
@@ -252,7 +265,7 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
         onMessage(t('The change was not saved. Try again.'));
         return;
       }
-      onDone({ ...plan, giveText, paidBy, reason });
+      onDone({ ...plan, given, reason });
     });
   }
 
@@ -313,7 +326,7 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
 
       {plan.lines.length > 0 && (
         <>
-          {plan.offBook > 0 || plan.kept > 0 ? (
+          {plan.offBook > 0 || plan.kept > 0 || together ? (
             <div className="paid-split">
               {plan.offBook > 0 && (
                 <div className="still-owed">
@@ -327,15 +340,26 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
                   <span>{formatMoney(plan.kept)}</span>
                 </div>
               )}
-              <div className="paid-now">
-                <span>{t('Give back')}</span>
-                <span>{giveText}</span>
-              </div>
+              {together && given.length > 0 ? (
+                given.map((g) => (
+                  <div className="paid-now" key={g.by}>
+                    <span>
+                      {t('Give back')} · {tWord(methodInfo(g.by)?.label ?? 'Cash')}
+                    </span>
+                    <span>{g.text}</span>
+                  </div>
+                ))
+              ) : (
+                <div className="paid-now">
+                  <span>{t('Give back')}</span>
+                  <span>{restText}</span>
+                </div>
+              )}
             </div>
           ) : (
             <div className="change-box">
               <span>{t('Give back to customer')}</span>
-              <strong>{giveText}</strong>
+              <strong>{restText}</strong>
             </div>
           )}
           {client && plan.canKeep > 0 && (
@@ -350,7 +374,7 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
           )}
           {plan.giveBack > 0 && (
             <>
-              {other && (
+              {other && rest > 0 && (
                 <div className="segmented cur extra-choice">
                   {[other, currencyCode()].map((c, i) => (
                     <button key={c} className={inOther === (i === 0) ? 'active' : ''} onClick={() => setInOther(i === 0)}>
@@ -360,9 +384,20 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
                 </div>
               )}
               <h3>{t('How')}</h3>
-              <PayMethodPicker value={paidBy} onPick={setPaidBy} />
+              {together ? (
+                <div className="segmented">
+                  <button className={asPaid ? 'active' : ''} onClick={() => setAsPaid(true)}>
+                    {t('The way they paid')}
+                  </button>
+                  <button className={asPaid ? '' : 'active'} onClick={() => setAsPaid(false)}>
+                    {t('All in cash')}
+                  </button>
+                </div>
+              ) : (
+                <PayMethodPicker value={paidBy} onPick={setPaidBy} />
+              )}
               <p className="sheet-note">
-                {paidBy === 'cash'
+                {given.every((g) => g.by === 'cash')
                   ? t('If the customer never paid, give nothing back. The sale and its money still come off.')
                   : t('Send it from your own phone. The app only writes it down.')}
               </p>
@@ -413,9 +448,9 @@ function DoneView({ done, saleId, receiptsOn, onReceipt, onSellAgain, onMessage,
       <div className="done-tick">✓</div>
       <h2 className="done-title">{done.all ? t('Sale cancelled') : t('Items taken back')}</h2>
       <div className="sale-box">
-        {done.giveBack > 0 && (
-          <Row label={`${methodInfo(done.paidBy)?.icon ?? '💵'} ${t('Give back')} · ${tWord(methodInfo(done.paidBy)?.label ?? 'Cash')}`} value={done.giveText} tone="c-neg" />
-        )}
+        {done.given.map((g) => (
+          <Row key={g.by} label={`${methodInfo(g.by)?.icon ?? '💵'} ${t('Give back')} · ${tWord(methodInfo(g.by)?.label ?? 'Cash')}`} value={g.text} tone="c-neg" />
+        ))}
         {done.offBook > 0 && <Row label={`📒 ${t('Taken off the credit')}`} value={formatMoney(done.offBook)} />}
         {done.kept > 0 && <Row label={`📒 ${t('Kept for them in the book')}`} value={formatMoney(done.kept)} />}
         {done.reason !== 'broken' &&

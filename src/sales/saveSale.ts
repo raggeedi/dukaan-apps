@@ -11,6 +11,10 @@ export type SaleInput = {
   customerId: string | null; // null = walk-in buyer
   paidBy: PaymentMethod;
   cashGiven: number | null; // cash handed over, or the part that came by phone (null = all of it)
+  // Paid together with cash (paidBy is 'cash'): the part that came by mobile
+  // money, in the shop's money. cashGiven is then only the cash.
+  mobileBy?: PaymentMethod | null;
+  mobileAmount?: number;
   // Money the shop already holds for this client (the client demands it).
   // It is used up first, so they pay less now. 0 for walk-ins.
   clientCredit: number;
@@ -44,6 +48,7 @@ export type SaleInput = {
 export async function saveSale(sale: SaleInput) {
   if (sale.lines.length === 0) throw new Error('A sale needs at least one product.');
   const { change, bookChange } = saleMoney(sale);
+  const mobile = sale.mobileBy && sale.mobileAmount ? sale.mobileAmount : null;
 
   const saleId = await db.writeTransaction(async (tx) => {
     if (sale.before) await sale.before(tx);
@@ -51,11 +56,12 @@ export async function saveSale(sale: SaleInput) {
 
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, cash_given, change_given, book_change, staff_id,
-         paid_currency, paid_amount, paid_rate, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+         paid_currency, paid_amount, paid_rate, mobile_by, mobile_amount, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
       [
         saleId, shopId(), sale.customerId, sale.total, sale.paidBy, sale.cashGiven, change, bookChange, currentStaffId(),
         sale.paidCurrency ?? null, sale.paidAmount ?? null, sale.paidRate ?? null,
+        mobile ? sale.mobileBy : null, mobile,
       ],
     );
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backTotal, returnId, returnMoney, type ReturnMoneyInput } from './returnMoney';
+import { backTotal, returnId, returnMoney, type ReturnMoneyInput, splitBack } from './returnMoney';
 
 const back = (r: Partial<ReturnMoneyInput>) =>
   returnMoney({ value: 0, total: 0, owed: 0, usedOwn: 0, balance: 0, before: { value: 0, offBook: 0 }, keep: false, ...r });
@@ -50,4 +50,18 @@ it('two phones make the same id, the second time another one', () => {
   const sale = '4f2a9c11-1b2c-4d3e-8f90-aabbccddffff';
   expect(returnId(sale, 0)).toBe('4f2a9c11-1b2c-8d3e-8f90-aabbccddffff');
   expect(returnId(sale, 1)).toBe('4f2a9c11-1b2c-8d3e-8f90-aabbccdd0000');
+});
+
+describe('giving back a sale paid by mobile money and cash', () => {
+  it('the whole sale: each part the way it came', () => {
+    expect(splitBack(14500, 4500, 10000)).toEqual({ mobile: 10000, cash: 4500 });
+  });
+  it('some items: cash first, the rest by phone', () => {
+    expect(splitBack(3000, 4500, 10000)).toEqual({ mobile: 0, cash: 3000 });
+    expect(splitBack(9000, 4500, 10000)).toEqual({ mobile: 4500, cash: 4500 });
+  });
+  it('never more by phone than came that way: credit paid back since goes in cash', () => {
+    expect(splitBack(14500, 4000, 8000)).toEqual({ mobile: 8000, cash: 6500 });
+    expect(splitBack(5000, -2000, 8000)).toEqual({ mobile: 5000, cash: 0 });
+  });
 });

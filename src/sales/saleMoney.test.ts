@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { USED_CREDIT, bookEntries, saleMoney } from './saleMoney';
+import { USED_CREDIT, bookEntries, saleMoney, paidParts } from './saleMoney';
 
 const walkIn = { customerId: null, clientCredit: 0, keepExtra: true };
 const client = { customerId: 'c1', clientCredit: 0, keepExtra: true };
@@ -70,5 +70,26 @@ describe('the book entries of a sale', () => {
       { amount: 2000, paidBy: USED_CREDIT },
       { amount: -1000, paidBy: null },
     ]);
+  });
+});
+
+describe('mobile money and cash together', () => {
+  const split = { clientCredit: 0, keepExtra: true, total: 14500, paidBy: 'cash' };
+
+  it('gives the change of the cash, on top of what came by phone', () => {
+    expect(saleMoney({ ...split, customerId: null, mobileAmount: 10000, cashGiven: 5000 })).toEqual({ change: 500, kept: 14500, bookChange: 0 });
+  });
+
+  it('puts what neither part covers in the client’s book', () => {
+    expect(saleMoney({ ...split, customerId: 'sarah', mobileAmount: 8000, cashGiven: 4000 })).toEqual({ change: 0, kept: 12000, bookChange: 2500 });
+  });
+
+  it('uses the client’s own money first', () => {
+    expect(saleMoney({ ...split, customerId: 'sarah', clientCredit: 1500, mobileAmount: 8000, cashGiven: 5000 })).toEqual({ change: 0, kept: 13000, bookChange: 1500 });
+  });
+
+  it('says how much came each way, mobile money first', () => {
+    expect(paidParts({ paid_by: 'cash', mobile_by: 'momo', mobile_amount: 8000 }, 12000)).toEqual([{ by: 'momo', amount: 8000 }, { by: 'cash', amount: 4000 }]);
+    expect(paidParts({ paid_by: 'zaad', mobile_by: null, mobile_amount: null }, 500)).toEqual([{ by: 'zaad', amount: 500 }]);
   });
 });

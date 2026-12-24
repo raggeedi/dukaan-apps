@@ -3,10 +3,11 @@ import { tWord } from '../i18n/i18n';
 
 // The buttons to pick how money is paid: Cash, MTN MoMo, EVC Plus, Salaam Bank...
 // Only the ways this shop switched on (More → Money and payments) show.
-export function PayMethodPicker({ value, onPick, style }: { value: string; onPick: (m: PaymentMethod) => void; style?: React.CSSProperties }) {
+// noCash leaves out cash: which mobile money, when the rest is paid in cash.
+export function PayMethodPicker({ value, onPick, style, noCash = false }: { value: string; onPick: (m: PaymentMethod) => void; style?: React.CSSProperties; noCash?: boolean }) {
   return (
     <div className="pay-methods" style={style}>
-      {payMethods().map((m) => (
+      {payMethods().filter((m) => !(noCash && m.id === 'cash')).map((m) => (
         <button
           type="button"
           key={m.id}

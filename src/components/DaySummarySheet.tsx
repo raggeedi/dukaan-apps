@@ -12,7 +12,7 @@ import { useSession } from '../session/SessionContext';
 import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
-import { countsSql, creditSql } from '../sales/saleMoney';
+import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
 import { useCosts } from '../costs/useCosts';
 import { useOpenOrders } from '../restaurant/PayLater';
 
@@ -40,19 +40,19 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   // Money that came in, per method: what was kept from sales plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?
+       ${moneyInSql('datetime(created_at) >= ? AND datetime(created_at) < ?')}
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
-    [start, end, start, end],
+    [start, end, start, end, start, end],
   );
   // Money given back for cancelled sales and items brought back, per method
   // (already taken off in `money` above).
   const { data: backRows } = useQuery<MoneyRow>(
-    `SELECT paid_by, -SUM(total - COALESCE(book_change, 0)) AS amount FROM sales
-     WHERE returns_sale_id IS NOT NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
-     GROUP BY paid_by HAVING SUM(total - COALESCE(book_change, 0)) <> 0`,
-    [start, end],
+    `SELECT paid_by, -SUM(amount) AS amount
+     FROM (${moneyInSql('returns_sale_id IS NOT NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?')})
+     GROUP BY paid_by HAVING SUM(amount) <> 0`,
+    [start, end, start, end],
   );
   const { data: profitRows } = useQuery<{ profit: number }>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit

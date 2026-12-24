@@ -5,7 +5,7 @@ import { useQuery } from '@powersync/react';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { FitMoney } from '../components/FitMoney';
-import { formatMoney } from '../lib/money';
+import { formatMoney, moneyNumber } from '../lib/money';
 import { dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
@@ -14,7 +14,7 @@ import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
-import { countsSql, creditSql, owedSql } from '../sales/saleMoney';
+import { countsSql, creditSql, moneyInSql, owedSql, paidParts } from '../sales/saleMoney';
 import { SaleSheet } from '../sales/SaleSheet';
 import { RETURN_REASONS, reasonShort } from '../sales/returnReasons';
 import { refuseToCancel } from '../sales/saveReturn';
@@ -35,6 +35,15 @@ const PERIODS = [
 const NO_END = '9999-12-31';
 
 type Summary = { count: number; sales: number; credit_given: number };
+// "Cash", or for a sale paid both ways "MTN MoMo 10,000 + Cash 4,500".
+function paidWith(s: { total: number; paid_by: string; mobile_by: string | null; mobile_amount: number | null; book_change: number | null }) {
+  const name = (id: string) => tWord(methodInfo(id)?.label ?? '');
+  if (!s.mobile_by) return name(s.paid_by);
+  return paidParts(s, s.total - (s.book_change ?? 0))
+    .map((p) => `${name(p.by)} ${moneyNumber(Math.abs(p.amount))}`)
+    .join(' + ');
+}
+
 type MoneyRow = { paid_by: string; amount: number };
 type ProfitRow = { profit: number; unknown_qty: number };
 type TopRow = {
@@ -58,6 +67,9 @@ type RecentRow = {
   items: string | null;
   total: number;
   paid_by: string;
+  mobile_by: string | null;
+  mobile_amount: number | null;
+  book_change: number | null;
   created_at: string;
   customer_name: string | null;
   // New credit on this sale (+ the client owes it, − they left extra);
@@ -75,7 +87,7 @@ type RecentRow = {
   asked: number; // 1: a cashier asked to cancel it
 };
 type BackRow = { reason: string; staff_id: string | null; name: string | null; count: number; amount: number };
-type AskRow = { id: string; total: number; paid_by: string; created_at: string; cancel_note: string | null; asker: string | null; customer_name: string | null; items: string | null };
+type AskRow = { id: string; total: number; paid_by: string; mobile_by: string | null; mobile_amount: number | null; book_change: number | null; created_at: string; cancel_note: string | null; asker: string | null; customer_name: string | null; items: string | null };
 
 // How many products of a sale show before "+N more".
 const SHOWN_ITEMS = 2;
@@ -178,12 +190,12 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   //    sales (total minus what went in the book) plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       SELECT paid_by, total - COALESCE(book_change, 0) AS amount FROM sales WHERE datetime(created_at) >= ? AND datetime(created_at) < ?
+       ${moneyInSql('datetime(created_at) >= ? AND datetime(created_at) < ?')}
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries
        WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
-    [start, end, start, end],
+    [start, end, start, end, start, end],
   );
 
   // 3. Profit = (selling price - buying price) x how many, for each item sold.
@@ -234,7 +246,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
 
   // 5c. Sales a cashier asked to cancel, of any day, until the owner answers.
   const { data: asks } = useQuery<AskRow>(
-    `SELECT s.id, s.total, s.paid_by, s.created_at, s.cancel_note, a.name AS asker, c.name AS customer_name,
+    `SELECT s.id, s.total, s.paid_by, s.mobile_by, s.mobile_amount, s.book_change, s.created_at, s.cancel_note, a.name AS asker, c.name AS customer_name,
             (SELECT group_concat(${itemLabelSql()}, ', ') FROM sale_items i JOIN products p ON p.id = i.product_id WHERE i.sale_id = s.id) AS items
      FROM sales s LEFT JOIN staff a ON a.id = s.cancel_asked_by LEFT JOIN customers c ON c.id = s.customer_id
      WHERE s.cancel_asked_at IS NOT NULL AND s.cancel_answer IS NULL
@@ -244,7 +256,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   // 6. The last ten sales (or all sales of a picked day), with the client's name (empty for walk-ins)
   //    and who made the sale.
   const { data: recent } = useQuery<RecentRow>(
-    `SELECT s.id, s.total, s.paid_by, s.created_at, ${owedSql()} AS owed,
+    `SELECT s.id, s.total, s.paid_by, s.mobile_by, s.mobile_amount, s.book_change, s.created_at, ${owedSql()} AS owed,
             c.name AS customer_name, st.name AS staff_name,
             (SELECT group_concat(${itemLabelSql()}, ', ')
              FROM sale_items i JOIN products p ON p.id = i.product_id
@@ -282,7 +294,6 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
   // A restaurant owner sees the profit after costs (the same as on the Profit after costs card).
   const shownProfit = withCosts ? costs.profit : profit.profit;
-  const methodLabel = (id: string) => methodInfo(id);
 
   // Bars by money, so kg products and pieces can be compared.
   const topMax = Math.max(1, ...top.map((row) => row.amount));
@@ -355,7 +366,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                 <span>
                   <strong>{a.items}</strong>
                   <small>
-                    {formatTime(a.created_at)} · {tWord(methodLabel(a.paid_by)?.label ?? '')} · {a.customer_name ?? t('Walk-in')}
+                    {formatTime(a.created_at)} · {paidWith(a)} · {a.customer_name ?? t('Walk-in')}
                   </small>
                   {a.cancel_note && <span className="ask-words">“{a.cancel_note}”</span>}
                 </span>
@@ -542,7 +553,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
               <span>
                 <strong>{r.customer_name ?? t('Walk-in')}</strong>
                 <small>
-                  {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
+                  {formatTime(r.created_at)} · {paidWith(r)}
                   {/* On credit: how much came in then, and how much is owed. */}
                   {owed > 0 && owed < total && (
                     <span className="c-amb part-paid">

@@ -305,6 +305,18 @@ what went wrong, how many times, in which shops, the app version, and the code l
 - **Online shops:** run `supabase/migrations/20270106000000_error_reports.sql` once in the Supabase
   SQL editor. Until then, phones keep their reports and send them after it is run.
 
+## Cash and mobile money on one bill
+
+Checkout → **Cash and mobile money together**: type what came by phone, and the rest is taken in cash.
+
+- Saved on the sale: `paid_by` is `cash`, and `mobile_by` / `mobile_amount` hold the phone part (in the
+  shop's money). Every sum of money by method goes through `moneyInSql` in `src/sales/saleMoney.ts`.
+- The cash part can be in other money (Zaad in dollars, cash in Sh.SL). Change is given in cash only.
+- A sale taken back gives each part back the way it came (cash first when only some items come back), or
+  all in cash: `splitBack` in `src/sales/returnMoney.ts`.
+- **Online shops:** run `supabase/migrations/20270112000000_cash_and_mobile_together.sql` once in the
+  Supabase SQL editor before the new version goes live. PowerSync needs no change.
+
 ## Barcode names shared between shops
 
 When one shop saves a product with a barcode, other shops that scan the same barcode get its **name**
