@@ -14,7 +14,7 @@ import { AdminScreen } from './screens/AdminScreen';
 import { LockedScreen, NewPasswordScreen, WaitingScreen, WelcomeScreen } from './access/AccessScreens';
 import { passwordRecovery } from './sync/supabase';
 import { currentAccess, isAdmin, refreshAccess } from './access/access';
-import { whenStarted } from './sync/account';
+import { checkStillMember, whenStarted } from './sync/account';
 import { t, useLang } from './i18n/i18n';
 import { MenuScreen } from './restaurant/MenuScreen';
 import { setPlateMode } from './lib/units';
@@ -61,7 +61,10 @@ export function App() {
   useEffect(() => {
     whenStarted().then(recheck); // the start-up step asks online once
     const clock = setInterval(recheck, CLOCK_MS);
-    const ask = () => void refreshAccess().then(recheck);
+    const ask = () => {
+      void refreshAccess().then(recheck);
+      void checkStillMember().catch(() => {});
+    };
     const online = setInterval(ask, ONLINE_MS);
     // Back from another app, maybe from fixing the phone's date and time.
     const onShow = () => document.visibilityState === 'visible' && ask();

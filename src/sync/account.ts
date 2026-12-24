@@ -10,6 +10,7 @@ import {
   ensureShopAndOwner,
   isOnlineShop,
   onlineRole,
+  onlineUserId,
 } from '../db/database';
 import { passwordRecovery, supabase } from './supabase';
 import { checkBarcodeNames } from '../lib/barcodeNames';
@@ -76,19 +77,47 @@ async function runSync() {
     // A login with no shop (see NoShopYet): log it out, so the Welcome screen
     // shows again instead of a phone stuck half logged in.
     if (error instanceof NoShopYet || error instanceof KeptPhoneData) await signOutHere();
-    // The owner removed this worker: the shop's data has already left this
-    // phone, so it showed an empty "My Shop". Go back to the Welcome screen
-    // and say why, unless changes still wait to go up (then Log out on the
-    // More tab asks first).
-    if (error instanceof NotMemberAnymore && (await db.getUploadQueueStats()).count === 0) {
-      await clearLogin(t('The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.'));
-    }
+    if (error instanceof NotMemberAnymore) await leaveShop();
     return;
   }
   // A shop waiting for approval keeps its changes on the phone for now.
   // Not awaited: on a slow network connecting can take up to 90 seconds, and
   // the More tab waits for this start-up step before showing the login card.
   if (maySync()) connect().catch(() => {}); // PowerSync keeps retrying
+}
+
+// The owner removed this worker: the shop's data has already left this phone,
+// so it showed an empty "My Shop". Go back to the Welcome screen and say why,
+// unless changes still wait to go up (then Log out on the More tab asks first).
+async function leaveShop() {
+  if ((await db.getUploadQueueStats()).count > 0) return;
+  await clearLogin(t('The shop owner removed this login from the shop. If that is a mistake, ask them to add your email again.'));
+}
+
+// Looks again now and then while the app stays open: a worker who was removed
+// went on selling in an empty shop until the app was opened again, and those
+// sales could never go online.
+export async function checkStillMember() {
+  if (!supabase || onlineRole() !== 'cashier' || !navigator.onLine) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return;
+  try {
+    await refreshRole(data.session.user.id);
+  } catch (error) {
+    if (error instanceof NotMemberAnymore) await leaveShop();
+  }
+}
+
+// "Forgot the PIN?" on the owner's phone: the password of the login on this
+// phone shows it is the owner. (Before, a forgotten owner PIN could not be
+// changed at all: a cashier's screen has no settings and no Log out.)
+export async function isOwnersPassword(password: string): Promise<boolean> {
+  const email = await currentEmail();
+  if (!supabase || !email || onlineRole() !== 'owner') return false;
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error?.message === 'Invalid login credentials') return false;
+  if (error) throw error;
+  return data.user?.id === onlineUserId();
 }
 
 // "Check again" on the waiting and locked screens: ask for the shop's dates,
@@ -217,20 +246,23 @@ export async function setNewPassword(password: string) {
 async function linkShop(userId: string) {
   const { data: login } = await supabase!.auth.getSession();
   const typed = pendingNewShop(login.session?.user.email);
-  const { data: member, error: memberError } = await supabase!
-    .from('shop_members')
-    .select('shop_id')
-    .eq('user_id', userId)
-    .limit(1)
-    .maybeSingle();
+  const { data: members, error: memberError } = await supabase!.from('shop_members').select('shop_id, role').eq('user_id', userId);
   if (memberError) throw memberError;
+  const own = members.find((m) => m.role === 'owner')?.shop_id as string | undefined;
+  const worksIn = members.find((m) => m.role !== 'owner')?.shop_id as string | undefined;
 
   // A worker the owner added (More → Staff) with this email joins that shop.
-  let joinShopId: string | null = member?.shop_id ?? null;
-  if (!joinShopId) {
-    const { data: invited, error: inviteError } = await supabase!.rpc('join_shop_by_invite');
-    if (inviteError) throw inviteError;
-    joinShopId = invited as string | null;
+  // Also when they first made a shop of their own by mistake (sign-up starts
+  // with "Create your shop"): while that one is not approved it is empty, and
+  // they were stuck waiting in it although the owner had added them.
+  let joinShopId: string | null = own ?? worksIn ?? null;
+  if (!own || !(await wasApproved(own))) {
+    if (worksIn) joinShopId = worksIn;
+    else {
+      const { data: invited, error: inviteError } = await supabase!.rpc('join_shop_by_invite');
+      if (inviteError) throw inviteError;
+      joinShopId = (invited as string | null) ?? joinShopId;
+    }
   }
   // Nothing to join and no shop typed on this phone: making an empty "My Shop"
   // here left workers stuck in a shop of their own, waiting for approval.
@@ -306,6 +338,12 @@ async function linkShop(userId: string) {
   // The shop is open: what was typed at sign-up is done with. Left here, it
   // made a second shop later, for a worker who logged in on this phone.
   localStorage.removeItem(NEW_SHOP_KEY);
+}
+
+async function wasApproved(id: string): Promise<boolean> {
+  const { data, error } = await supabase!.rpc('my_shop_access', { p_shop_id: id });
+  if (error) throw error;
+  return !!(data as { approved_at?: string | null } | null)?.approved_at;
 }
 
 // The shop typed at sign-up with this login's email. Another person's login on
