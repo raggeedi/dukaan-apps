@@ -52,5 +52,18 @@ describe('money', () => {
     expect(typedMoney('2.', 'USD')).toBe('2.');
     expect(typedMoney('5.500', 'UGX')).toBe('5500');
     expect(typedMoney('5,500', 'UGX')).toBe('5500');
+    expect(typedMoney('٥٬٥٠٠', 'UGX')).toBe('5500');
+  });
+
+  it('reads a comma as the dot of some phones, or as thousands', () => {
+    const read = (text: string) => toMinor(typedMoney(text, 'USD'), 'USD');
+    expect(read('6,50')).toBe(650);
+    expect(read('6,5')).toBe(650);
+    expect(read('6,')).toBe(600);
+    expect(read('1,250')).toBe(125000);
+    expect(read('1,250.75')).toBe(125075);
+    expect(read('1,250,000')).toBe(125000000);
+    expect(read('٦٫٥٠')).toBe(650);
+    expect(toMinor('6,50', 'UGX')).toBe(650);
   });
 });

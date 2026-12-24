@@ -9,6 +9,7 @@
 // The shop has one main money (prices, totals, reports and the credit book are
 // all in it). It may also take other money at the counter, at a rate the owner
 // types every day (see lib/countries.ts and the checkout).
+import { latinDigits } from './typedNumbers';
 
 // Every money the app knows, with its sign and how many cents it has.
 // `sign` is what goes before the number: "$" for the dollar, a short code for
@@ -76,7 +77,10 @@ export function formatShort(amount: number, code = currency): string {
 // What the owner typed in a money box → the whole number we save.
 // "6.50" in a dollar shop → 650. "5500" in a shilling shop → 5500.
 export function toMinor(text: string, code = currency): number {
-  const n = Number(String(text).replace(/,/g, ''));
+  // One comma with one or two digits after it is the dot of some phones: "6,50"
+  // is 6.50. Any other comma is for thousands: "1,250".
+  const dotted = decimalsOf(code) ? String(text).replace(/^(\d*),(\d{1,2})$/, '$1.$2') : String(text);
+  const n = Number(dotted.replace(/,/g, ''));
   return Number.isFinite(n) ? Math.round(n * scaleOf(code)) : 0;
 }
 
@@ -84,8 +88,10 @@ export function toMinor(text: string, code = currency): number {
 // (A second dot, "2..50", made the whole amount count as 0. In shillings a dot
 // can only be a thousands dot: "5.500" is 5500, not 6.)
 export function typedMoney(text: string, code = currency): string {
-  if (!decimalsOf(code)) return notTooBig(text.replace(/\D/g, ''), code);
-  const [whole, ...rest] = text.replace(/[^\d.]/g, '').split('.');
+  const latin = latinDigits(text);
+  if (!decimalsOf(code)) return notTooBig(latin.replace(/\D/g, ''), code);
+  // (A comma stays as typed: only the digits after it say what it is, see toMinor.)
+  const [whole, ...rest] = latin.replace(/[^\d.,]/g, '').split('.');
   return notTooBig(rest.length ? `${whole}.${rest.join('')}` : whole, code);
 }
 

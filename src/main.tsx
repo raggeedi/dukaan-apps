@@ -28,6 +28,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { reloadWhenQuiet, setRegistration } from './lib/appUpdate';
 import { startBarcodeNames } from './lib/barcodeNames';
 import { startScanGuard } from './lib/scanGuard';
+import { startTypedNumbers } from './lib/typedNumbers';
 import { startNumberWheelGuard } from './lib/numberWheel';
 import { reportError, startErrorReports } from './lib/errorReports';
 
@@ -77,6 +78,7 @@ async function start() {
   startSync();
   startBarcodeNames(); // names other shops gave to barcodes
   startScanGuard(); // a USB scan never lands in a price box
+  startTypedNumbers(); // a comma or Arabic digits in a number box
   startNumberWheelGuard(); // the mouse wheel never changes a price
 
   // 3. Fill an empty app with demo data, unless the owner cleared it

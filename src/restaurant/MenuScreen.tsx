@@ -11,7 +11,7 @@ import { useBusy } from '../lib/useBusy';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
 import { isMeasured } from '../lib/units';
 import { archiveProduct } from '../stock/stockActions';
-import { fromMinor, moneyInputMode, moneyNumber, toMinor } from '../lib/money';
+import { fromMinor, moneyInputMode, moneyNumber, toMinor, typedMoney } from '../lib/money';
 
 // Dish groups offered on the form. Groups already used show too.
 export const RESTAURANT_CATEGORIES = ['Rice & meat', 'Breakfast', 'Snacks', 'Drinks', 'Other'];
@@ -174,7 +174,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         </small>
         <label>
           {plate ? t('Price of a full plate') : t('Price')} *
-          <input inputMode={moneyInputMode()} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} />
+          <input inputMode={moneyInputMode()} value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
         </label>
         <label>
           {t('Group')}
