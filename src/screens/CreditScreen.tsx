@@ -90,22 +90,25 @@ export function CreditScreen() {
               <strong>{c.name}</strong>
               <span>{c.phone ?? t('No phone')}</span>
             </span>
-            <BalanceTag balance={c.balance} />
-            {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
-                stopPropagation: tapping it does not also open the client's page. */}
-            {c.balance > 0 && c.phone && (
-              <span
-                role="button"
-                className="whatsapp-mini"
-                aria-label={t('Send {name} a reminder on WhatsApp', { name: c.name ?? '' })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sendCreditReminder(c.id);
-                }}
-              >
-                <WhatsAppIcon size={20} />
-              </span>
-            )}
+            {/* Together: on a small phone both go under a long name. */}
+            <span className="row-end">
+              <BalanceTag balance={c.balance} />
+              {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
+                  stopPropagation: tapping it does not also open the client's page. */}
+              {c.balance > 0 && c.phone && (
+                <span
+                  role="button"
+                  className="whatsapp-mini"
+                  aria-label={t('Send {name} a reminder on WhatsApp', { name: c.name ?? '' })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sendCreditReminder(c.id);
+                  }}
+                >
+                  <WhatsAppIcon size={20} />
+                </span>
+              )}
+            </span>
           </button>
         ))}
       </div>

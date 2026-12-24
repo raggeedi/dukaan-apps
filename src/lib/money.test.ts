@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convert, formatMoney, formatShort, fromMinor, setCurrency, toMinor } from './money';
+import { convert, formatMoney, formatShort, fromMinor, setCurrency, toMinor, typedMoney } from './money';
 
 describe('money', () => {
   it('shows shillings without cents and dollars with cents', () => {
@@ -35,5 +35,13 @@ describe('money', () => {
     setCurrency('USD');
     expect(formatShort(650)).toBe('$6.50');
     expect(formatShort(18600)).toBe('$186');
+  });
+
+  it('keeps what is typed in a money box a number', () => {
+    expect(typedMoney('2..50', 'USD')).toBe('2.50');
+    expect(typedMoney('1.2.5', 'USD')).toBe('1.25');
+    expect(typedMoney('2.', 'USD')).toBe('2.');
+    expect(typedMoney('5.500', 'UGX')).toBe('5500');
+    expect(typedMoney('5,500', 'UGX')).toBe('5500');
   });
 });

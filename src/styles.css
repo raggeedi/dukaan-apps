@@ -344,7 +344,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .kpi { background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
 .kpi small { display: block; color: var(--mute); font-size: 12px; font-weight: 600; }
-.kpi strong { display: block; font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi strong { display: block; font-size: clamp(18px, 6vw, 22px); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi em { display: block; font-style: normal; font-size: 12px; font-weight: 700; margin-top: 2px; color: var(--mute); }
 .kpi.profit strong, .c-pos { color: var(--pos); }
 .kpi.credit strong, .c-amb { color: var(--amber); }
@@ -1189,3 +1189,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ask-words { margin-top: 4px; font-size: 14px; }
 .ask-note { background: #fffbeb; border: 2px solid #fcd34d; border-radius: 16px; padding: 10px 14px; margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .card-title.split { display: flex; justify-content: space-between; gap: 10px; }
+
+/* ---- Long names on small phones ----
+   One long word ("WashingPowderExtraLarge") made the whole page wider than the
+   phone, so it slid sideways and the tabs were out of reach. Long names break
+   onto a new line. Where an amount or buttons stand beside the name and there
+   is no room for both, they go on the line below. */
+body { overflow-wrap: break-word; }
+.product-name, .toast, .buy-row-text, .history-row span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.stock-row { flex-wrap: wrap; }
+.stock-row-text { flex: 1 1 60px; min-width: min-content; max-width: calc(100% - 60px); }
+.row-end { display: flex; align-items: center; gap: 12px; flex: none; }
+.row-end, .stock-count { margin-left: auto; }
+.sheet-header { gap: 10px; }
+.sheet-header > .link-button { flex: none; }
+.sheet-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.sheet-header:has(.header-actions) { flex-wrap: wrap; }
+.sheet-header:has(.header-actions) h2 { flex: 1 1 110px; min-width: min-content; max-width: 100%; overflow-wrap: break-word; }
+.header-actions { margin-left: auto; }
+.with-pic .product-emoji, .buy-row button { flex: none; }
+.change-box { gap: 4px 10px; flex-wrap: wrap; }
+.change-box > strong { margin-left: auto; }
