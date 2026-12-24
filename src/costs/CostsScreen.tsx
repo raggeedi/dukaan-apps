@@ -23,7 +23,7 @@ const NO_END = '9999-12-31';
 
 // How a cost was paid: "Cash", "MTN MoMo" ... or "Not paid yet" (an older version).
 export const paidFromText = (paidBy: string | null) =>
-  paidBy === 'owed' ? t('Not paid yet: we owe them') : tWord(methodInfo(paidBy ?? 'cash')?.label ?? paidBy ?? '');
+  paidBy === 'owed' ? t('Not paid yet: they demand it from us') : tWord(methodInfo(paidBy ?? 'cash')?.label ?? paidBy ?? '');
 
 // Report → See all costs (owner only). Two tabs:
 //   Daily: the costs of today (or 7 days, 30 days, a day picked on the

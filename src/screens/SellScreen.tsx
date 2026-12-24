@@ -24,7 +24,7 @@ import { db, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
-import { isMeasured, onHandSql } from '../lib/units';
+import { ON_HAND, STOCK_JOIN, isMeasured, onHandSql } from '../lib/units';
 import { currentAccess } from '../access/access';
 import { t, tn, tWord } from '../i18n/i18n';
 import { addMissingDemoPhotos, swapReplacedPhotos, todayKey } from '../restaurant/restaurantActions';
@@ -115,8 +115,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // The "?" marks are filled in, in order, from the list after the SQL.
   // on_hand (how many are left) is the sum of the product's stock moves.
   const { data: products, isLoading } = useQuery<SellProduct>(
-    `SELECT p.*, ${onHandSql('(SELECT SUM(qty_change) FROM stock_moves m WHERE m.product_id = p.id)')} AS on_hand
-     FROM products p
+    `SELECT p.*, ${ON_HAND} AS on_hand
+     FROM products p ${STOCK_JOIN}
      WHERE (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR p.barcode IN (?, ?, ?, ?))
        AND (? = 'All' OR p.category = ?)
        AND p.archived_at IS NULL
@@ -138,10 +138,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     [todayStart, todayStart, todayStart, todayStart],
   );
   const { data: lowRows } = useQuery<{ low: number }>(
-    `SELECT COUNT(*) AS low FROM (
-       SELECT p.id FROM products p LEFT JOIN stock_moves m ON m.product_id = p.id
-       WHERE p.archived_at IS NULL
-       GROUP BY p.id HAVING ${onHandSql('SUM(m.qty_change)')} <= COALESCE(p.low_stock_at, 0))`,
+    `SELECT COUNT(*) AS low FROM products p ${STOCK_JOIN}
+     WHERE p.archived_at IS NULL AND ${ON_HAND} <= COALESCE(p.low_stock_at, 0)`,
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
   const lowCount = lowRows[0]?.low ?? 0;
@@ -479,7 +477,8 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         ))}
         {/* Owner only: a tile at the end of the grid to add a new product.
             (A restaurant adds dishes on the Menu tab.) */}
-        {isOwner && !restaurant && (
+        {/* (Not while loading: a tap meant for the first product would open the form.) */}
+        {isOwner && !restaurant && !isLoading && (
           <button className="product-card add-tile" onClick={() => setAdding(true)}>
             <span className="product-emoji">＋</span>
             <span className="product-name">{t('New product')}</span>

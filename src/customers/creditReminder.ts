@@ -6,6 +6,7 @@ import { formatDay, parseDbTime } from '../lib/dates';
 import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
 import { KEPT_MONEY, USED_CREDIT } from '../sales/saleMoney';
+import { reasonShort } from '../sales/returnReasons';
 
 // One line of a client's credit history, with what they bought when it was a sale.
 export type HistoryEntry = {
@@ -22,6 +23,7 @@ export type HistoryEntry = {
   // A sale cancelled, or items brought back (bill and paid_then are below zero):
   returns: string | null; // the sale it takes back
   return_all: number | null; // 1: nothing of that sale is left
+  return_reason: string | null; // 'mistake', 'returned' or 'broken'
 };
 
 // The query for that history, newest first. Used by the client page too.
@@ -30,7 +32,7 @@ export type HistoryEntry = {
 export const historySql = () => `
   SELECT e.id, e.amount, e.paid_by, e.sale_id, e.created_at,
          s.total AS bill, s.total - COALESCE(s.book_change, 0) AS paid_then, s.paid_by AS sale_paid_by,
-         s.returns_sale_id AS returns, s.return_all,
+         s.returns_sale_id AS returns, s.return_all, s.return_reason,
          (SELECT group_concat(${itemLabelSql()}, ', ')
           FROM sale_items i JOIN products p ON p.id = i.product_id
           WHERE i.sale_id = e.sale_id) AS items
@@ -89,7 +91,7 @@ export function entryLabel(e: HistoryEntry) {
   if (!e.sale_id && e.amount > 0) return `${t('Given back')} · ${methodName(e.paid_by)}`;
   if (!e.sale_id) return `${t('Paid')} · ${methodName(e.paid_by)}`;
   if (isKeptMoney(e)) return t('Kept for next time');
-  if (e.returns) return e.return_all ? t('Sale cancelled') : t('Brought back');
+  if (e.returns) return e.return_all ? t('Sale cancelled') : reasonShort(e.return_reason);
   if (isUsedCredit(e)) return t('Used the money they left');
   return e.amount > 0 ? t('Bought on credit') : t('Paid extra on a sale');
 }
@@ -128,6 +130,7 @@ export function reminderText(shopName: string, clientName: string, balance: numb
       if (!e.sale_id && e.amount > 0) lines.push(t('We gave you back {money} ({method})', { money, method: methodName(e.paid_by) }));
       else if (!e.sale_id) lines.push(t('You paid {money} ({method})', { money, method: methodName(e.paid_by) }));
       else if (isKeptMoney(e)) lines.push(`↩️ ${bought}${t('we keep {money} for you', { money })}`);
+      else if (e.returns && e.return_reason === 'mistake') lines.push(`↩️ ${bought}${t('written by mistake, {money} less to pay', { money })}`);
       else if (e.returns) lines.push(`↩️ ${bought}${t('brought back, {money} less to pay', { money })}`);
       else if (isUsedCredit(e)) lines.push(bought + t('paid with {money} you left with us', { money }));
       else if (e.amount > 0 && partPaidText(e)) lines.push(e.items ? `${e.items}\n${partPaidText(e)}` : partPaidText(e));

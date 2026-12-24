@@ -152,7 +152,8 @@ const credit_entries = new Table(
     staff_id: column.text,
     created_at: column.text,
   },
-  { indexes: { customer: ['customer_id'] } },
+  // (sale: the Report looks up the credit of every sale.)
+  { indexes: { customer: ['customer_id'], sale: ['sale_id'] } },
 );
 
 // The shop itself: its name and money. There is one row for now.

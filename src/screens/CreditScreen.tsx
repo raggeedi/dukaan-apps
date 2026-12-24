@@ -21,10 +21,9 @@ export function CreditScreen() {
 
   // Balance = the sum of every book entry for that client.
   const { data: clients, isLoading } = useQuery<CustomerWithBalance>(
-    `SELECT c.*, COALESCE(SUM(e.amount), 0) AS balance
+    `SELECT c.*, COALESCE(e.amount, 0) AS balance
      FROM customers c
-     LEFT JOIN credit_entries e ON e.customer_id = c.id
-     GROUP BY c.id
+     LEFT JOIN (SELECT customer_id, SUM(amount) AS amount FROM credit_entries GROUP BY customer_id) e ON e.customer_id = c.id
      ORDER BY balance DESC, c.name`,
   );
 

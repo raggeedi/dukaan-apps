@@ -6,7 +6,7 @@ import { Money } from '../components/MoneySign';
 import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
 import { ProductForm } from '../components/ProductForm';
-import { isMeasured, lineTotal, measureText, onHandSql, stockText, unitWord } from '../lib/units';
+import { ON_HAND, STOCK_JOIN, isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 import { foodName, foodNameSql } from '../lib/foodNames';
 import { sameBarcodes } from '../lib/barcodeNames';
@@ -22,17 +22,16 @@ export function StockScreen() {
   const [editing, setEditing] = useState<ProductWithStock | null>(null);
 
   // Stock on hand = the sum of every stock move for that product.
-  // LEFT JOIN keeps products that have no moves yet (they get 0).
+  // Products that have no moves yet get 0.
   // Because useQuery watches both tables, the numbers change by themselves
   // after a sale on the Sell screen or a restock here.
   // `hit`: found by the search box. The totals on top count every product.
   const { data: products, isLoading } = useQuery<ProductWithStock & { hit: number }>(
-    `SELECT p.*, ${onHandSql('SUM(m.qty_change)')} AS on_hand,
+    `SELECT p.*, ${ON_HAND} AS on_hand,
             (p.name LIKE ? OR ${foodNameSql('p.name')} LIKE ? OR (? != '' AND COALESCE(p.barcode, '') IN (?, ?, ?, ?))) AS hit
      FROM products p
-     LEFT JOIN stock_moves m ON m.product_id = p.id
+     ${STOCK_JOIN}
      WHERE p.archived_at IS NULL
-     GROUP BY p.id
      ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
     [`%${search}%`, `%${search}%`, search.trim(), ...sameBarcodes(search)],
   );

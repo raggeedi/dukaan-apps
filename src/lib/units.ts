@@ -41,6 +41,12 @@ export const roundQty = (qty: number) => Math.round(qty * 10000) / 10000;
 // is "None left", not "Only 0 kg left".
 export const onHandSql = (sum: string) => `ROUND(COALESCE(${sum}, 0), 3)`;
 
+// SQL for a list of products AS p with their stock: join this and read ON_HAND.
+// All moves are added up once. Joined to every move instead, a shop with half
+// a year of sales waited 20 seconds for Sell and Stock.
+export const STOCK_JOIN = 'LEFT JOIN (SELECT product_id, SUM(qty_change) AS qty FROM stock_moves GROUP BY product_id) stock ON stock.product_id = p.id';
+export const ON_HAND = onHandSql('stock.qty');
+
 // More than what is in stock, as far as the screens show?
 export const moreThan = (qty: number, onHand: number) => Number(qty.toFixed(3)) > Number(onHand.toFixed(3));
 

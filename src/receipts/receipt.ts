@@ -39,6 +39,7 @@ export type Receipt = {
 export type ReceiptBack = {
   time: Date;
   lines: { name: string; qty: string; measured: boolean; total: number }[];
+  mistake?: boolean; // written by mistake: nobody brought anything back
   given: string; // "UGX 9,000", empty when no money was given back
   method: string;
   offBook: number; // taken off what the client owed
@@ -142,7 +143,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
 async function loadBack(saleId: string) {
   const rows = await db.getAll<{
     id: string; total: number; book_change: number | null; return_all: number | null; paid_by: string | null;
-    paid_currency: string | null; paid_amount: number | null; created_at: string; off_book: number;
+    paid_currency: string | null; paid_amount: number | null; created_at: string; off_book: number; return_reason: string | null;
   }>(
     `SELECT r.*, COALESCE(-(SELECT SUM(amount) FROM credit_entries e WHERE e.sale_id = r.id AND e.paid_by IS NULL), 0) AS off_book
      FROM sales r WHERE r.returns_sale_id = ? ORDER BY julianday(r.created_at)`,
@@ -158,6 +159,7 @@ async function loadBack(saleId: string) {
     const given = (r.book_change ?? 0) - r.total;
     back.push({
       time: dbTime(r.created_at),
+      mistake: r.return_reason === 'mistake',
       lines: items.map(receiptLine),
       given: given <= 0 ? '' : r.paid_currency && r.paid_amount ? formatMoney(-r.paid_amount, r.paid_currency) : formatMoney(given),
       method: tWord(methodInfo(r.paid_by)?.label ?? 'Cash'),
@@ -243,6 +245,10 @@ const two = (n: number) => String(n).padStart(2, '0');
 export const receiptDate = (d: Date) =>
   `${two(d.getDate())}/${two(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${two(d.getHours())}:${two(d.getMinutes())}`;
 
+// Over items taken off the sale: the customer brought them back, or they were
+// written by mistake.
+const backTitle = (b: ReceiptBack) => (b.mistake ? t('Wrong sale') : t('Brought back'));
+
 export function receiptRows(r: Receipt): Row[] {
   const rows: Row[] = [{ kind: 'title', text: r.shopName }];
   if (r.phone) rows.push({ kind: 'center', text: r.phone });
@@ -284,7 +290,7 @@ export function receiptRows(r: Receipt): Row[] {
     // Cancelled at once: the items above say what it was.
     const allAtOnce = r.cancelled && r.back!.length === 1;
     if (!allAtOnce) {
-      rows.push({ kind: 'pair', left: t('Brought back').toUpperCase(), right: receiptDate(b.time), bold: true });
+      rows.push({ kind: 'pair', left: backTitle(b).toUpperCase(), right: receiptDate(b.time), bold: true });
       for (const l of b.lines) rows.push({ kind: 'pair', left: `  ${l.qty}${l.measured ? '' : ' x'} ${l.name}`, right: money(-l.total, null, false) });
     }
     if (allAtOnce) {
@@ -339,7 +345,7 @@ export function receiptMessage(r: Receipt): string {
   if (r.bookChange > 0) out.push(`${t('Still to pay')}: ${money(r.bookChange)}`);
   if (r.bookChange < 0) out.push(`${t('Left with the shop')}: ${money(-r.bookChange)}`);
   for (const b of r.back ?? []) {
-    out.push('', r.cancelled && r.back!.length === 1 ? `❌ *${t('Cancelled').toUpperCase()}* · ${receiptDate(b.time)}` : `↩️ *${t('Brought back')}* · ${receiptDate(b.time)}`);
+    out.push('', r.cancelled && r.back!.length === 1 ? `❌ *${t('Cancelled').toUpperCase()}* · ${receiptDate(b.time)}` : `↩️ *${backTitle(b)}* · ${receiptDate(b.time)}`);
     if (!(r.cancelled && r.back!.length === 1)) for (const l of b.lines) out.push(`${l.measured ? `${l.qty} ` : `${l.qty}× `}${l.name}  ${money(-l.total)}`);
     if (b.offBook > 0) out.push(`${t('Taken off the credit')}: ${money(b.offBook)}`);
     if (b.kept > 0) out.push(`${t('Left with the shop')}: ${money(b.kept)}`);
