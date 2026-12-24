@@ -97,7 +97,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
 
   const askCount: Text = product.unit === 'kg' ? 'Weighed what is left?' : measured ? 'Measured what is left?' : 'Counted the shelf?';
   const countHint: Text =
-    product.unit === 'kg' ? 'Weight in kg' : product.unit === 'metre' ? 'Metres left' : product.unit === 'yard' ? 'Yards left' : 'Real count';
+    product.unit === 'kg' ? 'Weight in kg' : product.unit === 'metre' ? 'Metres left' : product.unit === 'yard' ? 'Yards left' : product.unit === 'litre' ? 'Litres left' : 'Real count';
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>

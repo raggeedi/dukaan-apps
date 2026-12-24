@@ -77,7 +77,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/settings/settingsActions.ts` | Every write from the More tab: save shop, add/remove staff, set PIN, clear demo data. |
 | `src/lib/pin.ts` | Turns a PIN into a scrambled code (hash) so the real PIN is never saved. |
 | `src/components/BarcodeScanner.tsx` | The camera panel that reads a barcode (uses the ZXing library, works offline). Has a box to type the numbers if the camera can't read it. |
-| `src/lib/meat.ts` | Meat shops: the ready list (cuts, chicken, fish) and how the app knows a shop sells meat (its categories). Add a cut here, with its picture in `shopPhotos.ts`. |
+| `src/lib/meat.ts` | Meat shops: the ready list (cuts, chicken, fish, milk) and how the app knows a shop sells meat (its categories). Add a cut here, with its picture in `shopPhotos.ts`. |
 | `src/meat/StartList.tsx` | An empty shop's Sell screen: "What do you sell?", and a meat shop's ready list, where the owner only types prices. |
 | `src/i18n/i18n.ts` | Languages (English / Somali). `t('Sales today')` shows the text in the phone's language; the choice is saved on each phone. |
 | `src/i18n/so.ts` | The Somali words, one line per English sentence. Fix a Somali word here. |

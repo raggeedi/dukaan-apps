@@ -52,10 +52,10 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await expect(page.locator('.name-row button').first()).toContainText('Beef with bone');
   await page.screenshot({ path: 'test-results/meat-5-new.png' });
   // Nothing that doesn't fit meat: no yards, barcodes, other categories or pictures.
-  await expect(page.locator('.unit-grid button')).toHaveText(['Piece', 'Kg']);
+  await expect(page.locator('.unit-grid button')).toHaveText(['Piece', 'Kg', 'Litre']);
   await expect(page.locator('.form .scan-button')).toHaveCount(0);
   await page.locator('.select-like').click();
-  await expect(page.locator('.cat-grid button')).toHaveCount(5);
+  await expect(page.locator('.cat-grid button')).toHaveCount(6);
   await page.locator('.sheet-backdrop.top .link-button').click();
   await page.locator('.pic-row').click();
   await expect(page.locator('.sheet-backdrop.top h3')).toHaveText(['Meat & fish']);
@@ -78,6 +78,33 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await expect(page.locator('.scan-button')).toHaveCount(0);
   await expect(product(page, 'Beef mince')).toContainText('/ kg');
   await expect(product(page, 'Beef mince')).toContainText('12.5 kg in stock');
+  expect(errors).toEqual([]);
+});
+
+test('a meat shop sells milk by the litre', async ({ page }) => {
+  const errors = await newShop(page);
+  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByLabel('Price of Camel milk').fill('6000');
+  await page.locator('.ready-save button').click();
+  await expect(product(page, 'Camel milk')).toContainText('6,000 / L');
+  await product(page, 'Camel milk').click();
+  await expect(page.getByText('or type the litres')).toBeVisible();
+  await page.getByRole('button', { name: /^1½ L/ }).click();
+  await expect(page.locator('.sheet .primary-button')).toHaveText('Add 1½ L · UGX 9,000');
+  await page.locator('.sheet .primary-button').click();
+  await page.locator('.cart-bar').click();
+  await page.locator('.sheet .primary-button').click();
+  await page.getByRole('button', { name: 'Exact' }).click();
+  await page.getByRole('button', { name: /^Confirm/ }).click();
+  await tab(page, 'Report');
+  await expect(page.locator('.screen')).toContainText('1½ L Camel milk');
+
+  // A new milk product takes one tap, by the litre.
+  await tab(page, 'Stock');
+  await page.locator('.add-product-bar').click();
+  await page.locator('.name-row button', { hasText: 'Cow milk' }).click();
+  await expect(page.locator('.unit-grid button.active')).toHaveText('Litre');
+  await expect(page.locator('.select-like')).toContainText('Milk');
   expect(errors).toEqual([]);
 });
 

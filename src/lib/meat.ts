@@ -53,6 +53,10 @@ export const MEAT_KINDS: MeatKind[] = [
     ['duck-meat', 'Duck meat'],
     ['turkey-meat', 'Turkey meat'],
   ]),
+  ...kinds('Milk', [
+    ['camel-milk', 'Camel milk', 'litre'],
+    ['cow-milk', 'Cow milk', 'litre'],
+  ]),
 ];
 
 export const MEAT_CATEGORIES = [...new Set(MEAT_KINDS.map((k) => k.category))];
@@ -66,7 +70,10 @@ export const meatKind = (id: string) => byId.get(id);
 //
 // What a meat shop never uses is left out there: yards and metres, barcodes,
 // sacks, and the categories and pictures of other shops. Other shops keep it all.
-export const isMeatShop = () => MEAT_CATEGORIES.every((c) => shopCategories().includes(c)) || savedSells() === 'meat';
+// Only these three are looked for, so a group added to the list later doesn't
+// make older meat shops look like other shops.
+const MARKS = ['Beef', 'Goat', 'Chicken'];
+export const isMeatShop = () => MARKS.every((c) => shopCategories().includes(c)) || savedSells() === 'meat';
 
 // Somali and English names, so the products follow the phone's language (foodNames.ts).
 export const MEAT_NAMES = MEAT_KINDS.map((k): [so: string, en: string] => [SO[k.label], k.label]);

@@ -15,7 +15,7 @@ const products = new Table({
   // For a product sold by weight it is the price of 1 kg.
   price: column.integer,
   // 'piece' (bread, soap), 'kg' (maize, rice by weight), 'metre' (cloth)
-  // or 'yard' (carpet off the roll). Empty for old products: by the piece.
+  // 'yard' (carpet off the roll) or 'litre' (milk). Empty for old products: by the piece.
   unit: column.text,
   // Buying price: what the shop pays for one. Optional, used for profit.
   cost_price: column.integer,

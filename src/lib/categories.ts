@@ -22,7 +22,7 @@ export const CATEGORIES = [
 ];
 
 // A meat shop's own groups (lib/meat.ts): in no other shop's list, so only their picture is here.
-const MEAT_EMOJI: Record<string, string> = { Beef: '🐄', Goat: '🐐', Camel: '🐪', Chicken: '🐔', 'Fish & other': '🐟' };
+const MEAT_EMOJI: Record<string, string> = { Beef: '🐄', Goat: '🐐', Camel: '🐪', Chicken: '🐔', 'Fish & other': '🐟', Milk: '🥛' };
 
 const byId = (id: string) => CATEGORIES.find((c) => c.id === id);
 

@@ -11,7 +11,7 @@ import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
 import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeNames';
 import { onScan } from '../lib/scanGuard';
-import { asksCompany, asksSize, categoryOf, firstKinds, nameInMyLanguage, readName, usualUnit, writeName } from '../lib/productNames';
+import { categoryOf, firstKinds, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
 import { isMeatShop } from '../lib/meat';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
@@ -32,11 +32,11 @@ type Props = {
 };
 
 // The words for each unit, on the "Sold by" buttons and the price labels.
-const UNIT_LABEL: Record<Unit, Text> = { piece: 'Piece', kg: 'Kg', metre: 'Metre', yard: 'Yard' };
-const PRICE_LABEL: Record<Unit, Text> = { piece: 'Selling price', kg: 'Price for 1 kg', metre: 'Price for 1 metre', yard: 'Price for 1 yard' };
-const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying price / kg', metre: 'Buying price / metre', yard: 'Buying price / yard' };
-const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet' };
-const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard' };
+const UNIT_LABEL: Record<Unit, Text> = { piece: 'Piece', kg: 'Kg', metre: 'Metre', yard: 'Yard', litre: 'Litre' };
+const PRICE_LABEL: Record<Unit, Text> = { piece: 'Selling price', kg: 'Price for 1 kg', metre: 'Price for 1 metre', yard: 'Price for 1 yard', litre: 'Price for 1 litre' };
+const COST_LABEL: Record<Unit, Text> = { piece: 'Buying price', kg: 'Buying price / kg', metre: 'Buying price / metre', yard: 'Buying price / yard', litre: 'Buying price / litre' };
+const NAME_HINT: Record<Unit, Text> = { piece: 'e.g. Rice 1kg packet', kg: 'e.g. Rice', metre: 'e.g. Curtain cloth', yard: 'e.g. Turkish carpet', litre: 'e.g. Camel milk' };
+const UNIT_SHORT: Record<Unit, string> = { piece: '', kg: 'kg', metre: 'm', yard: 'yard', litre: 'L' };
 
 // On a computer the cursor starts in the name box. On a phone that would open
 // the keyboard on top of the things to tap.
@@ -49,8 +49,10 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
-  // A meat shop has no yards or barcodes, unless this product already uses one.
-  const units = meatShop ? UNITS.filter((u) => u === 'kg' || u === 'piece' || u === product?.unit) : UNITS;
+  // A meat shop has no yards or barcodes, and other shops no litres, unless
+  // this product already uses one.
+  const notHere: Unit[] = meatShop ? ['metre', 'yard'] : ['litre'];
+  const units = UNITS.filter((u) => !notHere.includes(u) || u === product?.unit);
   const showBarcode = !meatShop || !!product?.barcode || initialBarcode !== '';
   // Each box on the form has its own piece of state.
   const [name, setName] = useState(product?.name ?? '');
@@ -122,7 +124,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
   // A thing with no company and no size to choose is done in one tap.
   function tapKind(kind: string) {
-    if (kind && !asksCompany(kind) && !asksSize(kind)) return gotName({ kind, unit: usualUnit(kind), name: writeName({ kind, company: '', size: '' }) });
+    if (kind && oneTap(kind)) return gotName({ kind, unit: usualUnit(kind), name: writeName({ kind, company: '', size: '' }) });
     setNameKind(kind);
     setPicking('name');
   }
@@ -271,7 +273,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         )}
         <label>
           {t('Sold by')}
-          <div className={units.length === 2 ? 'unit-grid two' : 'unit-grid'}>
+          <div className="unit-grid" style={{ gridTemplateColumns: `repeat(${Math.min(units.length, 4)}, minmax(0, 1fr))` }}>
             {units.map((u) => (
               <button type="button" key={u} className={unit === u ? 'active' : ''} onClick={() => setUnit(u)}>
                 {t(UNIT_LABEL[u])}

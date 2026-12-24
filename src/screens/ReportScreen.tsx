@@ -8,7 +8,7 @@ import { formatMoney, formatShort } from '../lib/money';
 import { dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
-import { itemLabelSql, qtyNice } from '../lib/units';
+import { itemLabelSql, MEASURED_SQL, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
@@ -189,8 +189,8 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   //    Items without a buying price are left out and counted separately.
   const { data: profitRows } = useQuery<ProfitRow>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
-            -- items without a buying price: pieces one by one, a kg / metre / yard line counts as 1
-            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN (CASE WHEN i.qty < 0 THEN -1 ELSE 1 END) ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
+            -- items without a buying price: pieces one by one, a kg / metre / yard / litre line counts as 1
+            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ${MEASURED_SQL} THEN (CASE WHEN i.qty < 0 THEN -1 ELSE 1 END) ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
      FROM sale_items i JOIN sales s ON s.id = i.sale_id
      LEFT JOIN products p ON p.id = i.product_id
      WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,

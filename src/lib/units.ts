@@ -6,17 +6,21 @@ import { foodNameSql } from './foodNames';
 //   'kg'    maize, rice, flour by weight
 //   'metre' cloth, cable, pipe by length
 //   'yard'  carpet off the roll, cloth (1 yard is about 0.91 m)
-// kg, metre and yard are "measured": the price is for 1 kg / 1 metre / 1 yard,
+//   'litre' fresh milk (offered in meat shops only)
+// All but the piece are "measured": the price is for 1 kg / 1 metre / 1 yard / 1 litre,
 // and stock and quantities can be fractions: 0.25 kg, ½ yard, 24.5 m.
 //
 // A restaurant uses 'kg' for food sold by the plate: rice, pasta and meat can
 // be ¼, ½ or ¾ of a plate. There every screen says "plate" instead of "kg".
 
-export type Unit = 'piece' | 'kg' | 'metre' | 'yard';
-export const UNITS: Unit[] = ['piece', 'kg', 'metre', 'yard'];
+export type Unit = 'piece' | 'kg' | 'metre' | 'yard' | 'litre';
+export const UNITS: Unit[] = ['piece', 'kg', 'metre', 'yard', 'litre'];
+const MEASURED: string[] = UNITS.filter((u) => u !== 'piece');
+// The same for SQL: p.unit IN ${MEASURED_SQL}
+export const MEASURED_SQL = `(${MEASURED.map((u) => `'${u}'`).join(', ')})`;
 
-// Sold in fractions (kg, metre, yard)? Old products have no unit: pieces.
-export const isMeasuredUnit = (unit: string | null | undefined) => unit === 'kg' || unit === 'metre' || unit === 'yard';
+// Sold in fractions (kg, metre, yard, litre)? Old products have no unit: pieces.
+export const isMeasuredUnit = (unit: string | null | undefined) => !!unit && MEASURED.includes(unit);
 export const isMeasured = (p: { unit?: string | null }) => isMeasuredUnit(p.unit);
 
 // Set once by the app: is this business a restaurant? Then 'kg' reads "plate".
@@ -26,9 +30,10 @@ export function setPlateMode(on: boolean) {
 }
 export const isPlateMode = () => plates;
 
-// The word after a quantity: "kg", "m", "yard"/"yards", or "plate" in a restaurant.
+// The word after a quantity: "kg", "m", "L", "yard"/"yards", or "plate" in a restaurant.
 export function unitWord(qty = 1, unit: string | null | undefined = 'kg') {
   if (unit === 'metre') return 'm';
+  if (unit === 'litre') return 'L';
   if (unit === 'yard') return qty > 1 ? t('yards') : t('yard');
   return plates ? (qty > 1 ? t('plates') : t('plate')) : 'kg';
 }
@@ -108,8 +113,8 @@ const unitWordSql = (unit: string) =>
 // (Items brought back are saved below zero; they read the same.)
 export const itemLabelSql = () => itemLabel().replaceAll('i.qty', 'abs(i.qty)');
 const itemLabel = () =>
-  `(CASE WHEN p.unit IN ('kg', 'metre', 'yard') THEN ${NICE_QTY_SQL} || ' ' ||
-           (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' ELSE ${unitWordSql('yard')} END) || ' '
+  `(CASE WHEN p.unit IN ${MEASURED_SQL} THEN ${NICE_QTY_SQL} || ' ' ||
+           (CASE p.unit WHEN 'kg' THEN ${unitWordSql('kg')} WHEN 'metre' THEN 'm' WHEN 'litre' THEN 'L' ELSE ${unitWordSql('yard')} END) || ' '
          ELSE (CASE WHEN i.qty = CAST(i.qty AS INTEGER) THEN printf('%d× ', i.qty) ELSE printf('%g× ', round(i.qty, 3)) END) END || ${foodNameSql('p.name')})`;
 
 // ---- Sacks ----

@@ -5,7 +5,7 @@ import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { countryOfShop } from '../lib/countries';
 import {
-  asksCompany, asksSize, cleanSize, companiesOf, firstKinds, joinChoices, kindById, looseUnits, photoGroups, sizesOf, usedBefore, usualUnit, writeName,
+  asksCompany, asksSize, cleanSize, companiesOf, firstKinds, joinChoices, kindById, looseUnits, oneTap, photoGroups, sizesOf, usedBefore, usualUnit, writeName,
 } from '../lib/productNames';
 import { searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
 import { isMeatShop } from '../lib/meat';
@@ -73,7 +73,7 @@ export function NameSheet({ startKind = '', onDone, onClose }: { startKind?: str
     onDone({ kind: id, unit: made.unit, name: writeName({ kind: id, company: made.company ?? '', size: made.size ?? '' }) });
 
   function pickKind(id: string) {
-    if (!asksCompany(id) && !asksSize(id)) return finish(id, { unit: usualUnit(id) });
+    if (oneTap(id)) return finish(id, { unit: usualUnit(id) });
     setKind(id);
     setCompany('');
     setStep(firstStep(id));
