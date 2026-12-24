@@ -865,6 +865,44 @@ describe('a shop cancels a sale or takes items back', () => {
     expect(refusedChanges().map((r) => r.message).join()).toMatch(/already cancelled this sale/);
   });
 
+  it('two phones with no internet count the same shelf: what is missing is taken off once', async () => {
+    use(boss);
+    const tea = (await dish('Tea')).id;
+    await stockActions.addStockMove(tea, 10, 'restock');
+    await everyoneOnline();
+    // Two pieces are missing. The owner counts 8, then a worker sells one and counts 7.
+    use(boss);
+    await stockActions.setCountedStock(tea, 8, true);
+    use(amina);
+    await sell([['Tea', 1]]);
+    await stockActions.setCountedStock(tea, 7, true);
+    await everyoneOnline();
+    await everyoneOnline();
+    for (const p of [boss, amina, bilal]) {
+      use(p);
+      expect(await stock('Tea'), p.name).toBe(7);
+      expect(refused(p), p.name).toEqual([]);
+    }
+
+    // The next counts are new ones. Another number than the other phone: told.
+    use(boss);
+    await stockActions.setCountedStock(tea, 6, true);
+    use(amina);
+    await stockActions.setCountedStock(tea, 5, true);
+    await everyoneOnline();
+    await everyoneOnline();
+    use(boss);
+    expect(await stock('Tea')).toBe(6);
+    expect(refused(boss)).toEqual([]);
+    use(amina);
+    expect(refusedChanges().map((r) => r.message).join()).toMatch(/already counted Tea/);
+    await stockActions.setCountedStock(tea, 5, true);
+    await everyoneOnline();
+    await everyoneOnline();
+    use(boss);
+    expect(await stock('Tea')).toBe(5);
+  });
+
   it('two owner phones take one sale back, one of them in two parts: never more comes back than was sold', async () => {
     use(boss);
     const client = await addCustomer('Ali', '');
