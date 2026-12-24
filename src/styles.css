@@ -260,7 +260,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   background: var(--card); color: var(--ink); font-family: inherit;
 }
 .form { display: flex; flex-direction: column; gap: 12px; }
-.form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; flex: 1; min-width: 0; }
+.form label, .form .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 700; flex: 1; min-width: 0; }
 .form input, .form select { width: 100%; }
 .form-row { display: flex; gap: 12px; }
 .form .primary-button { margin-top: 8px; }
@@ -446,7 +446,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cal-grid small { color: var(--mute); font-weight: 700; font-size: 12px; padding-bottom: 4px; }
 .cal-grid button { position: relative; height: 44px; border-radius: 12px; background: none; font-weight: 700; font-size: 15px; color: var(--ink); }
 .cal-grid button:disabled { color: #c3cfc8; }
-.cal-grid button.today { box-shadow: inset 0 0 0 2px var(--brand); }
+.cal-grid button.is-today { box-shadow: inset 0 0 0 2px var(--brand); }
 .cal-grid button.picked { background: var(--brand); color: var(--brand-ink); }
 .cal-grid button.has-sales::after, .cal-dot {
   content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #10b981;

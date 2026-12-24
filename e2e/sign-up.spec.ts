@@ -67,6 +67,33 @@ test('a new shop starts with WhatsApp receipts on', async ({ page }) => {
   expect(JSON.parse(made[0].receipt)).toMatchObject({ on: true, printer: false });
 });
 
+test('the internet drops while the new shop is made: said in plain words, and the next try makes it', async ({ page }) => {
+  const me = user({ identities: [{ id: '1' }], created_at: '2026-12-24T06:50:00Z' });
+  let tries = 0;
+  let shop = '';
+  await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
+  await signUp(page, loginOf(me), async (route) => {
+    const url = route.request().url();
+    if (url.includes('/rest/v1/shops') && route.request().method() === 'POST') {
+      if (++tries === 1) await route.abort('internetdisconnected');
+      else {
+        shop = route.request().postDataJSON().id;
+        await route.fulfill({ status: 201, body: '' });
+      }
+    } else if (url.includes('/auth/v1/user')) await route.fulfill({ json: me });
+    else if (url.includes('join_shop_by_invite')) await route.fulfill({ json: null });
+    else if (url.includes('my_shop_access')) await route.fulfill({ json: access(false) });
+    else if (url.includes('/rest/v1/shop_members')) await route.fulfill({ json: shop ? [{ shop_id: shop, role: 'owner' }] : [] });
+    else return false;
+    return true;
+  });
+  await expect(page.getByText('No internet. Try again when you are online.')).toBeVisible();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Waiting for approval')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Test shop' })).toBeVisible();
+  expect(tries).toBe(2);
+});
+
 test("a shop typed at sign-up is not made for another person's login on the same phone", async ({ page }) => {
   let made = 0;
   const worker = { ...user({ created_at: '2026-12-01T06:50:00Z' }), id: '33333333-3333-4333-8333-333333333333', email: 'worker@example.com' };

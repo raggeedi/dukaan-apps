@@ -7,7 +7,7 @@ import { db } from '../db/database';
 import { PayMethodPicker } from '../components/PayMethodPicker';
 import { InlinePic, ProductPic } from '../components/ProductPic';
 import { MoneySign } from '../components/MoneySign';
-import { formatDay, formatTime, parseDbTime, periodStart, sameDay } from '../lib/dates';
+import { createdSince, formatDay, formatTime, parseDbTime, periodStart, sameDay } from '../lib/dates';
 import { reportError } from '../lib/errorReports';
 import { foodName } from '../lib/foodNames';
 import { currencyCode, currencySign, formatMoney, moneyNumber } from '../lib/money';
@@ -423,7 +423,7 @@ function DoneView({ done, saleId, receiptsOn, onReceipt, onSellAgain, onMessage,
      FROM products p WHERE p.id IN (SELECT value FROM json_each(?))`,
     [ids],
   );
-  const { data: today } = useQuery<{ sales: number }>('SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE datetime(created_at) >= ?', [periodStart(0)]);
+  const { data: today } = useQuery<{ sales: number }>(`SELECT COALESCE(SUM(total), 0) AS sales FROM sales WHERE ${createdSince(periodStart(0))} AND datetime(created_at) >= ?`, [periodStart(0)]);
   const sales = today[0]?.sales;
 
   async function again() {

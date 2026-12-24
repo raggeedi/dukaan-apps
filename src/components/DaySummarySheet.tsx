@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
 import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
-import { dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
+import { createdSince, dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
@@ -34,15 +34,15 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     `SELECT COALESCE(SUM(${countsSql()}), 0) AS count,
             COALESCE(SUM(total), 0) AS sales,
             COALESCE(SUM(${creditSql()}), 0) AS credit_given
-     FROM sales s WHERE datetime(created_at) >= ? AND datetime(created_at) < ?`,
+     FROM sales s WHERE ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`,
     [end, start, end],
   );
   // Money that came in, per method: what was kept from sales plus credit paid back.
   const { data: money } = useQuery<MoneyRow>(
     `SELECT paid_by, SUM(amount) AS amount FROM (
-       ${moneyInSql('datetime(created_at) >= ? AND datetime(created_at) < ?')}
+       ${moneyInSql(`${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)}
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end, start, end],
   );
@@ -50,14 +50,14 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   // (already taken off in `money` above).
   const { data: backRows } = useQuery<MoneyRow>(
     `SELECT paid_by, -SUM(amount) AS amount
-     FROM (${moneyInSql('returns_sale_id IS NOT NULL AND datetime(created_at) >= ? AND datetime(created_at) < ?')})
+     FROM (${moneyInSql(`returns_sale_id IS NOT NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)})
      GROUP BY paid_by HAVING SUM(amount) <> 0`,
     [start, end, start, end],
   );
   const { data: profitRows } = useQuery<{ profit: number }>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit
-     FROM sale_items i JOIN sales s ON s.id = i.sale_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
+     FROM sales s CROSS JOIN sale_items i ON i.sale_id = s.id
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
     [start, end],
   );
   // Restaurant: costs paid in cash came out of the drawer (see src/costs/).
@@ -82,17 +82,18 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const { data: byStaff } = useQuery<StaffRow>(
     `SELECT s.staff_id, st.name, SUM(${countsSql()}) AS count, SUM(s.total) AS amount
      FROM sales s LEFT JOIN staff st ON st.id = s.staff_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY s.staff_id HAVING SUM(${countsSql()}) > 0 OR SUM(s.total) <> 0
      ORDER BY amount DESC`,
     [end, start, end, end],
   );
   const { data: items } = useQuery<ItemRow>(
     `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty
-     FROM sale_items i
-     JOIN sales s ON s.id = i.sale_id
-     JOIN products p ON p.id = i.product_id
-     WHERE datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
+     -- CROSS JOIN: read the sales of the period first, then only their items
+     FROM sales s
+     CROSS JOIN sale_items i ON i.sale_id = s.id
+     CROSS JOIN products p ON p.id = i.product_id
+     WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY i.product_id HAVING SUM(i.qty) > 0.0001
      ORDER BY qty DESC, p.name`,
     [start, end],

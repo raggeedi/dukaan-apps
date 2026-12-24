@@ -1,6 +1,7 @@
 import { currentStaffId, db, shopId } from '../db/database';
 import type { Product } from '../db/schema';
 import { roundQty, type Unit } from '../lib/units';
+import { countId } from './countId';
 
 // Stock changes made from the Stock screen. (Sales take stock out in
 // src/sales/saveSale.ts.) Rule: never edit a stock row, only add a new one.
@@ -19,19 +20,24 @@ export async function addStockMove(productId: string, change: number, reason: 'r
 // "The shelf really has 8": adds the difference from what the app has now.
 // Read inside the save, so a sale made meanwhile (on this or another phone)
 // is counted, and the stock ends up at exactly the number typed.
+// The row's id is made from the product and how many times it was counted, so
+// when two phones with no internet both count it, only the first is kept
+// online: what is missing from the shelf is not taken off twice.
 export async function setCountedStock(productId: string, counted: number, wholePieces: boolean) {
   await db.writeTransaction(async (tx) => {
     const { onHand } = await tx.get<{ onHand: number | null }>(
       'SELECT SUM(qty_change) AS onHand FROM stock_moves WHERE product_id = ?',
       [productId],
     );
-    let change = roundQty(counted - (onHand ?? 0));
-    if (wholePieces) change = Math.round(change);
+    // Round what was counted, not the difference: a product changed from kg to
+    // pieces can have 24.5 in stock, and 8 on the shelf must become 8, not 8.5.
+    const change = roundQty((wholePieces ? Math.round(counted) : counted) - (onHand ?? 0));
     if (change === 0) return;
+    const rows = await tx.getAll<{ id: string }>("SELECT id FROM stock_moves WHERE product_id = ? AND reason = 'adjust'", [productId]);
     await tx.execute(
       `INSERT INTO stock_moves (id, shop_id, product_id, qty_change, reason, staff_id, created_at)
-       VALUES (uuid(), ?, ?, ?, 'adjust', ?, datetime('now'))`,
-      [shopId(), productId, change, currentStaffId()],
+       VALUES (?, ?, ?, ?, 'adjust', ?, datetime('now'))`,
+      [countId(productId, rows.map((row) => row.id)), shopId(), productId, change, currentStaffId()],
     );
   });
 }
