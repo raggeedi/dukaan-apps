@@ -82,7 +82,7 @@ test('in Somali, products show and are found by their Somali name on Sell and St
   // Sell: "Digir" (Beans) is found by the name the screen shows.
   await page.locator('nav button').nth(0).click();
   await page.getByPlaceholder('Magac ama baarkood').fill('digir');
-  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card:not(.add-tile)')).toHaveCount(1);
   await expect(page.locator('.product-card').first()).toContainText('Digir');
 
   // Stock shows the same name, and finds it the same way.

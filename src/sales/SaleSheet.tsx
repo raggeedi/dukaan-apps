@@ -16,16 +16,10 @@ import { staffName } from '../lib/staffName';
 import { exactQty, isMeasured, itemLabelSql, lineTotal, qtyNice, stockText } from '../lib/units';
 import { useBusy } from '../lib/useBusy';
 import { inPaidMoney, receiptCode } from '../receipts/receipt';
-import { t, tn, tWord, type Text } from '../i18n/i18n';
+import { t, tn, tWord } from '../i18n/i18n';
 import { useSession } from '../session/SessionContext';
+import { RETURN_REASONS, reasonShort } from './returnReasons';
 import { askToCancel, loadSale, planReturn, refuseToCancel, saveReturn, SaleChangedError, type ReturnReason, type SaleDetails } from './saveReturn';
-
-export const RETURN_REASONS: { id: ReturnReason; icon: string; label: Text; note: Text; short: Text }[] = [
-  { id: 'mistake', icon: '✍️', label: 'Wrong sale', note: 'Written by mistake. Goes back in stock.', short: 'Wrong sale' },
-  { id: 'returned', icon: '↩️', label: 'Customer brought it back', note: 'Still good. Goes back in stock.', short: 'Brought back' },
-  { id: 'broken', icon: '💔', label: 'Broken or spoiled', note: 'Not put back in stock. Counted as lost.', short: 'Broken or spoiled' },
-];
-const reasonShort = (id: string) => t(RETURN_REASONS.find((r) => r.id === id)?.short ?? 'Brought back');
 
 type Props = {
   saleId: string;
@@ -108,7 +102,11 @@ function SaleView({ details, receiptsOn, onReceipt, onMessage, onClose, onReturn
   const when = parseDbTime(sale.created_at);
   const foreign = sale.paid_currency && sale.paid_amount != null && sale.paid_rate ? sale.paid_currency : null;
   const paid = sale.cash_given ?? sale.total - details.usedOwn;
-  const change = sale.change_given ?? 0;
+  // Paid in other money: the change was given in that money too, as on the receipt.
+  const change =
+    foreign && sale.change_given
+      ? Math.max(0, sale.paid_amount! - inPaidMoney(sale.total - details.usedOwn, currencyCode(), foreign, sale.paid_rate!))
+      : (sale.change_given ?? 0);
 
   async function ask() {
     await saving.run(async () => {
@@ -164,7 +162,7 @@ function SaleView({ details, receiptsOn, onReceipt, onMessage, onClose, onReturn
         {(foreign || paid > 0) && (
           <Row label={tWord(methodInfo(sale.paid_by)?.label ?? 'Cash')} value={foreign ? formatMoney(sale.paid_amount!, foreign) : formatMoney(paid)} />
         )}
-        {change > 0 && <Row label={t('Change given')} value={formatMoney(change)} />}
+        {change > 0 && <Row label={t('Change given')} value={formatMoney(change, foreign ?? currencyCode())} />}
         {details.owed > 0 && <Row label={t('Went on credit')} value={formatMoney(details.owed)} tone="c-amb" />}
       </div>
       {returns.map((r) => (
@@ -177,6 +175,12 @@ function SaleView({ details, receiptsOn, onReceipt, onMessage, onClose, onReturn
           />
         </div>
       ))}
+      {/* What was really sold in the end, as on the receipt and the Report. */}
+      {returns.length > 0 && !cancelled && (
+        <div className="sale-box">
+          <Row label={<b>{t('New total')}</b>} value={formatMoney(sale.total + returns.reduce((sum, r) => sum + r.total, 0))} />
+        </div>
+      )}
 
       {receiptsOn && (
         <button className="secondary-button" onClick={() => onReceipt(sale.id)}>

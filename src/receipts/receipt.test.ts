@@ -61,6 +61,9 @@ describe('receipt', () => {
     const some = receiptLines(receiptRows(sale({ back: [back], cancelled: null, left: 2800 })), 58);
     expect(some.join('\n')).toMatch(/BROUGHT BACK +21\/12\/26 15:10\n  1 1\/2 kg Sonkor +-1\.80\nGiven back - Cash +\$1\.80\n-+\nNEW TOTAL +\$28\.00/);
     for (const l of some) expect(l.length).toBeLessThanOrEqual(32);
+    const wrong = sale({ back: [{ ...back, mistake: true }], cancelled: null, left: 2800 });
+    expect(receiptLines(receiptRows(wrong), 58).join('\n')).toMatch(/WRONG SALE +21\/12\/26 15:10/);
+    expect(receiptMessage(wrong)).toContain('*Wrong sale*');
     const all = { ...back, given: '$29.80' };
     const whole = receiptLines(receiptRows(sale({ back: [all], cancelled: all.time, left: 0 })), 58).join('\n');
     expect(whole).toContain('CANCELLED');

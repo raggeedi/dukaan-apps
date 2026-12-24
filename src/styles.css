@@ -1160,7 +1160,9 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 12px; margin-top: 4px;
 }
 .history-row span.sale-pill.amber { background: #fef3c7; color: var(--amber); }
-.sale-row > strong { margin-left: auto; }
+.sale-row > strong { margin-left: auto; text-align: right; }
+.sale-row > strong s { display: block; color: var(--mute); font-size: 13px; font-weight: 600; }
+.history-row span.sale-pill .nowrap { display: inline; white-space: nowrap; }
 .sale-box { background: var(--card); border-radius: 16px; padding: 4px 14px; box-shadow: var(--shadow); margin-top: 12px; }
 .sale-box .history-row { padding: 9px 0; font-size: 15px; }
 .sale-box .history-row:last-child { border-bottom: none; }

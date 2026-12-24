@@ -25,11 +25,11 @@ test('a new client pays part, the rest goes in the book, then pays it back', asy
 
   // A typo (more than she owes) is pointed out before saving.
   await page.getByPlaceholder('Amount paid').fill('40000');
-  await expect(page.getByText(/more than they owe. .*36,000 will be kept/)).toBeVisible();
+  await expect(page.getByText(/more than you demand. .*36,000 will be kept/)).toBeVisible();
 
   // She pays 1,500 back.
   await page.getByPlaceholder('Amount paid').fill('1500');
-  await expect(page.getByText(/more than they owe/)).toHaveCount(0);
+  await expect(page.getByText(/more than you demand/)).toHaveCount(0);
   await page.getByRole('button', { name: /Save payment/ }).click();
   await expect(page.locator('.sheet')).toContainText('2,500');
   await page.getByRole('button', { name: 'Close' }).click();
@@ -85,7 +85,7 @@ test('a client who pays too much leaves money with the shop for next time', asyn
   await expect(page.locator('.kpi.credit strong')).toHaveText(creditBefore ?? '');
   const sale = page.locator('.history-row', { hasText: 'Test Omar' }).first();
   await expect(sale).toContainText('5,500');
-  await expect(sale).not.toContainText(/owes|on credit/);
+  await expect(sale).not.toContainText(/you demand|on credit/);
 
   // His page: the money he left was used, the book is clear, nothing owed.
   await tab(page, 'Credit');
@@ -95,7 +95,7 @@ test('a client who pays too much leaves money with the shop for next time', asyn
   const used = page.locator('.history-entry', { hasText: 'Used the money they left' });
   await expect(used).toContainText(/Bill .*5,500/);
   await expect(used).toContainText(/Paid .*700 · Cash/);
-  await expect(used).not.toContainText('Owes');
+  await expect(used).not.toContainText('You demand');
   await expect(used).toContainText(/Left after this: .*0/);
 });
 
@@ -124,14 +124,14 @@ test('a client with money left pays less than the rest: only the new part is owe
   await expect(page.getByText(/Sale saved · You demand .*2,500/)).toBeVisible();
 
   await tab(page, 'Report');
-  await expect(page.locator('.history-row', { hasText: 'Test Ali' }).filter({ hasText: 'Bread' })).toContainText(/paid .*3,000 · owes .*2,500/);
+  await expect(page.locator('.history-row', { hasText: 'Test Ali' }).filter({ hasText: 'Bread' })).toContainText(/paid .*3,000 · you demand .*2,500/);
 
   await tab(page, 'Credit');
   const row = page.locator('.stock-row', { hasText: 'Test Ali' });
   await expect(row).toContainText('2,500');
   await row.click();
   const owed = page.locator('.history-entry', { hasText: 'Bought on credit' }).first();
-  await expect(owed).toContainText(/Owes .*2,500/);
+  await expect(owed).toContainText(/You demand .*2,500/);
   await expect(page.locator('.history-entry', { hasText: 'Used the money they left' })).toContainText('1,000');
   // Newest first: what he owes is on top, his own money used just below it.
   await expect(page.locator('.history-entry').nth(0)).toContainText('Bought on credit');
@@ -164,13 +164,13 @@ test('a client pays only part by phone money: the book shows the bill, what came
   const entry = page.locator('.history-entry').first();
   await expect(entry).toContainText(/Bill .*9,000/);
   await expect(entry).toContainText(/Paid .*6,000 · MTN MoMo/);
-  await expect(entry).toContainText(/Owes .*3,000/);
+  await expect(entry).toContainText(/You demand .*3,000/);
   await expect(entry).toContainText(/Left after this: .*3,000/);
   await page.getByRole('button', { name: 'Close' }).click();
 
   // The Report: the sale says how much came and how much is owed.
   await tab(page, 'Report');
-  await expect(page.locator('.history-row', { hasText: 'Test Asha' })).toContainText(/paid .*6,000 · owes .*3,000/);
+  await expect(page.locator('.history-row', { hasText: 'Test Asha' })).toContainText(/paid .*6,000 · you demand .*3,000/);
   expect(errors).toEqual([]);
 });
 

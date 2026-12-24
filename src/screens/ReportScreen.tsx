@@ -14,7 +14,8 @@ import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { countsSql, creditSql, owedSql } from '../sales/saleMoney';
-import { SaleSheet, RETURN_REASONS } from '../sales/SaleSheet';
+import { SaleSheet } from '../sales/SaleSheet';
+import { RETURN_REASONS, reasonShort } from '../sales/returnReasons';
 import { refuseToCancel } from '../sales/saveReturn';
 import type { CartLine } from '../cart/useCart';
 import { receiptSettings } from '../receipts/receiptSettings';
@@ -64,6 +65,8 @@ type RecentRow = {
   returns_sale_id: string | null; // set: this row takes back a sale of an earlier day
   sold_at: string | null; // when that sale was made
   back: number; // how much of this sale was taken back since
+  off_book: number; // how much of that came off what the client owed
+  back_reasons: number; // how many different reasons
   back_at: string | null;
   back_reason: string | null;
   back_items: string | null;
@@ -247,6 +250,10 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
              WHERE i.sale_id = s.id) AS items,
             s.returns_sale_id, o.created_at AS sold_at,
             COALESCE((SELECT -SUM(r.total) FROM sales r WHERE r.returns_sale_id = s.id), 0) AS back,
+            -- what came off the client's debt with it: no longer owed
+            COALESCE((SELECT -SUM(e.amount) FROM sales r JOIN credit_entries e ON e.sale_id = r.id AND e.paid_by IS NULL
+             WHERE r.returns_sale_id = s.id), 0) AS off_book,
+            (SELECT COUNT(DISTINCT r.return_reason) FROM sales r WHERE r.returns_sale_id = s.id) AS back_reasons,
             (SELECT MAX(r.created_at) FROM sales r WHERE r.returns_sale_id = s.id) AS back_at,
             (SELECT r.return_reason FROM sales r WHERE r.returns_sale_id = s.id ORDER BY julianday(r.created_at) DESC LIMIT 1) AS back_reason,
             (SELECT group_concat(${itemLabelSql()}, ', ') FROM sales r JOIN sale_items i ON i.sale_id = r.id JOIN products p ON p.id = i.product_id
@@ -487,7 +494,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
               <div className="history-row" key={s.id}>
                 <span className="grow">
                   {s.name ? staffName(s.name) : t('Unknown')}
-                  <small>{t('{n} times', { n: s.count })}</small>
+                  <small>{tn(s.count, '1 time', '{n} times')}</small>
                   <span className="bar-track">
                     <i style={{ width: `${backTotal > 0 ? (s.amount / backTotal) * 100 : 0}%` }} />
                   </span>
@@ -519,7 +526,13 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
           {recent.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
           {!restaurant && recent.length > 0 && <p className="hint">{isOwner ? t('Tap a sale to see it, or to cancel it.') : t('Tap a sale to see it.')}</p>}
           {restaurant && receiptsOn && recent.length > 0 && <p className="hint">{t('Tap 🧾 on a sale to send or print its receipt.')}</p>}
-          {recent.map((r) => (
+          {recent.map((r) => {
+            // What the sale comes to now, and what is owed on it now: without
+            // the items taken back. (Wholly cancelled: crossed out, nothing owed.)
+            const partBack = !r.cancelled && r.back > 0;
+            const total = partBack ? r.total - r.back : r.total;
+            const owed = r.cancelled ? 0 : Math.max(0, r.owed - r.off_book);
+            return (
             <div
               className={`history-row${restaurant ? '' : ' sale-row'}${r.cancelled || r.returns_sale_id ? ' gone' : ''}`}
               key={r.id}
@@ -530,12 +543,12 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                 <small>
                   {formatTime(r.created_at)} · {tWord(methodLabel(r.paid_by)?.label ?? '')}
                   {/* On credit: how much came in then, and how much is owed. */}
-                  {r.owed > 0 && r.owed < r.total && (
+                  {owed > 0 && owed < total && (
                     <span className="c-amb part-paid">
-                      {t('paid {paid} · owes {owes}', { paid: formatMoney(r.total - r.owed), owes: formatMoney(r.owed) })}
+                      {t('paid {paid} · you demand {rest}', { paid: formatMoney(total - owed), rest: formatMoney(owed) })}
                     </span>
                   )}
-                  {r.owed > 0 && r.owed >= r.total ? ` · ${t('on credit')}` : ''}
+                  {owed > 0 && owed >= total ? ` · ${t('on credit')}` : ''}
                   {r.items && <SaleItems items={r.items} />}
                   {r.staff_name && <span className="by-staff">{t('by {name}', { name: staffName(r.staff_name) })}</span>}
                 </small>
@@ -545,14 +558,18 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                     {t('Cancelled')} {formatTime(r.back_at)} · {t(RETURN_REASONS.find((x) => x.id === r.back_reason)?.short ?? 'Wrong sale')}
                   </span>
                 )}
-                {!r.cancelled && r.back > 0 && (
+                {partBack && (
                   <span className="sale-pill amber">
-                    {t('Brought back')}: {r.back_items} · −{formatMoney(r.back)}
+                    {r.back_reasons === 1 ? reasonShort(r.back_reason) : t('Brought back')}: {r.back_items} ·{' '}
+                    <span className="nowrap">−{formatMoney(r.back)}</span>
                   </span>
                 )}
                 {r.asked === 1 && <span className="sale-pill amber">🙋 {t('Asked to cancel')}</span>}
               </span>
-              <strong className={r.owed > 0 ? 'c-amb' : ''}>{formatMoney(r.total)}</strong>
+              <strong className={owed > 0 ? 'c-amb' : ''}>
+                {partBack && <s>{formatMoney(r.total)}</s>}
+                {formatMoney(total)}
+              </strong>
               {!restaurant && (
                 <button
                   className="sale-open"
@@ -571,7 +588,8 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
       {showSummary && (

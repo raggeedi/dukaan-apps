@@ -111,11 +111,16 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const isClient = buyer === 'client' && customerId !== null;
 
   // The selected client's balance in the book (+ you demand, − client demands).
-  const { data: balanceRows } = useQuery<{ balance: number }>(
-    'SELECT COALESCE(SUM(amount), 0) AS balance FROM credit_entries WHERE customer_id = ?',
-    [customerId ?? ''],
+  const { data: balanceRows } = useQuery<{ id: string; balance: number }>(
+    'SELECT ? AS id, COALESCE(SUM(amount), 0) AS balance FROM credit_entries WHERE customer_id = ?',
+    [customerId ?? '', customerId ?? ''],
   );
-  const balance = isClient ? (balanceRows[0]?.balance ?? 0) : 0;
+  // For a moment after picking a client the balance is not there yet, or still
+  // the last client's. Paying waits for it: a fast tap on Exact took the whole
+  // bill and left out the money this client has with the shop.
+  const balanceRow = balanceRows.find((r) => r.id === customerId);
+  const balanceReady = !isClient || !!balanceRow;
+  const balance = isClient ? (balanceRow?.balance ?? 0) : 0;
   // If the client demands money from us, it is used up first on this sale.
   const clientCredit = Math.min(Math.max(0, -balance), total);
   const toPay = total - clientCredit;
@@ -173,7 +178,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // Phone money: a part must be typed, be less than the bill, and only a client can owe.
   const partReady = !partTyped || (partSent !== '' && difference < 0 && isClient);
   const paymentReady =
-    rateReady && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
+    rateReady && balanceReady && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
   const partEntered = partTyped && partSent !== '';
   // The way they paid, in words: "Cash", "Zaad".
@@ -408,7 +413,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
             </div>
             <div className="quick-cash">
               {quickAmounts.map((n, i) => (
-                <button key={i} onClick={() => setCashGiven(String(n / scale))}>
+                <button key={i} disabled={i === 0 && !balanceReady} onClick={() => setCashGiven(String(n / scale))}>
                   {i === 0 ? t('Exact') : (n / scale).toLocaleString('en-US')}
                 </button>
               ))}

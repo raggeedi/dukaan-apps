@@ -236,7 +236,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 becomes money the shop holds for them, used on their next purchase. */}
             {value > balance && (
               <p className="form-warning">
-                {t('That is more than they owe. {money} will be kept as their money for next time.', {
+                {t('That is more than you demand. {money} will be kept as their money for next time.', {
                   money: formatMoney(value - balance),
                 })}
               </p>
@@ -288,7 +288,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                         {t('Paid {money}', { money: formatMoney(e.paid_then ?? 0) })} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
                       </span>
                     )}
-                    {e.amount > 0 && !isUsedCredit(e) && <span className="owes">{t('Owes {money}', { money: formatMoney(e.amount) })}</span>}
+                    {e.amount > 0 && !isUsedCredit(e) && <span className="owes">{t('You demand {money}', { money: formatMoney(e.amount) })}</span>}
                   </div>
                 )}
                 <small className="left-after">{t('Left after this: {money}', { money: formatMoney(left.get(e.id) ?? 0) })}</small>

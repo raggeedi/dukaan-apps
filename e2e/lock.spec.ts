@@ -1,0 +1,55 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// A shop logged in online, and what it sees when its month ends. The tests
+// answer the online calls themselves (see playwright.config.ts).
+const ONLINE = 'http://localhost:4174';
+const SHOP = '11111111-1111-1111-1111-111111111111';
+const USER = { id: '22222222-2222-4222-8222-222222222222', aud: 'authenticated', email: 'owner@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+const DAY = 24 * 60 * 60 * 1000;
+
+async function shopPhone(page: Page, daysLeft: number) {
+  const access = { approved_at: '2026-01-01T00:00:00Z', paid_until: new Date(Date.now() + daysLeft * DAY).toISOString(), last_paid_at: null, rejected: false, is_admin: false };
+  await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
+  await page.route('**/fake-supabase/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('my_shop_access')) return route.fulfill({ json: { ...access, now: new Date().toISOString() } });
+    if (url.includes('/shop_members')) return route.fulfill({ json: [{ shop_id: SHOP, role: 'owner' }] });
+    if (url.includes('/auth/v1/user')) return route.fulfill({ json: USER });
+    return route.fulfill({ json: [] });
+  });
+  await page.addInitScript(
+    ({ shop, user }) => {
+      const part = (o: object) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const access_token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp, role: 'authenticated' })}.x`;
+      localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }));
+      localStorage.setItem('dukaan.shopId', shop);
+      localStorage.setItem('dukaan.role', 'owner');
+      localStorage.setItem('dukaan.userId', user.id);
+    },
+    { shop: SHOP, user: USER },
+  );
+  await page.goto(ONLINE);
+  return access;
+}
+
+test('the month ended: the shop is locked, and opens again once it is paid', async ({ page }) => {
+  const access = await shopPhone(page, -1);
+  await expect(page.getByText('Your month has ended')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('nav')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(page.getByText('Not switched on yet. Send us a WhatsApp message.')).toBeVisible();
+
+  access.paid_until = new Date(Date.now() + 30 * DAY).toISOString();
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(page.getByPlaceholder('Name or barcode')).toBeVisible();
+});
+
+test('the last days of the month show how to pay, and the shop still sells', async ({ page }) => {
+  await shopPhone(page, 2.5);
+  await expect(page.locator('.renew-reminder')).toContainText('Free month: 3 days left', { timeout: 30_000 });
+  await page.locator('.renew-reminder').click();
+  await expect(page.getByText('How to renew')).toBeVisible();
+  await expect(page.locator('nav')).toBeVisible();
+});

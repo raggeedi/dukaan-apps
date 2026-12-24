@@ -105,6 +105,10 @@ test('a client brings one item back: the credit comes off first, the rest is giv
   await expect(sheet).toContainText('Items taken back');
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.sale-row').first()).toContainText('Brought back: 1× Cooking oil 1L · −UGX 9,000');
+  // Nothing is owed on it any more, and it comes to what is left.
+  await expect(page.locator('.sale-row').first()).not.toContainText('you demand');
+  await expect(page.locator('.sale-row > strong').first()).toHaveText(/UGX\s14,500UGX\s5,500/);
+  await expect(page.locator('.card', { hasText: 'Who made those sales' })).toContainText('1 time');
 
   await tab(page, 'Credit');
   await page.getByRole('button', { name: 'All clients' }).click();
@@ -114,6 +118,43 @@ test('a client brings one item back: the credit comes off first, the rest is giv
   await expect(entry).toContainText('Brought back');
   await expect(entry).toContainText('Returned UGX 9,000');
   await expect(entry).toContainText('Given back UGX 4,500 · MTN MoMo');
+  expect(errors).toEqual([]);
+});
+
+test('an item written by mistake on a credit sale: nothing owed, and the same words everywhere', async ({ page }) => {
+  const errors = await openApp(page);
+  await toCheckout(page, 'Cooking oil 1L', 'Bread'); // 14,500
+  await page.getByRole('button', { name: /Client/ }).click();
+  await page.getByRole('button', { name: '+ Add new client' }).click();
+  await page.getByPlaceholder('Client name').fill('Test Hodan');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  for (const k of ['5', '5', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await page.getByRole('button', { name: /Confirm · You demand .*9,000/ }).click();
+
+  await tab(page, 'Report');
+  const row = page.locator('.sale-row').first();
+  await expect(row).toContainText('paid UGX 5,500 · you demand UGX 9,000');
+  await row.click();
+  await page.getByRole('button', { name: /Cancel or return items/ }).click();
+  const sheet = page.locator('.sale-sheet');
+  await sheet.getByRole('button', { name: 'Some items' }).click();
+  await sheet.getByRole('button', { name: 'More Cooking oil 1L' }).click();
+  await sheet.getByRole('button', { name: /Wrong sale/ }).click();
+  await sheet.getByRole('button', { name: /Return 1 item · UGX 9,000/ }).click();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(row).toContainText('Wrong sale: 1× Cooking oil 1L · −UGX 9,000');
+  await expect(row).not.toContainText('you demand');
+  await expect(row).not.toContainText('Brought back');
+  await row.click();
+  await expect(sheet).toContainText(/New total\s*UGX 5,500/);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+
+  await tab(page, 'Credit');
+  await page.getByRole('button', { name: 'All clients' }).click();
+  await page.locator('.stock-row', { hasText: 'Test Hodan' }).click();
+  await expect(page.locator('.sheet .change-box').first()).toContainText('Clear');
+  await expect(page.locator('.history-entry').first()).toContainText('Wrong sale');
+  await expect(page.locator('.history-entry').first()).toContainText('Left after this: UGX 0');
   expect(errors).toEqual([]);
 });
 

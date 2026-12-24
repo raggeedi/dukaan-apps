@@ -303,11 +303,14 @@ function Actions({ shopName, text, onChecked }: { shopName: string; text: string
     setMessage('');
     const ok = await checkAccessAgain();
     setBusy(false);
-    if (!ok) setMessage(t('Could not check. Is there internet?'));
+    // (Switched on: this screen is gone, and nobody sees the message.)
+    setMessage(ok ? t('Not switched on yet. Send us a WhatsApp message.') : t('Could not check. Is there internet?'));
     onChecked();
   }
   return (
     <>
+      {/* Above the buttons: under them a small phone doesn't show it. */}
+      {message && <p className="error-text center">{message}</p>}
       {link && (
         <a className="primary-button whatsapp-button" href={link} target="_blank" rel="noreferrer">
           💬 {t('Message MarketPro on WhatsApp')}
@@ -316,7 +319,6 @@ function Actions({ shopName, text, onChecked }: { shopName: string; text: string
       <button className="outline-button" disabled={busy} onClick={check}>
         {busy ? t('Checking…') : t('Check again')}
       </button>
-      {message && <p className="error-text center">{message}</p>}
       {isAdmin() && (
         <a className="link-button center-link" href="#admin">
           🛠️ {t('Open the admin page')}
