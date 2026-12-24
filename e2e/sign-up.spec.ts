@@ -92,3 +92,99 @@ test("a shop typed at sign-up is not made for another person's login on the same
   await expect(page.getByText('This login is not in a shop yet.')).toBeVisible();
   expect(made).toBe(0);
 });
+
+const SHOP = '11111111-1111-4111-8111-111111111111';
+const loginOf = (me: { id: string }) => {
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  return { access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: me.id, exp, role: 'authenticated' })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: me };
+};
+const access = (on: boolean) => ({ approved_at: on ? '2026-01-01T00:00:00Z' : null, paid_until: on ? new Date(Date.now() + 20 * 864e5).toISOString() : null, last_paid_at: null, rejected: false, is_admin: false, now: new Date().toISOString() });
+
+test('the owner forgot the PIN: the password sets a new one', async ({ page }) => {
+  const me = user({ identities: [{ id: '1' }], created_at: '2026-12-24T06:50:00Z' });
+  let shop = '';
+  await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
+  await signUp(page, loginOf(me), async (route) => {
+    const url = route.request().url();
+    if (url.includes('/auth/v1/token') && route.request().postDataJSON().password === 'another-one') await route.fulfill({ json: loginOf(me) });
+    else if (url.includes('/auth/v1/user')) await route.fulfill({ json: me });
+    else if (url.includes('/rest/v1/shops') && route.request().method() === 'POST') {
+      shop = route.request().postDataJSON().id;
+      await route.fulfill({ status: 201, body: '' });
+    } else if (url.includes('join_shop_by_invite')) await route.fulfill({ json: null });
+    else if (url.includes('my_shop_access')) await route.fulfill({ json: access(true) });
+    else if (url.includes('/rest/v1/shop_members')) await route.fulfill({ json: shop ? [{ shop_id: shop, role: 'owner' }] : [] });
+    else return false;
+    return true;
+  });
+  await page.locator('nav').getByRole('button', { name: 'More' }).click({ timeout: 30_000 });
+  await page.getByRole('button', { name: /Staff/ }).click();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
+  await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('.history-row', { hasText: 'Owner' }).getByRole('button', { name: /PIN/ }).click();
+  await page.getByPlaceholder(/New PIN for/).fill('9876');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const open = async (name: string) => {
+    await page.getByRole('button', { name: /Switch user/ }).click();
+    await page.locator('.client-row', { hasText: name }).click();
+  };
+  await open('Test Amina');
+  await expect(page.getByRole('button', { name: 'Forgot the PIN?' })).toHaveCount(0); // only for the owner
+  await page.locator('.pin-input').fill('4321');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+
+  await open('Owner');
+  await page.getByRole('button', { name: 'Forgot the PIN?' }).click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByPlaceholder(/Password/).fill('wrong-one');
+  await sheet.getByPlaceholder(/New PIN/).fill('5555');
+  await page.screenshot({ path: 'test-results/forgot-pin.png' });
+  await sheet.getByRole('button', { name: 'Save the new PIN' }).click();
+  await expect(page.getByText('Wrong password. Try again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Money and payments/ })).toHaveCount(0);
+  await sheet.getByPlaceholder(/Password/).fill('another-one');
+  await sheet.getByRole('button', { name: 'Save the new PIN' }).click();
+  await expect(page.getByRole('button', { name: /Money and payments/ })).toBeVisible();
+
+  // The new PIN works.
+  await open('Test Amina');
+  await page.locator('.pin-input').fill('4321');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await open('Owner');
+  await page.locator('.pin-input').fill('5555');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('button', { name: /Money and payments/ })).toBeVisible();
+});
+
+for (const approved of [false, true]) {
+  test(`a worker with a shop of their own (${approved ? 'in use' : 'made by mistake'}) logs in`, async ({ page }) => {
+    const me = user({ created_at: '2026-12-24T06:50:00Z' });
+    const own = '44444444-4444-4444-8444-444444444444';
+    let joined = false;
+    await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
+    await page.route('**/fake-supabase/**', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/auth/v1/token')) return route.fulfill({ json: loginOf(me) });
+      if (url.includes('/auth/v1/user')) return route.fulfill({ json: me });
+      if (url.includes('join_shop_by_invite')) {
+        joined = true;
+        return route.fulfill({ json: SHOP });
+      }
+      if (url.includes('my_shop_access')) return route.fulfill({ json: access(route.request().postDataJSON().p_shop_id === SHOP || approved) });
+      if (url.includes('/rest/v1/shop_members')) {
+        const all = [{ shop_id: own, role: 'owner' }, ...(joined ? [{ shop_id: SHOP, role: 'cashier' }] : [])];
+        return route.fulfill({ json: all.filter((m) => !url.includes('shop_id=eq.') || url.includes(`shop_id=eq.${m.shop_id}`)) });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(ONLINE);
+    await page.getByRole('button', { name: 'Log in', exact: true }).first().click({ timeout: 30_000 });
+    await page.getByPlaceholder('Email').fill(EMAIL);
+    await page.getByPlaceholder(/Password/).fill('secret123');
+    await page.locator('.primary-button', { hasText: 'Log in' }).click();
+    await expect(page.locator('nav')).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => [localStorage.getItem('dukaan.shopId'), localStorage.getItem('dukaan.role')])).toEqual(approved ? [own, 'owner'] : [SHOP, 'cashier']);
+  });
+}

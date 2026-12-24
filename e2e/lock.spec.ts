@@ -7,13 +7,13 @@ const SHOP = '11111111-1111-1111-1111-111111111111';
 const USER = { id: '22222222-2222-4222-8222-222222222222', aud: 'authenticated', email: 'owner@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const DAY = 24 * 60 * 60 * 1000;
 
-async function shopPhone(page: Page, daysLeft: number, clockOff = 0) {
-  const access = { clockOff, approved_at: '2026-01-01T00:00:00Z', paid_until: new Date(Date.now() + daysLeft * DAY).toISOString(), last_paid_at: null, rejected: false, is_admin: false };
+async function shopPhone(page: Page, daysLeft: number, clockOff = 0, role: string | null = 'owner') {
+  const access = { clockOff, role, approved_at: '2026-01-01T00:00:00Z', paid_until: new Date(Date.now() + daysLeft * DAY).toISOString(), last_paid_at: null, rejected: false, is_admin: false };
   await page.route('**/fake-powersync/**', (route) => route.fulfill({ status: 401, body: '' }));
   await page.route('**/fake-supabase/**', (route) => {
     const url = route.request().url();
     if (url.includes('my_shop_access')) return route.fulfill({ json: { ...access, now: new Date(Date.now() + access.clockOff).toISOString() } });
-    if (url.includes('/shop_members')) return route.fulfill({ json: [{ shop_id: SHOP, role: 'owner' }] });
+    if (url.includes('/shop_members')) return route.fulfill({ json: access.role ? [{ shop_id: SHOP, role: access.role }] : [] });
     if (url.includes('/auth/v1/user')) return route.fulfill({ json: USER });
     return route.fulfill({ json: [] });
   });
@@ -22,6 +22,8 @@ async function shopPhone(page: Page, daysLeft: number, clockOff = 0) {
       const part = (o: object) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
       const exp = Math.floor(Date.now() / 1000) + 3600;
       const access_token = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: user.id, exp, role: 'authenticated' })}.x`;
+      if (sessionStorage.getItem('phone-ready')) return; // only the first time
+      sessionStorage.setItem('phone-ready', '1');
       localStorage.setItem('sb-localhost-auth-token', JSON.stringify({ access_token, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }));
       localStorage.setItem('dukaan.shopId', shop);
       localStorage.setItem('dukaan.role', 'owner');
@@ -76,18 +78,19 @@ test('logging out with no internet ends the login on this phone, and only on thi
   await page.locator('nav').getByRole('button', { name: 'More' }).click();
   const login = () => page.evaluate(() => localStorage.getItem('sb-localhost-auth-token'));
   expect(await login()).not.toBeNull();
-  // (shopPhone would put the login back when the page loads again.)
-  await page.addInitScript(() => localStorage.removeItem('dukaan.shopId'));
-  await page.evaluate(() => {
-    const set = Storage.prototype.setItem;
-    Storage.prototype.removeItem = new Proxy(Storage.prototype.removeItem, {
-      apply(target, self, args) {
-        if (self === localStorage && args[0] === 'sb-localhost-auth-token') set.call(sessionStorage, 'login-ended', '1');
-        return Reflect.apply(target, self, args);
-      },
-    });
-  });
   await page.getByRole('button', { name: 'Log out' }).click();
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('login-ended'))).toBe('1');
+  await expect(page.getByPlaceholder('Shop name')).toBeVisible({ timeout: 30_000 });
+  expect(await login()).toBeNull();
   expect(asked[0]).toBe('?scope=local');
+});
+
+test('a worker who is removed while the app is open is told', async ({ page }) => {
+  const access = await shopPhone(page, 20, 0, 'cashier');
+  await expect(page.locator('nav')).toBeVisible({ timeout: 30_000 });
+  access.role = null;
+  // (More than once: the app may not be listening yet when the first one comes.)
+  await expect(async () => {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByText('The shop owner removed this login from the shop.')).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
 });

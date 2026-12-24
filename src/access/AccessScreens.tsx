@@ -372,6 +372,7 @@ export function WaitingScreen(props: { shopName: string; rejected: boolean; onCh
           text={props.rejected ? t('Hello, my shop was not approved.') : t('Hello, please approve my shop.')}
           onChecked={props.onChecked}
         />
+        <p className="sheet-note center">{t('Are you a worker? Ask your shop owner to add your email under More → Staff. Then log out here and log in again.')}</p>
         <button className="link-button danger" onClick={logOutWhileWaiting}>
           {t('Log out')}
         </button>
