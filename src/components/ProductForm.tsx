@@ -11,7 +11,8 @@ import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
 import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeNames';
 import { onScan } from '../lib/scanGuard';
-import { COMMON_KINDS, asksCompany, asksSize, categoryOf, nameInMyLanguage, readName, writeName } from '../lib/productNames';
+import { asksCompany, asksSize, categoryOf, firstKinds, nameInMyLanguage, readName, usualUnit, writeName } from '../lib/productNames';
+import { isMeatShop } from '../lib/meat';
 import type { Product } from '../db/schema';
 import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -47,13 +48,14 @@ const hasKeyboard = () => window.matchMedia('(pointer: fine)').matches;
 export function ProductForm({ onClose, initialBarcode = '', scanned = false, onSaved, onLinked, product }: Props) {
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
+  const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
   // Each box on the form has its own piece of state.
   const [name, setName] = useState(product?.name ?? '');
-  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : 'piece');
+  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : meatShop && !editing && !initialBarcode ? 'kg' : 'piece');
   const measured = isMeasuredUnit(unit);
   const [price, setPrice] = useState(fromMinor(product?.price));
   const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
-  const [category, setCategory] = useState(product?.category || 'Food');
+  const [category, setCategory] = useState(product?.category || (meatShop ? 'Fish & other' : 'Food'));
   const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
@@ -117,7 +119,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
   // A thing with no company and no size to choose is done in one tap.
   function tapKind(kind: string) {
-    if (kind && !asksCompany(kind) && !asksSize(kind)) return gotName({ kind, name: writeName({ kind, company: '', size: '' }) });
+    if (kind && !asksCompany(kind) && !asksSize(kind)) return gotName({ kind, unit: usualUnit(kind), name: writeName({ kind, company: '', size: '' }) });
     setNameKind(kind);
     setPicking('name');
   }
@@ -247,7 +249,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           <div className="name-taps">
             <b>👆 {t('Tap to make the name')}</b>
             <div className="name-row">
-              {COMMON_KINDS.map((k) => (
+              {firstKinds().map((k) => (
                 <KindTile key={k.id} kind={k} onPick={tapKind} />
               ))}
             </div>
@@ -259,7 +261,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
         <label>
           {t('Name')} *
-          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
+          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(meatShop ? 'e.g. Goat liver' : NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
         </label>
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>

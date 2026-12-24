@@ -1,6 +1,7 @@
 import { shownEmoji } from '../lib/emoji';
 import { foodPhotoData } from '../lib/foodPhotos';
-import { SHOP_PHOTOS, isAlwaysPhoto, searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
+import { photoGroups } from '../lib/productNames';
+import { isAlwaysPhoto, searchPhotos, type ShopPhoto } from '../lib/shopPhotos';
 import { FoodPhotoGrid } from './FoodPhotos';
 import { useRef, useState } from 'react';
 import { t, type Text } from '../i18n/i18n';
@@ -113,7 +114,7 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
           </>
         ) : (
           <>
-            {SHOP_PHOTOS.map((g) => (
+            {photoGroups().map((g) => (
               <div key={g.title}>
                 <h3>{t(g.title)}</h3>
                 {photoGrid(g.photos)}

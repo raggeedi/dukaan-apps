@@ -610,6 +610,35 @@ button:disabled { opacity: 0.45; cursor: default; }
 .business-text strong { font-size: 17px; }
 .business-text small { color: var(--mute); font-size: 13px; line-height: 1.35; }
 .soon-tag { font-size: 12px; font-weight: 800; color: var(--mute); background: var(--line); padding: 3px 9px; border-radius: 999px; }
+
+/* A new shop: "What do you sell?" and the meat shop's ready list */
+.start-card { margin: 14px 16px 0; }
+.start-card .business-types { margin-top: 10px; }
+.ready-list { padding: 14px 16px 0; }
+.ready-list h2 { margin: 0; font-size: 22px; }
+.ready-list h3 { margin: 16px 0 8px; font-size: 16px; }
+.ready-row {
+  display: flex; align-items: center; gap: 8px; background: var(--card); border: 2px solid transparent;
+  border-radius: 16px; padding: 6px 10px 6px 6px; margin-bottom: 8px; box-shadow: var(--shadow);
+}
+.ready-row.on { border-color: var(--brand); }
+.ready-row img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; }
+.ready-row strong { flex: 1; min-width: 0; font-size: 15px; line-height: 1.2; overflow-wrap: anywhere; }
+.ready-row label { display: flex; align-items: center; gap: 6px; flex: none; }
+.ready-row input {
+  width: 88px; padding: 10px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg);
+  color: var(--ink); font-weight: 800; font-size: 16px; text-align: right;
+}
+.ready-unit { flex: none; width: 34px; font-size: 13px; font-weight: 700; color: var(--mute); }
+button.ready-unit { width: auto; padding: 10px 0; background: none; color: var(--brand); }
+/* Small phones: room for the name first. */
+@media (max-width: 380px) {
+  .ready-row label .money-sign, .ready-row label svg { display: none; }
+  .ready-row img { width: 44px; height: 44px; }
+  .ready-row input { width: 80px; }
+}
+/* Stays in reach above the tab bar while the list scrolls. */
+.ready-save { position: sticky; bottom: 84px; z-index: 4; padding-top: 6px; }
 .hero-seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* Menu rows */

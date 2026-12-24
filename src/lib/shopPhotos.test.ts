@@ -56,6 +56,18 @@ test('a new product with no picture chosen gets the one that fits its name', () 
   expect(named('Tea cup')).toBe('mug');
 });
 
+test('meat pictures: each cut its own, and other things never look like meat', () => {
+  expect(named('Beef with bone')).toBe('beef-bone');
+  expect(named('Mutton')).toBe('goat-boneless');
+  expect(named('Hilib ari')).toBe('goat-boneless');
+  expect(named('Mutton liver')).toBe('goat-liver');
+  expect(named('Chicken wings 1kg')).toBe('chicken-wings');
+  expect(named('Beer')).toBeNull(); // liver in Somali, but a drink in English
+  expect(named('Kidney beans 400g')).toBe('beans');
+  expect(named('Cod liver oil')).toBe('oil');
+  expect(named('Camel milk')).toBe('camel-milk');
+});
+
 test('a name that only looks like something else gets no picture', () => {
   for (const name of ['', 'Water tank', 'Rice cooker', 'Motor oil', 'Chicken eggs', 'Ukun', 'Airtime 1000', 'Price tag', 'Teapot', '600123']) {
     expect(named(name), name).toBeNull();

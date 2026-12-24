@@ -21,9 +21,12 @@ export const CATEGORIES = [
   { id: 'Other', emoji: '📦' },
 ];
 
+// A meat shop's own groups (lib/meat.ts): in no other shop's list, so only their picture is here.
+const MEAT_EMOJI: Record<string, string> = { Beef: '🐄', Goat: '🐐', Camel: '🐪', Chicken: '🐔', 'Fish & other': '🐟' };
+
 const byId = (id: string) => CATEGORIES.find((c) => c.id === id);
 
 // "Carpets & fabric" → "Roog iyo maro" in Somali. Own categories show as typed.
 export const categoryLabel = (id: string) => tWord(byId(id)?.label ?? id);
 // The little picture beside a category (✨ for one the owner added).
-export const categoryEmoji = (id: string) => byId(id)?.emoji ?? '✨';
+export const categoryEmoji = (id: string) => byId(id)?.emoji ?? MEAT_EMOJI[id] ?? '✨';

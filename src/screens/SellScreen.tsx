@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { foodName, foodNameSql } from '../lib/foodNames';
 import { staffName } from '../lib/staffName';
-import { useQuery } from '@powersync/react';
+import { useQuery, useStatus } from '@powersync/react';
+import { StartList } from '../meat/StartList';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
 import type { Cart } from '../cart/useCart';
@@ -20,7 +21,7 @@ import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
 import { BarcodeScanner } from '../components/LazyBarcodeScanner';
-import { db, shopId } from '../db/database';
+import { db, isOnlineShop, shopId } from '../db/database';
 import { ProductForm } from '../components/ProductForm';
 import { RenewReminder } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
@@ -156,6 +157,12 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   );
   const categories = ['All', ...groupRows.map((g) => g.category)];
   const soldOutDay = todayKey();
+  // A shop with no products at all: ask the owner what it sells. Online, only
+  // once everything has come down, so a second phone doesn't take a full shop
+  // for an empty one.
+  const { hasSynced } = useStatus();
+  const emptyShop =
+    isOwner && !restaurant && !isLoading && search === '' && category === 'All' && products.length === 0 && (!isOnlineShop() || !!hasSynced);
 
   // Shows a short message at the bottom for a few seconds.
   // (A new message restarts the clock, so the old one can't hide it early.)
@@ -451,16 +458,18 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         </div>
       )}
 
-      <div className="chips page-chips">
+      {emptyShop && <StartList onMessage={showMessage} />}
+
+      {!emptyShop && <div className="chips page-chips">
         {categories.map((c) => (
           <button key={c} className={c === category ? 'chip active' : 'chip'} onClick={() => setCategory(c)}>
             {c === 'All' ? tWord(c) : categoryLabel(c)}
           </button>
         ))}
-      </div>
+      </div>}
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
-      {!isLoading && products.length === 0 && (
+      {!isLoading && !emptyShop && products.length === 0 && (
         <p className="empty">{restaurant && search ? t('No dishes found.') : restaurant ? t('No dishes yet. Add them on the Menu tab.') : t('No products found.')}</p>
       )}
 

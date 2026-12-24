@@ -1,4 +1,5 @@
 import { getLang } from '../i18n/i18n';
+import { MEAT_NAMES } from './meat';
 
 // Common Somali restaurant foods with their English names. A dish whose
 // name is one of these shows in the app's language: "Bariis" reads "Rice" in
@@ -37,6 +38,7 @@ const FOODS: [so: string, en: string][] = [
   ['Cabitaan qare', 'Watermelon juice'],
   ['Cabitaan karkadeh', 'Hibiscus juice'],
   ['Biyo', 'Water'],
+  ...MEAT_NAMES,
 ];
 
 const key = (s: string) => s.trim().toLowerCase();
