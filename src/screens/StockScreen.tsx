@@ -34,7 +34,7 @@ export function StockScreen() {
      ${STOCK_JOIN}
      WHERE p.archived_at IS NULL
      ORDER BY on_hand <= COALESCE(p.low_stock_at, 0) DESC, p.name`,
-    [`%${search}%`, `%${search}%`, search.trim(), ...sameBarcodes(search)],
+    [`%${search.trim()}%`, `%${search.trim()}%`, search.trim(), ...sameBarcodes(search)],
   );
 
   const isLow = (p: ProductWithStock) => p.on_hand <= (p.low_stock_at ?? 0);

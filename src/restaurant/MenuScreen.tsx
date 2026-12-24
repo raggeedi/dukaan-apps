@@ -33,7 +33,7 @@ export function MenuScreen() {
   const { data: dishes } = useQuery<Product>(
     `SELECT * FROM products WHERE (name LIKE ? OR ${foodNameSql('name')} LIKE ?) AND (? = 'All' OR category = ?) AND archived_at IS NULL ORDER BY category, name`,
     // The name as shown too: "Rice" finds Bariis when the app is in English.
-    [`%${search}%`, `%${search}%`, category, category],
+    [`%${search.trim()}%`, `%${search.trim()}%`, category, category],
   );
   const soldOut = dishes.filter((d) => d.sold_out_on === today).length;
 

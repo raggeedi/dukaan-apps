@@ -18,6 +18,7 @@ import { CheckoutSheet, type CheckoutChoice } from '../components/CheckoutSheet'
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { useScannerKeys } from '../lib/useScannerKeys';
 import { sameBarcodes } from '../lib/barcodeNames';
+import { onScan } from '../lib/scanGuard';
 import { useBusy } from '../lib/useBusy';
 import { saveSale } from '../sales/saveSale';
 import { useSession } from '../session/SessionContext';
@@ -123,8 +124,9 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
        AND (? = 'All' OR p.category = ?)
        AND p.archived_at IS NULL
      ORDER BY p.name`,
+    // Trimmed: a phone's keyboard adds a space after a word it finishes ("Bread ").
     // The name as shown too: "Digir" finds Beans when the app is in Somali.
-    [`%${search}%`, `%${search}%`, ...sameBarcodes(search), category, category],
+    [`%${search.trim()}%`, `%${search.trim()}%`, ...sameBarcodes(search), category, category],
   );
 
   // The "Today" card in the header: sales today, cash taken today, and how
@@ -165,7 +167,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   // for an empty one.
   const { hasSynced } = useStatus();
   const emptyShop =
-    isOwner && !restaurant && !isLoading && search === '' && category === 'All' && products.length === 0 && (!isOnlineShop() || !!hasSynced);
+    isOwner && !restaurant && !isLoading && search.trim() === '' && category === 'All' && products.length === 0 && (!isOnlineShop() || !!hasSynced);
 
   // Shows a short message at the bottom for a few seconds.
   // (A new message restarts the clock, so the old one can't hide it early.)
@@ -210,6 +212,14 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
     (code) => void gotBarcode(code),
     !restaurant && panel !== 'checkout' && !adding && !weighing && !scanning && !receiptFor,
   );
+
+  // A scan while the cursor is in a "how many" box of the cart: the box gives
+  // the code back (see scanGuard), and it is the next product.
+  const scanInCart = useRef<(code: string) => void>(() => {});
+  scanInCart.current = (code) => {
+    if (!restaurant && panel === 'cart' && !weighing && document.activeElement?.matches('.qty-box')) void gotBarcode(code);
+  };
+  useEffect(() => onScan((code) => scanInCart.current(code)), []);
 
   // Enter in the search box (a scanner typing there, or a typed barcode):
   // a product with exactly that barcode goes in the cart and the box empties.
@@ -553,6 +563,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
+          onSetQty={(line, qty) => cart.setQty(line.product, qty)}
           onRemoveLine={(line) => cart.setQty(line.product, 0)}
           onTapWeight={(line) => setWeighing({ product: line.product, editing: true })}
           onFinish={() => (addingTo ? finishAdding() : setPanel('checkout'))}

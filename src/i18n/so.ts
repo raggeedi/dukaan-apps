@@ -511,6 +511,7 @@ export const SO = {
   "Home & clothes": "Guriga iyo dharka",
   "How many metres?": "Imisa mitir?",
   "How many yards?": "Imisa yaardi?",
+  "This is too much for one sale. Check how many.": "Tani aad bay ugu badan tahay hal iib. Hubi inta ay tahay.",
   "How many sacks?": "Imisa kiish?",
   "Kg": "Kg",
   "Metre": "Mitir",

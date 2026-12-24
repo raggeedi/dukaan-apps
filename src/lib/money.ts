@@ -84,9 +84,19 @@ export function toMinor(text: string, code = currency): number {
 // (A second dot, "2..50", made the whole amount count as 0. In shillings a dot
 // can only be a thousands dot: "5.500" is 5500, not 6.)
 export function typedMoney(text: string, code = currency): string {
-  if (!decimalsOf(code)) return text.replace(/\D/g, '');
+  if (!decimalsOf(code)) return notTooBig(text.replace(/\D/g, ''), code);
   const [whole, ...rest] = text.replace(/[^\d.]/g, '').split('.');
-  return rest.length ? `${whole}.${rest.join('')}` : whole;
+  return notTooBig(rest.length ? `${whole}.${rest.join('')}` : whole, code);
+}
+
+// The online database takes no amount above 2,147 million. With a few zeros too
+// many, the whole sale (or product) was refused there and lost.
+export const MAX_MONEY = 2_000_000_000;
+// Takes no more digits once the amount would be above that.
+export function notTooBig(text: string, code = currency): string {
+  let out = text;
+  while (toMinor(out, code) > MAX_MONEY) out = out.slice(0, -1);
+  return out;
 }
 
 // A saved amount → the text to put back in a money box: 650 → "6.50", 5500 → "5500".

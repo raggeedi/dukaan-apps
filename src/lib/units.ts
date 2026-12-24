@@ -55,6 +55,10 @@ export const ON_HAND = onHandSql('stock.qty');
 // More than what is in stock, as far as the screens show?
 export const moreThan = (qty: number, onHand: number) => Number(qty.toFixed(3)) > Number(onHand.toFixed(3));
 
+// The most of one product that can be typed: the online database refuses
+// 100 million, and nothing real comes near (a barcode typed as a count does).
+export const MAX_QTY = 9_999_999;
+
 // What is sold is kept to 8 decimals, also online: 10,000 of a 30,000 plate is
 // 0.33333333, which comes back to exactly 10,000 (0.3333 made it 9,999).
 export const exactQty = (qty: number) => Math.round(qty * 1e8) / 1e8;
