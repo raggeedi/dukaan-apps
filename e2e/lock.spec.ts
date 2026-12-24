@@ -64,3 +64,30 @@ test('a phone with the wrong date is told, until it is right', async ({ page }) 
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(note).toHaveCount(0);
 });
+
+test('logging out with no internet ends the login on this phone, and only on this phone', async ({ page }) => {
+  await shopPhone(page, 20);
+  const asked: string[] = [];
+  await page.route('**/fake-supabase/auth/v1/logout**', (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.abort('internetdisconnected');
+  });
+  page.on('dialog', (dialog) => void dialog.accept());
+  await page.locator('nav').getByRole('button', { name: 'More' }).click();
+  const login = () => page.evaluate(() => localStorage.getItem('sb-localhost-auth-token'));
+  expect(await login()).not.toBeNull();
+  // (shopPhone would put the login back when the page loads again.)
+  await page.addInitScript(() => localStorage.removeItem('dukaan.shopId'));
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.removeItem = new Proxy(Storage.prototype.removeItem, {
+      apply(target, self, args) {
+        if (self === localStorage && args[0] === 'sb-localhost-auth-token') set.call(sessionStorage, 'login-ended', '1');
+        return Reflect.apply(target, self, args);
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('login-ended'))).toBe('1');
+  expect(asked[0]).toBe('?scope=local');
+});

@@ -42,6 +42,12 @@ registerSW({
   onRegisteredSW(_url, registration) {
     setRegistration(registration);
     if (!registration) return;
+    // A new version is being installed, and then the files of this one are
+    // gone. This copy may stay open for a while (reloadWhenQuiet), so load the
+    // scanner now: it is the only part that is loaded later.
+    registration.addEventListener('updatefound', () => {
+      if (navigator.serviceWorker.controller) import('./components/BarcodeScanner').catch(() => {});
+    });
     const check = () => {
       if (navigator.onLine) registration.update().catch(() => {});
     };
@@ -59,6 +65,9 @@ startErrorReports();
 async function start() {
   // 1. Open the local SQLite database (creates it on first run).
   await db.init();
+  // Ask the phone never to delete the shop's data by itself when it runs out
+  // of space: sales that are not online yet would be gone.
+  void navigator.storage?.persist?.().catch(() => {});
   if (!isOnlineShop()) {
     // 2a. Offline-only phone: make sure the shop and its owner exist.
     await ensureShopAndOwner();
