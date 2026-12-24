@@ -5,7 +5,7 @@ import type { Shop } from './db/schema';
 import { applyShopSettings } from './lib/shopMoney';
 import { BottomNav } from './components/BottomNav';
 import { SellScreen } from './screens/SellScreen';
-import { useCart } from './cart/useCart';
+import { useCart, type CartLine } from './cart/useCart';
 import { StockScreen } from './screens/StockScreen';
 import { CreditScreen } from './screens/CreditScreen';
 import { ReportScreen } from './screens/ReportScreen';
@@ -116,6 +116,14 @@ export function App() {
   // In a restaurant, food sold in parts reads "½ plate" instead of "½ kg".
   setPlateMode(restaurant);
 
+  // A cancelled sale, rung up again: its items go in the (empty) cart.
+  function sellAgain(lines: CartLine[]) {
+    if (cart.lines.length > 0) return false;
+    for (const line of lines) cart.setQty(line.product, line.qty);
+    setTab('sell');
+    return true;
+  }
+
   return (
     <div className="app">
       {updateBar}
@@ -123,7 +131,7 @@ export function App() {
       {shown === 'sell' && <SellScreen cart={cart} restaurant={restaurant} />}
       {shown === 'stock' && <StockScreen />}
       {shown === 'credit' && <CreditScreen />}
-      {shown === 'report' && <ReportScreen restaurant={restaurant} />}
+      {shown === 'report' && <ReportScreen restaurant={restaurant} onSellAgain={sellAgain} />}
       {shown === 'more' && <MoreScreen restaurant={restaurant} />}
       <BottomNav active={shown} onChange={setTab} restaurant={restaurant} cartCount={cart.itemCount} />
     </div>

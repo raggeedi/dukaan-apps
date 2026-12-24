@@ -10,6 +10,7 @@ import {
   entryLabel,
   groupByDay,
   historySql,
+  isKeptMoney,
   isUsedCredit,
   leftAfter,
   sendCreditReminder,
@@ -40,7 +41,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   const left = new Map(leftAfter(entries).map((v, i) => [entries[i].id, v]));
   // A sale can have two entries: the client's own money used up, and what
   // they still owe (or left extra). The bill is shown once, on the second.
-  const saleHasOther = (e: HistoryEntry) => entries.some((o) => o.sale_id === e.sale_id && o.id !== e.id && !isUsedCredit(o));
+  const saleHasOther = (e: HistoryEntry) => entries.some((o) => o.sale_id === e.sale_id && o.id !== e.id && !isUsedCredit(o) && !isKeptMoney(o));
   // Paid back in other money (Sh.So in a dollar shop): typed in that money,
   // saved in the shop's money at today's rate.
   const main = currencyCode();
@@ -269,7 +270,17 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                   </span>
                 </div>
                 {/* A sale: the whole bill, what they paid then and how, and what they owe. */}
-                {e.sale_id && e.bill != null && !(isUsedCredit(e) && saleHasOther(e)) && (
+                {e.returns && !(isKeptMoney(e) && saleHasOther(e)) && (
+                  <div className="bill-pills">
+                    <span>{t('Returned {money}', { money: formatMoney(-(e.bill ?? 0)) })}</span>
+                    {(e.paid_then ?? 0) < 0 && (
+                      <span className="paid">
+                        {t('Given back')} {formatMoney(-(e.paid_then ?? 0))} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {e.sale_id && !e.returns && e.bill != null && !(isUsedCredit(e) && saleHasOther(e)) && (
                   <div className="bill-pills">
                     <span>{t('Bill {money}', { money: formatMoney(e.bill) })}</span>
                     {(e.paid_then ?? 0) > 0 && (

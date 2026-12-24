@@ -30,6 +30,8 @@ const { SupabaseConnector, refusedChanges } = await import('../../src/sync/conne
 const orders = await import('../../src/restaurant/orderActions');
 const { itemLabelSql, qtyForMoney } = await import('../../src/lib/units');
 const { saveSale } = await import('../../src/sales/saveSale');
+const { askToCancel, loadSale, planReturn, refuseToCancel, saveReturn } = await import('../../src/sales/saveReturn');
+const { countsSql, creditSql } = await import('../../src/sales/saleMoney');
 const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
@@ -767,5 +769,120 @@ describe('the owner changes the money while another phone has no internet', () =
     await saveSale({ ...cash, cashGiven: 500, lines: [{ ...(await line('Tea', 1)) }], total: 500 });
     await allAgree();
     expect(await asAdminSql('select total from sales where shop_id = $1 order by 1', [shop])).toEqual([{ total: 500 }, { total: 800000 }]);
+  });
+});
+
+describe('a shop cancels a sale or takes items back', () => {
+  const stock = async (name: string) =>
+    (await phoneDb.get<{ n: number }>('SELECT COALESCE(SUM(qty_change), 0) AS n FROM stock_moves WHERE product_id = (SELECT id FROM products WHERE name = ?)', [name])).n;
+  const day = () =>
+    phoneDb.get<{ sales: number; money: number; profit: number; credit: number; count: number }>(
+      `SELECT COALESCE(SUM(total), 0) AS sales, COALESCE(SUM(total - book_change), 0) AS money,
+              (SELECT COALESCE(SUM(qty * (unit_price - unit_cost)), 0) FROM sale_items) AS profit,
+              COALESCE(SUM(${creditSql()}), 0) AS credit, COALESCE(SUM(${countsSql()}), 0) AS count FROM sales s`,
+      [END],
+    );
+  const balance = async (client: string) =>
+    (await phoneDb.get<{ n: number }>('SELECT COALESCE(SUM(amount), 0) AS n FROM credit_entries WHERE customer_id = ?', [client])).n;
+  const sell = async (lines: [string, number][], how: Partial<Parameters<typeof saveSale>[0]> = {}) => {
+    const cart = await Promise.all(lines.map(([name, qty]) => line(name, qty)));
+    const total = cart.reduce((sum, l) => sum + Math.round(l.qty * l.product.price!), 0);
+    return (await saveSale({ ...cash, noStock: false, cashGiven: total, ...how, lines: cart, total })).saleId;
+  };
+  // Takes items back as the screen does. `back`: product name → how many (empty: everything left).
+  async function takeBack(saleId: string, back: Record<string, number> | null = null, how: Partial<Parameters<typeof saveReturn>[0]> = {}) {
+    const d = (await loadSale(saleId))!;
+    const picked = Object.fromEntries(d.lines.map((l) => [l.id, back ? (back[l.product.name!] ?? 0) : l.left]));
+    return saveReturn({ saleId, picked, reason: 'mistake', keep: false, paidBy: 'cash', expected: planReturn(d, picked, how.keep ?? false), ...how });
+  }
+
+  it('the whole sale: stock, money, profit and the count are as if it was never made, on every phone', async () => {
+    use(amina);
+    const sale = await sell([['Tea', 3], ['Rice', 0.5]]);
+    await everyoneOnline();
+    use(boss);
+    await takeBack(sale);
+    await allAgree();
+    for (const p of [boss, bilal]) {
+      use(p);
+      expect(await stock('Tea')).toBe(0);
+      expect(await stock('Rice')).toBe(0);
+      expect(await day()).toMatchObject({ sales: 0, money: 0, credit: 0, count: 0 });
+    }
+    use(boss);
+    expect((await day()).profit).toBe(0);
+    await expect(takeBack(sale)).rejects.toThrow(); // nothing left to take back
+    // The cancelled sale is on the worker who made it, done by the owner.
+    const row = await phoneDb.get<{ staff_id: string; returned_by: string }>('SELECT staff_id, returned_by FROM sales WHERE returns_sale_id = ?', [sale]);
+    expect(row).toEqual({ staff_id: amina.staffId, returned_by: boss.staffId });
+  });
+
+  it('a client who paid part: the credit comes off first, then money; the rest of the sale stays', async () => {
+    use(boss);
+    const client = await addCustomer('Sarah', '');
+    const sale = await sell([['Tea', 5], ['Rice', 1]], { customerId: client, paidBy: 'momo', cashGiven: 10000 }); // 13,000, owes 3,000
+    expect(await balance(client)).toBe(3000);
+    const done = await takeBack(sale, { Tea: 5 }, { paidBy: 'momo', reason: 'returned' });
+    expect(done).toMatchObject({ offBook: 3000, giveBack: 2000, kept: 0 });
+    expect(await balance(client)).toBe(0);
+    expect(await day()).toMatchObject({ sales: 8000, money: 8000, credit: 0, count: 1, profit: 3000 });
+    // The rest later, left with the shop for next time.
+    const rest = await takeBack(sale, null, { keep: true });
+    expect(rest).toMatchObject({ value: 8000, giveBack: 0, kept: 8000, all: true });
+    expect(await balance(client)).toBe(-8000);
+    expect(await day()).toMatchObject({ sales: 0, money: 8000, credit: 0, count: 0, profit: 0 });
+    await allAgree();
+  });
+
+  it('broken: not back in stock, and what it cost is lost', async () => {
+    use(boss);
+    const sale = await sell([['Tea', 2]]);
+    await takeBack(sale, { Tea: 1 }, { reason: 'broken' });
+    expect(await stock('Tea')).toBe(-2);
+    expect(await day()).toMatchObject({ sales: 1000, money: 1000, profit: 700 - 300 });
+    await allAgree();
+  });
+
+  it('two owner phones with no internet both cancel it: taken back once', async () => {
+    use(boss);
+    const sale = await sell([['Tea', 4]]);
+    await everyoneOnline();
+    const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+    await online(tablet);
+    use(boss);
+    await takeBack(sale, { Tea: 1 });
+    await new Promise((r) => setTimeout(r, 3));
+    use(tablet);
+    await takeBack(sale);
+    await online(boss, tablet);
+    await online(boss);
+    for (const p of [boss, tablet]) {
+      use(p);
+      expect(await day()).toMatchObject({ sales: 3000, money: 3000, count: 1 });
+      expect(await stock('Tea')).toBe(-3);
+    }
+    use(tablet);
+    expect(refusedChanges().map((r) => r.message).join()).toMatch(/already cancelled this sale/);
+  });
+
+  it('a cashier asks, the owner says no; asks again, and the owner cancels it', async () => {
+    use(amina);
+    const sale = await sell([['Tea', 1]]);
+    await askToCancel(sale, 'I wrote it twice');
+    await everyoneOnline();
+    use(boss);
+    expect((await loadSale(sale))!.sale).toMatchObject({ cancel_note: 'I wrote it twice', cancel_asked_by: amina.staffId, cancel_answer: null });
+    await refuseToCancel(sale);
+    await everyoneOnline();
+    use(amina);
+    expect((await loadSale(sale))!.sale.cancel_answer).toBe('no');
+    await askToCancel(sale, 'Really twice');
+    await everyoneOnline();
+    use(boss);
+    await takeBack(sale);
+    await allAgree();
+    use(amina);
+    expect((await loadSale(sale))!.sale).toMatchObject({ cancel_note: 'Really twice', cancel_answer: 'yes' });
+    expect(await day()).toMatchObject({ sales: 0, count: 0 });
   });
 });

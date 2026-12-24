@@ -65,7 +65,11 @@ const customers = new Table({
   created_at: column.text,
 });
 
-// One row per finished sale (a receipt). Never edited.
+// One row per finished sale (a receipt). Never edited or deleted.
+// A cancelled sale (or items brought back) is a second row that takes it back:
+// total, book_change and its items are below zero and returns_sale_id points
+// at the sale. So every sum of sales, money, profit and stock is right by
+// itself, on the day it was taken back. See src/sales/saveReturn.ts.
 const sales = new Table(
   {
     shop_id: column.text,
@@ -93,10 +97,23 @@ const sales = new Table(
     // extra and left it (they demand it from you), 0 = paid exactly.
     book_change: column.integer,
     // Who made the sale (staff id). Empty for old sales.
+    // On a row that takes a sale back: who made that sale.
     staff_id: column.text,
+    // Only on a row that takes a sale back: which sale, why ('mistake',
+    // 'returned' or 'broken'), 1 when nothing of it is left, and who did it.
+    returns_sale_id: column.text,
+    return_reason: column.text,
+    return_all: column.integer,
+    returned_by: column.text,
+    // A cashier asked the owner to cancel this sale: when, why and who. The
+    // answer is 'yes' or 'no', empty while the owner has not looked yet.
+    cancel_asked_at: column.text,
+    cancel_note: column.text,
+    cancel_asked_by: column.text,
+    cancel_answer: column.text,
     created_at: column.text,
   },
-  { indexes: { customer: ['customer_id'] } },
+  { indexes: { customer: ['customer_id'], returns: ['returns_sale_id'] } },
 );
 
 // The lines of a sale: which product, how many, and the price at that moment
@@ -106,7 +123,7 @@ const sale_items = new Table(
     shop_id: column.text,
     sale_id: column.text,
     product_id: column.text,
-    // How many, or how many kg (0.5) for a kg product.
+    // How many, or how many kg (0.5) for a kg product. Below zero: brought back.
     qty: column.real,
     // Price of one piece, or of 1 kg.
     unit_price: column.integer,
