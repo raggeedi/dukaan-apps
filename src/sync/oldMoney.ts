@@ -19,7 +19,7 @@ type Row = Record<string, unknown>;
 // scaleAllMoney in settings/settingsActions.ts).
 const AMOUNTS: Record<string, string[]> = {
   products: ['price', 'cost_price'],
-  sales: ['total', 'cash_given', 'change_given', 'book_change'],
+  sales: ['total', 'cash_given', 'change_given', 'book_change', 'mobile_amount'],
   sale_items: ['unit_price', 'unit_cost'],
   credit_entries: ['amount'],
   expenses: ['amount', 'unit_price'],

@@ -93,6 +93,11 @@ const sales = new Table(
     // money cash_given is the part that came when a client paid only part
     // (empty = the whole bill came). What really came in is total - book_change.
     cash_given: column.integer,
+    // Paid partly by mobile money and the rest in cash: how ('momo', 'zaad'
+    // ...) and how much of the shop's money. paid_by is then 'cash', and
+    // cash_given only the cash. Empty when paid one way.
+    mobile_by: column.text,
+    mobile_amount: column.integer,
     change_given: column.integer,
     // How this sale changed the client's book (also saved in credit_entries):
     // +4500 = they paid 4,500 less (you demand it), -2000 = they paid 2,000

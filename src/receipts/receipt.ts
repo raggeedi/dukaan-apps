@@ -28,6 +28,9 @@ export type Receipt = {
   // Paid in other money (Sh.SL in a dollar shop): which, and how much of it.
   paidCurrency: string | null;
   paidAmount: number | null;
+  // Paid together with cash: the part that came by mobile money, and how.
+  // method, cashGiven and paidAmount are then the cash part.
+  mobile?: { method: string; amount: number } | null;
   cashGiven: number | null; // handed over: cash, or a part paid by phone money (in paidCurrency when set)
   change: number; // handed back (in paidCurrency when set)
   bookChange: number; // new in the book: + you demand it from the client, − the client demands it
@@ -42,6 +45,7 @@ export type ReceiptBack = {
   mistake?: boolean; // written by mistake: nobody brought anything back
   given: string; // "UGX 9,000", empty when no money was given back
   method: string;
+  givenMobile?: { method: string; amount: number } | null; // the part given back by phone, when it was both
   offBook: number; // taken off what the client owed
   kept: number; // kept with the shop for them
 };
@@ -54,6 +58,8 @@ type SaleRow = {
   paid_amount: number | null;
   paid_rate: number | null;
   cash_given: number | null;
+  mobile_by: string | null;
+  mobile_amount: number | null;
   change_given: number | null;
   book_change: number | null;
   created_at: string;
@@ -108,7 +114,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
   const saved = sale.change_given ?? 0;
   const change =
     foreign && saved > 0 && sale.paid_amount != null
-      ? Math.max(0, sale.paid_amount - inPaidMoney(sale.total - used.used, main, foreign, sale.paid_rate!))
+      ? Math.max(0, sale.paid_amount - inPaidMoney(sale.total - used.used - (sale.mobile_amount ?? 0), main, foreign, sale.paid_rate!))
       : saved;
   return {
     code: receiptCode(sale.id),
@@ -124,6 +130,7 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
     lines: items.map(receiptLine),
     total: sale.total,
     method: tWord(methodInfo(sale.paid_by)?.label ?? 'Cash'),
+    mobile: mobilePart(sale),
     paidCurrency: foreign,
     paidAmount: foreign ? sale.paid_amount : null,
     // For a sale in other money, cash_given was saved in the shop's money;
@@ -139,10 +146,15 @@ export async function loadReceipt(saleId: string, settings: ReceiptSettings = re
   };
 }
 
+// The part of a sale paid (or given back) by phone next to cash.
+const mobilePart = (s: { mobile_by: string | null; mobile_amount: number | null }) =>
+  s.mobile_by && s.mobile_amount ? { method: tWord(methodInfo(s.mobile_by)?.label ?? ''), amount: Math.abs(s.mobile_amount) } : null;
+
 // The rows that took this sale back (sales/saveReturn.ts), oldest first.
 async function loadBack(saleId: string) {
   const rows = await db.getAll<{
     id: string; total: number; book_change: number | null; return_all: number | null; paid_by: string | null;
+    mobile_by: string | null; mobile_amount: number | null;
     paid_currency: string | null; paid_amount: number | null; created_at: string; off_book: number; return_reason: string | null;
   }>(
     `SELECT r.*, COALESCE(-(SELECT SUM(amount) FROM credit_entries e WHERE e.sale_id = r.id AND e.paid_by IS NULL), 0) AS off_book
@@ -156,13 +168,15 @@ async function loadBack(saleId: string) {
        WHERE i.sale_id = ? ORDER BY p.name`,
       [r.id],
     );
-    const given = (r.book_change ?? 0) - r.total;
+    const givenMobile = mobilePart(r);
+    const given = (r.book_change ?? 0) - r.total - (givenMobile?.amount ?? 0);
     back.push({
       time: dbTime(r.created_at),
       mistake: r.return_reason === 'mistake',
       lines: items.map(receiptLine),
       given: given <= 0 ? '' : r.paid_currency && r.paid_amount ? formatMoney(-r.paid_amount, r.paid_currency) : formatMoney(given),
       method: tWord(methodInfo(r.paid_by)?.label ?? 'Cash'),
+      givenMobile,
       offBook: r.off_book,
       kept: -(r.book_change ?? 0) - r.off_book,
     });
@@ -276,6 +290,7 @@ export function receiptRows(r: Receipt): Row[] {
   // the shop still demands.
   rows.push({ kind: 'pair', left: t('Bill').toUpperCase(), right: money(r.total), bold: true });
   const paid = paidNow(r);
+  if (r.mobile) rows.push({ kind: 'pair', left: `${t('Paid')} - ${r.mobile.method}`, right: money(r.mobile.amount) });
   rows.push({ kind: 'pair', left: [t('Paid'), paid.method].filter(Boolean).join(' - '), right: paid.amount });
   if (r.change > 0) rows.push({ kind: 'pair', left: t('Change given'), right: money(r.change, r.paidCurrency) });
   if (r.creditUsed) rows.push({ kind: 'pair', left: t('Your money with the shop'), right: money(-r.creditUsed) });
@@ -295,6 +310,7 @@ export function receiptRows(r: Receipt): Row[] {
     }
     if (b.offBook > 0) rows.push({ kind: 'pair', left: t('Taken off the credit'), right: money(b.offBook) });
     if (b.kept > 0) rows.push({ kind: 'pair', left: t('Left with the shop'), right: money(b.kept) });
+    if (b.givenMobile) rows.push({ kind: 'pair', left: `${t('Given back')} - ${b.givenMobile.method}`, right: money(b.givenMobile.amount) });
     if (b.given) rows.push({ kind: 'pair', left: `${t('Given back')} - ${b.method}`, right: b.given });
   }
   if (r.cancelled && r.back!.length > 1) {
@@ -344,7 +360,9 @@ export function receiptMessage(r: Receipt): string {
     return out.join('\n');
   }
   const paid = paidNow(r);
-  out.push('', `*${t('Bill')}: ${money(r.total)}*`, `${t('Paid')}: ${[paid.amount, paid.method].filter(Boolean).join(' · ')}`);
+  out.push('', `*${t('Bill')}: ${money(r.total)}*`);
+  if (r.mobile) out.push(`${t('Paid')}: ${money(r.mobile.amount)} · ${r.mobile.method}`);
+  out.push(`${t('Paid')}: ${[paid.amount, paid.method].filter(Boolean).join(' · ')}`);
   if (r.change > 0) out.push(`${t('Change given')}: ${money(r.change, r.paidCurrency)}`);
   if (r.creditUsed) out.push(`${t('Your money with the shop')}: ${money(-r.creditUsed)}`);
   if (r.bookChange > 0) out.push(`*${t('Demand')}: ${money(r.bookChange)}*`);
@@ -354,6 +372,7 @@ export function receiptMessage(r: Receipt): string {
     if (!(r.cancelled && r.back!.length === 1)) for (const l of b.lines) out.push(`${l.measured ? `${l.qty} ` : `${l.qty}× `}${l.name}  ${money(-l.total)}`);
     if (b.offBook > 0) out.push(`${t('Taken off the credit')}: ${money(b.offBook)}`);
     if (b.kept > 0) out.push(`${t('Left with the shop')}: ${money(b.kept)}`);
+    if (b.givenMobile) out.push(`${t('Given back')} · ${b.givenMobile.method}: ${money(b.givenMobile.amount)}`);
     if (b.given) out.push(`${t('Given back')} · ${b.method}: ${b.given}`);
   }
   if (r.cancelled && r.back!.length > 1) out.push('', `❌ *${t('Cancelled').toUpperCase()}*`);

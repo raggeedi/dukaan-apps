@@ -133,7 +133,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const { data: todayRows } = useQuery<{ sales: number; cash: number }>(
     `SELECT
        (SELECT COALESCE(SUM(total), 0) FROM sales WHERE ${createdSince(todayStart)} AND datetime(created_at) >= ?) AS sales,
-       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0)), 0) FROM sales WHERE paid_by = 'cash' AND ${createdSince(todayStart)} AND datetime(created_at) >= ?)
+       (SELECT COALESCE(SUM(total - COALESCE(book_change, 0) - COALESCE(mobile_amount, 0)), 0) FROM sales WHERE paid_by = 'cash' AND ${createdSince(todayStart)} AND datetime(created_at) >= ?)
        + (SELECT COALESCE(SUM(-amount), 0) FROM credit_entries WHERE sale_id IS NULL AND paid_by = 'cash' AND ${createdSince(todayStart)} AND datetime(created_at) >= ?)
        -- money for costs taken from the drawer (restaurant)
        - (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE paid_by = 'cash' AND datetime(COALESCE(paid_at, created_at)) >= ?) AS cash`,

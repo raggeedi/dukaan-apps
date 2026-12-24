@@ -193,6 +193,15 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       result = await supabase!.from(change.table).insert(data);
       if (clientIsGone(result.error) && (await this.bringBackClient(data.customer_id)))
         result = await supabase!.from(change.table).insert(data);
+      // The SQL file for sales paid both ways was not run yet: the sale goes up
+      // as a cash sale, instead of being skipped and lost.
+      if (result.error?.code === 'PGRST204' && /'mobile_(by|amount)'/.test(result.error.message)) {
+        reportError(result.error, 'sync', 'Sale paid both ways, saved as cash');
+        const { mobile_by: _by, mobile_amount: _amount, ...asCash } = data;
+        // The receipt then says all of it was paid in cash. (Cash in other money keeps its own amount.)
+        if (typeof asCash.cash_given === 'number' && !asCash.paid_currency) asCash.cash_given += Number(data.mobile_amount ?? 0);
+        result = await supabase!.from(change.table).insert(asCash);
+      }
       // Already online (we sent it before, then lost the connection): fine.
       // Only for the row's own id: another "already used" (like a worker's
       // email that is already in Staff) is a real refusal, shown on More.

@@ -187,3 +187,18 @@ describe('printer bytes', () => {
     ]);
   });
 });
+
+describe('receipt of a bill paid by mobile money and cash', () => {
+  const both = () => sale({ total: 1000, method: 'Cash', mobile: { method: 'Zaad', amount: 700 }, paidCurrency: 'SLSH', paidAmount: 30000, cashGiven: 30000, change: 4500 });
+
+  it('has a Paid line for each', () => {
+    const rows = receiptRows(both()).filter((r) => r.kind === 'pair').map((r) => `${r.left}: ${r.right}`);
+    expect(rows).toEqual(expect.arrayContaining(['BILL: $10.00', 'Paid - Zaad: $7.00', 'Paid - Cash: Sh.SL 30,000', 'Change given: Sh.SL 4,500']));
+    expect(receiptMessage(both())).toContain('Paid: $7.00 · Zaad\nPaid: Sh.SL 30,000 · Cash\nChange given: Sh.SL 4,500');
+  });
+
+  it('says what was given back each way', () => {
+    const back = { time: new Date(2026, 11, 21, 15, 10), lines: [], given: '$3.00', method: 'Cash', givenMobile: { method: 'Zaad', amount: 700 }, offBook: 0, kept: 0 };
+    expect(receiptMessage({ ...both(), back: [back], cancelled: back.time, left: 0 })).toContain('Given back · Zaad: $7.00\nGiven back · Cash: $3.00');
+  });
+});

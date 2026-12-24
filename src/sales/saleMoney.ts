@@ -5,6 +5,8 @@ export type SaleMoneyInput = {
   // Cash handed over, or for phone money the part that really came (a client
   // paying only part by Zaad). null = paid the whole amount by phone.
   cashGiven: number | null;
+  // The part that came by mobile money, when the rest is paid in cash.
+  mobileAmount?: number;
   clientCredit: number;
   keepExtra: boolean;
 };
@@ -18,7 +20,7 @@ export function saleMoney(sale: SaleMoneyInput) {
   const isClient = sale.customerId !== null;
   // What the buyer has to hand over now, after using any money we hold for them.
   const toPay = sale.total - sale.clientCredit;
-  const given = sale.cashGiven !== null ? sale.cashGiven : toPay;
+  const given = sale.cashGiven !== null ? sale.cashGiven + (sale.mobileAmount ?? 0) : toPay;
   const extra = Math.max(0, given - toPay);
   // Change: a walk-in always gets it; a client only if they don't keep it in the book.
   const change = sale.paidBy === 'cash' && extra > 0 && !(isClient && sale.keepExtra) ? extra : 0;
@@ -51,6 +53,23 @@ export function bookEntries(bookChange: number, clientCredit: number) {
 export const owedSql = (s = 's') =>
   `(COALESCE(${s}.book_change, 0) - COALESCE((SELECT SUM(u.amount) FROM credit_entries u
      WHERE u.sale_id = ${s}.id AND u.paid_by = '${USED_CREDIT}'), 0))`;
+
+// ---- Paid in cash and by mobile money together ----
+
+type PaidWays = { paid_by: string; mobile_by?: string | null; mobile_amount?: number | null };
+// The ways one sale was paid and how much came by each, mobile money first.
+// `money`: all that came in (total - book_change).
+export function paidParts(sale: PaidWays, money: number) {
+  const mobile = sale.mobile_by ? (sale.mobile_amount ?? 0) : 0;
+  if (!sale.mobile_by || mobile === 0) return [{ by: sale.paid_by, amount: money }];
+  return [{ by: sale.mobile_by, amount: mobile }, { by: sale.paid_by, amount: money - mobile }];
+}
+
+// SQL: the money of the sales that match `where`, one row (paid_by, amount)
+// for each way it came. The parameters of `where` are needed twice.
+export const moneyInSql = (where: string) =>
+  `SELECT paid_by, total - COALESCE(book_change, 0) - COALESCE(mobile_amount, 0) AS amount FROM sales WHERE ${where}
+     UNION ALL SELECT mobile_by, mobile_amount FROM sales WHERE mobile_by IS NOT NULL AND ${where}`;
 
 // ---- Sales taken back (cancelled, or items brought back; see saveReturn.ts) ----
 

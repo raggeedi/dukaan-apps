@@ -3,7 +3,7 @@ import type { Product } from '../db/schema';
 import { currentStaffId, db, shopId } from '../db/database';
 import { roundQty } from '../lib/units';
 import { KEPT_MONEY, owedSql, USED_CREDIT } from './saleMoney';
-import { backTotal, returnId, returnMoney } from './returnMoney';
+import { backTotal, returnId, returnMoney, splitBack } from './returnMoney';
 
 // Why a sale is taken back. It also says where the items go:
 //   mistake:  a wrong sale, back in stock
@@ -32,6 +32,9 @@ export type SaleRow = {
   paid_amount: number | null;
   paid_rate: number | null;
   cash_given: number | null;
+  mobile_by: string | null;
+  mobile_amount: number | null;
+  book_change: number | null;
   change_given: number | null;
   created_at: string;
   cancel_asked_at: string | null;
@@ -44,7 +47,7 @@ export type SaleDetails = {
   sale: SaleRow;
   lines: SaleLine[];
   times: number; // how many times items of it were taken back
-  before: { value: number; offBook: number };
+  before: { value: number; offBook: number; cash: number; mobile: number }; // cash, mobile: given back each way
   owed: number; // of the sale, on credit then
   usedOwn: number; // the client's own money used on it
   balance: number; // what the client owes now, all together
@@ -72,8 +75,10 @@ export async function loadSale(saleId: string, from: Reader = db): Promise<SaleD
      WHERE r.returns_sale_id = ? GROUP BY i.product_id`,
     [saleId],
   );
-  const earlier = await from.get<{ times: number; value: number; off_book: number }>(
+  const earlier = await from.get<{ times: number; value: number; off_book: number; money: number; mobile: number }>(
     `SELECT COUNT(*) AS times, COALESCE(-SUM(r.total), 0) AS value,
+            COALESCE(-SUM(r.total - COALESCE(r.book_change, 0)), 0) AS money,
+            COALESCE(-SUM(CASE WHEN r.mobile_by IS NOT NULL THEN r.mobile_amount WHEN r.paid_by <> 'cash' THEN r.total - COALESCE(r.book_change, 0) ELSE 0 END), 0) AS mobile,
             COALESCE(-(SELECT SUM(e.amount) FROM credit_entries e JOIN sales x ON x.id = e.sale_id
                        WHERE x.returns_sale_id = ?1 AND e.paid_by IS NULL), 0) AS off_book
      FROM sales r WHERE r.returns_sale_id = ?1`,
@@ -95,7 +100,7 @@ export async function loadSale(saleId: string, from: Reader = db): Promise<SaleD
     sale,
     lines: lines.sort((a, b) => (a.product.name ?? '').localeCompare(b.product.name ?? '')),
     times: earlier.times,
-    before: { value: earlier.value, offBook: earlier.off_book },
+    before: { value: earlier.value, offBook: earlier.off_book, cash: earlier.money - earlier.mobile, mobile: earlier.mobile },
     owed: sale.owed,
     usedOwn: sale.used,
     balance,
@@ -112,7 +117,11 @@ export function planReturn(d: SaleDetails, picked: Record<string, number>, keep:
     ? d.sale.total - d.before.value // exactly what is left of the sale
     : lines.reduce((sum, { line, qty }) => sum + backTotal(line.left, qty, line.unit_price), 0);
   const money = returnMoney({ value, total: d.sale.total, owed: d.owed, usedOwn: d.usedOwn, balance: d.balance, before: d.before, keep });
-  return { lines, all, value, ...money };
+  // Paid by mobile money and cash together: how much goes back each way.
+  const mobile = d.sale.mobile_amount ?? 0;
+  const cashIn = d.sale.total - (d.sale.book_change ?? 0) - mobile;
+  const ways = d.sale.mobile_by ? splitBack(money.giveBack, cashIn - d.before.cash, mobile - d.before.mobile) : { mobile: 0, cash: money.giveBack };
+  return { lines, all, value, ...money, ways };
 }
 
 export type ReturnInput = {
@@ -121,11 +130,15 @@ export type ReturnInput = {
   reason: ReturnReason;
   keep: boolean;
   paidBy: string; // how the money is given back
-  // Given back in the other money the sale was paid in: how much of it.
+  // Paid by mobile money and cash together: each part goes back the way it
+  // came (paidBy is then not used).
+  asPaid?: boolean;
+  // Given back in the other money the sale was paid in: how much of it (with
+  // asPaid: for the cash part).
   otherAmount?: number | null;
   // What the screen showed. When it is not so any more (another phone took
   // some back, the client paid), nothing is saved and the owner looks again.
-  expected: { giveBack: number; offBook: number; kept: number };
+  expected: { giveBack: number; offBook: number; kept: number; ways: { mobile: number } };
 };
 
 export class SaleChangedError extends Error {}
@@ -142,22 +155,27 @@ export async function saveReturn(input: ReturnInput) {
     if (!d) throw new SaleChangedError('The sale is gone.');
     const plan = planReturn(d, input.picked, input.keep);
     const { expected } = input;
-    const asShown = plan.giveBack === expected.giveBack && plan.offBook === expected.offBook && plan.kept === expected.kept;
+    const asShown = plan.giveBack === expected.giveBack && plan.offBook === expected.offBook && plan.kept === expected.kept && plan.ways.mobile === expected.ways.mobile;
     const stillThere = d.lines.every((line) => (input.picked[line.id] ?? 0) <= line.left + 1e-6);
     if (plan.lines.length === 0 || !asShown || !stillThere) throw new SaleChangedError('The sale has changed.');
 
     const { sale } = d;
     const id = returnId(sale.id, d.times);
     const now = "strftime('%Y-%m-%d %H:%M:%f', 'now')";
-    const other = plan.giveBack > 0 && input.otherAmount ? input.otherAmount : null;
+    // Both ways: the mobile part has its own columns. Only one of them: a row as any other.
+    const byMobile = input.asPaid && sale.mobile_by ? plan.ways.mobile : 0;
+    const both = byMobile > 0 && byMobile < plan.giveBack;
+    const paidBy = plan.giveBack <= 0 ? sale.paid_by : !input.asPaid ? input.paidBy : byMobile > 0 && !both ? sale.mobile_by : 'cash';
+    const other = plan.giveBack > byMobile && input.otherAmount ? input.otherAmount : null;
     await tx.execute(
       `INSERT INTO sales (id, shop_id, customer_id, total, paid_by, book_change, staff_id, returns_sale_id, return_reason,
-         return_all, returned_by, paid_currency, paid_amount, paid_rate, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${now})`,
+         return_all, returned_by, paid_currency, paid_amount, paid_rate, mobile_by, mobile_amount, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${now})`,
       [
-        id, shopId(), sale.customer_id, -plan.value, plan.giveBack > 0 ? input.paidBy : sale.paid_by, -(plan.offBook + plan.kept),
+        id, shopId(), sale.customer_id, -plan.value, paidBy, -(plan.offBook + plan.kept),
         sale.staff_id, sale.id, input.reason, plan.all ? 1 : 0, currentStaffId(),
         other ? sale.paid_currency : null, other ? -other : null, other ? sale.paid_rate : null,
+        both ? sale.mobile_by : null, both ? -byMobile : null,
       ],
     );
     for (const [amount, paidBy] of [[plan.offBook, null], [plan.kept, KEPT_MONEY]] as const) {

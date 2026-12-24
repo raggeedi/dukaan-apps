@@ -94,9 +94,9 @@ async function scaleAllMoney(tx: Tx, factor: number, rateFactor: number) {
   // A sale paid in other money keeps what was handed over; its rate is
   // "1 of the shop's money = this many": $1 = 26,000 instead of 1 UGX = 7.
   await tx.execute(
-    `UPDATE sales SET ${['total', 'cash_given', 'change_given', 'book_change'].map(scale).join(', ')},
+    `UPDATE sales SET ${['total', 'cash_given', 'change_given', 'book_change', 'mobile_amount'].map(scale).join(', ')},
        paid_rate = CASE WHEN paid_rate IS NULL THEN NULL ELSE paid_rate / ? END`,
-    [factor, factor, factor, factor, rateFactor],
+    [factor, factor, factor, factor, factor, rateFactor],
   );
 }
 

@@ -13,6 +13,7 @@ import {
   isKeptMoney,
   isUsedCredit,
   leftAfter,
+  salePaidParts,
   sendCreditReminder,
   type HistoryEntry,
 } from '../customers/creditReminder';
@@ -273,21 +274,23 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 {e.returns && !(isKeptMoney(e) && saleHasOther(e)) && (
                   <div className="bill-pills">
                     <span>{t('Returned {money}', { money: formatMoney(-(e.bill ?? 0)) })}</span>
-                    {(e.paid_then ?? 0) < 0 && (
-                      <span className="paid">
-                        {t('Given back')} {formatMoney(-(e.paid_then ?? 0))} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
-                      </span>
-                    )}
+                    {(e.paid_then ?? 0) < 0 &&
+                      salePaidParts(e).map((p) => (
+                        <span className="paid" key={p.by}>
+                          {t('Given back')} {formatMoney(-p.amount)} · {tWord(methodInfo(p.by)?.label ?? '')}
+                        </span>
+                      ))}
                   </div>
                 )}
                 {e.sale_id && !e.returns && e.bill != null && !(isUsedCredit(e) && saleHasOther(e)) && (
                   <div className="bill-pills">
                     <span>{t('Bill {money}', { money: formatMoney(e.bill) })}</span>
-                    {(e.paid_then ?? 0) > 0 && (
-                      <span className="paid">
-                        {t('Paid {money}', { money: formatMoney(e.paid_then ?? 0) })} · {tWord(methodInfo(e.sale_paid_by)?.label ?? '')}
-                      </span>
-                    )}
+                    {(e.paid_then ?? 0) > 0 &&
+                      salePaidParts(e).map((p) => (
+                        <span className="paid" key={p.by}>
+                          {t('Paid {money}', { money: formatMoney(p.amount) })} · {tWord(methodInfo(p.by)?.label ?? '')}
+                        </span>
+                      ))}
                     {e.amount > 0 && !isUsedCredit(e) && <span className="owes">{t('You demand {money}', { money: formatMoney(e.amount) })}</span>}
                   </div>
                 )}

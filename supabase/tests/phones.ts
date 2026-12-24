@@ -121,6 +121,9 @@ async function request(login: Login, sql: string, params: unknown[]): Promise<An
   } catch (error) {
     await client.query('rollback');
     const e = error as { code?: string; message?: string; detail?: string };
+    // Supabase itself answers for a column that isn't there, with its own code.
+    const missing = e.code === '42703' && /column "(\w+)" of relation "(\w+)"/.exec(e.message ?? '');
+    if (missing) return { data: null, error: { code: 'PGRST204', message: `Could not find the '${missing[1]}' column of '${missing[2]}' in the schema cache` } };
     return { data: null, error: { code: e.code, message: e.message, details: e.detail } };
   } finally {
     client.release();

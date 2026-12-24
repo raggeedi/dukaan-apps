@@ -5,7 +5,7 @@ import { countryById, countryOfShop } from '../lib/countries';
 import { formatDay, parseDbTime } from '../lib/dates';
 import { itemLabelSql } from '../lib/units';
 import { t, tWord } from '../i18n/i18n';
-import { KEPT_MONEY, USED_CREDIT } from '../sales/saleMoney';
+import { KEPT_MONEY, paidParts, USED_CREDIT } from '../sales/saleMoney';
 import { reasonShort } from '../sales/returnReasons';
 
 // One line of a client's credit history, with what they bought when it was a sale.
@@ -20,6 +20,8 @@ export type HistoryEntry = {
   bill: number | null;
   paid_then: number | null;
   sale_paid_by: string | null;
+  mobile_by: string | null; // paid by mobile money and cash together: the mobile part
+  mobile_amount: number | null;
   // A sale cancelled, or items brought back (bill and paid_then are below zero):
   returns: string | null; // the sale it takes back
   return_all: number | null; // 1: nothing of that sale is left
@@ -31,7 +33,7 @@ export type HistoryEntry = {
 // (made once when the app opened, a restaurant's history said "0.5 kg Rice").
 export const historySql = () => `
   SELECT e.id, e.amount, e.paid_by, e.sale_id, e.created_at,
-         s.total AS bill, s.total - COALESCE(s.book_change, 0) AS paid_then, s.paid_by AS sale_paid_by,
+         s.total AS bill, s.total - COALESCE(s.book_change, 0) AS paid_then, s.paid_by AS sale_paid_by, s.mobile_by, s.mobile_amount,
          s.returns_sale_id AS returns, s.return_all, s.return_reason,
          (SELECT group_concat(${itemLabelSql()}, ', ')
           FROM sale_items i JOIN products p ON p.id = i.product_id
@@ -74,10 +76,13 @@ export function partPaidText(e: HistoryEntry) {
   return t('Bill {bill} · you paid {paid} {method} · left {left}', {
     bill: formatMoney(e.bill),
     paid: formatMoney(e.paid_then),
-    method: methodName(e.sale_paid_by),
+    method: e.mobile_by ? `(${salePaidParts(e).map((p) => `${methodName(p.by)} ${formatMoney(p.amount)}`).join(' + ')})` : methodName(e.sale_paid_by),
     left: formatMoney(e.amount),
   });
 }
+
+// The ways the sale of this entry was paid, and how much by each.
+export const salePaidParts = (e: HistoryEntry) => paidParts({ ...e, paid_by: e.sale_paid_by ?? 'cash' }, e.paid_then ?? 0);
 
 // The client's own money (left with the shop before) used up on a sale.
 // It brings the balance back up, but they owe nothing for it.
