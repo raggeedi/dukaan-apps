@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor } from '../lib/money';
+import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor, typedMoney } from '../lib/money';
 import { methodInfo, type PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
@@ -390,7 +390,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                     inputMode={decimalsOf(payCur) ? 'decimal' : 'numeric'}
                     placeholder="0"
                     value={partSent}
-                    onChange={(e) => setPartSent(e.target.value.replace(/[^\d.]/g, '').slice(0, 10))}
+                    onChange={(e) => setPartSent(typedMoney(e.target.value, payCur).slice(0, 10))}
                     autoFocus
                   />
                 </label>

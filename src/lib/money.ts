@@ -82,6 +82,15 @@ export function toMinor(text: string, code = currency): number {
   return Number.isFinite(n) ? Math.round(n * scaleOf(code)) : 0;
 }
 
+// What may be typed in a money box: digits, and one dot for money with cents.
+// (A second dot, "2..50", made the whole amount count as 0. In shillings a dot
+// can only be a thousands dot: "5.500" is 5500, not 6.)
+export function typedMoney(text: string, code = currency): string {
+  if (!decimalsOf(code)) return text.replace(/\D/g, '');
+  const [whole, ...rest] = text.replace(/[^\d.]/g, '').split('.');
+  return rest.length ? `${whole}.${rest.join('')}` : whole;
+}
+
 // A saved amount → the text to put back in a money box: 650 → "6.50", 5500 → "5500".
 export function fromMinor(amount: number | null | undefined, code = currency): string {
   if (amount == null) return '';
