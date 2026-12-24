@@ -199,7 +199,7 @@ function WhatsAppSheet({ receipt, rows, paper, onBack, onSent }: { receipt: Rece
   const { data: shops } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
   const search = number.replace(/\D/g, '');
   const { data: clients } = useQuery<{ id: string; name: string; phone: string }>(
-    `SELECT id, name, phone FROM customers WHERE phone IS NOT NULL AND phone != ''
+    `SELECT id, name, phone FROM customers WHERE joined_to IS NULL AND phone IS NOT NULL AND phone != ''
        AND (? = '' OR replace(replace(phone, ' ', ''), '-', '') LIKE ?)
      ORDER BY name LIMIT 4`,
     [search, `%${search}%`],

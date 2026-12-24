@@ -317,6 +317,15 @@ Checkout → **Cash and mobile money together**: type what came by phone, and th
 - **Online shops:** run `supabase/migrations/20270112000000_cash_and_mobile_together.sql` once in the
   Supabase SQL editor before the new version goes live. PowerSync needs no change.
 
+## Joining a client who was added twice
+
+Credit → the client → Edit → **Join with another client** (owner only): sales, credit and payments of the other
+one move to this client. The other row stays, hidden, with `customers.joined_to` set, so a phone that had no
+internet can still send what it made for it: the online database moves it over.
+
+- **Online shops:** run `supabase/migrations/20270113000000_join_clients.sql` once in the Supabase SQL editor.
+  PowerSync needs no change. Until it is run, the joined client comes back in the list with nothing on it.
+
 ## Barcode names shared between shops
 
 When one shop saves a product with a barcode, other shops that scan the same barcode get its **name**

@@ -114,7 +114,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const digits = /^[\d\s+-]+$/.test(words) ? words.replace(/\D/g, '') : '';
   const { data: clients } = useQuery<Customer>(
     // The phone is found with or without the spaces it was saved with.
-    `SELECT * FROM customers WHERE name LIKE ? OR (? != '' AND replace(replace(replace(phone, ' ', ''), '-', ''), '+', '') LIKE ?) ORDER BY name LIMIT 20`,
+    `SELECT * FROM customers WHERE joined_to IS NULL AND (name LIKE ? OR (? != '' AND replace(replace(replace(phone, ' ', ''), '-', ''), '+', '') LIKE ?)) ORDER BY name LIMIT 20`,
     [`%${words}%`, digits, `%${digits}%`],
   );
 

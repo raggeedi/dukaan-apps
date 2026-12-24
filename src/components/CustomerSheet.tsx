@@ -19,6 +19,7 @@ import {
 } from '../customers/creditReminder';
 import { deleteCustomer, recordGiveBack, recordRepayment, updateCustomer } from '../customers/customerActions';
 import { useSession } from '../session/SessionContext';
+import { JoinClientSheet } from './JoinClientSheet';
 import { formatTime } from '../lib/dates';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { t, tWord } from '../i18n/i18n';
@@ -64,6 +65,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   // WhatsApp reminders to someone else).
   const { isOwner } = useSession();
   const [editing, setEditing] = useState(false);
+  const [joining, setJoining] = useState(false);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   function startEdit() {
@@ -115,7 +117,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
   }
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>{client?.name}</h2>
@@ -142,6 +144,9 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                 {t('Save client')}
               </button>
             </div>
+            <button type="button" className="link-button" onClick={() => setJoining(true)}>
+              🔗 {t('Added twice? Join with another client')}
+            </button>
             {canDelete && (
               <button type="button" className={sureDelete ? 'danger-button' : 'danger-link'} disabled={saving.busy} onClick={removeClient}>
                 🗑️ {sureDelete ? t('Yes, delete {name}', { name: client?.name ?? '' }) : t('Delete client')}
@@ -300,6 +305,17 @@ export function CustomerSheet({ customerId, onClose }: Props) {
           </div>
         ))}
       </div>
+      {joining && client && (
+        <JoinClientSheet
+          client={client}
+          balance={balance}
+          onClose={() => setJoining(false)}
+          onJoined={() => {
+            setJoining(false);
+            setEditing(false);
+          }}
+        />
+      )}
     </div>
   );
 }

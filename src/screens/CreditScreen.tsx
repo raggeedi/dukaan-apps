@@ -24,6 +24,8 @@ export function CreditScreen() {
     `SELECT c.*, COALESCE(e.amount, 0) AS balance
      FROM customers c
      LEFT JOIN (SELECT customer_id, SUM(amount) AS amount FROM credit_entries GROUP BY customer_id) e ON e.customer_id = c.id
+     -- joined into another client: hidden, unless something is still on it
+     WHERE c.joined_to IS NULL OR COALESCE(e.amount, 0) <> 0
      ORDER BY balance DESC, c.name`,
   );
 
