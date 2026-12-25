@@ -3,6 +3,7 @@ import { useQuery } from '@powersync/react';
 import type { Product } from '../db/schema';
 import { formatMoney } from '../lib/money';
 import { Money } from '../components/MoneySign';
+import { GrowingList } from '../components/GrowingList';
 import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
 import { NewProduct } from '../components/NewProduct';
@@ -96,38 +97,42 @@ export function StockScreen() {
       {low.length > 0 && (
         <section className="buy-soon">
           <h2>{t('Buy soon')}</h2>
-          {low.map((p) => (
-            <div className="buy-row" key={p.id}>
-              <ProductPic product={p} />
-              <span className="buy-row-text">
-                {foodName(p.name)}
-                <small>{p.on_hand <= 0 ? t('None left') : t('Only {qty} left', { qty: stockText(p.on_hand, p.unit) })}</small>
-              </span>
-              <button onClick={() => setSelected(p)}>{t('Restock')}</button>
-            </div>
-          ))}
+          <GrowingList items={low}>
+            {(p) => (
+              <div className="buy-row" key={p.id}>
+                <ProductPic product={p} />
+                <span className="buy-row-text">
+                  {foodName(p.name)}
+                  <small>{p.on_hand <= 0 ? t('None left') : t('Only {qty} left', { qty: stockText(p.on_hand, p.unit) })}</small>
+                </span>
+                <button onClick={() => setSelected(p)}>{t('Restock')}</button>
+              </div>
+            )}
+          </GrowingList>
         </section>
       )}
 
       {rest.length > 0 && <h2 className="section-title">{t('Everything else')}</h2>}
       <div className="stock-list">
-        {rest.map((p) => (
-          <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
-            <ProductPic product={p} className="product-emoji small" />
-            <span className="stock-row-text">
-              <strong>{foodName(p.name)}</strong>
-              <span>
-                <Money amount={p.price ?? 0} size={14} />
-                {isMeasured(p) && ` / ${unitWord(1, p.unit)}`}
+        <GrowingList items={rest}>
+          {(p) => (
+            <button key={p.id} className="stock-row" onClick={() => setSelected(p)}>
+              <ProductPic product={p} className="product-emoji small" />
+              <span className="stock-row-text">
+                <strong>{foodName(p.name)}</strong>
+                <span>
+                  <Money amount={p.price ?? 0} size={14} />
+                  {isMeasured(p) && ` / ${unitWord(1, p.unit)}`}
+                </span>
               </span>
-            </span>
-            <span className="stock-count">
-              {/* "24.5" over "kg", "80" over "yards", "12" over "in stock". */}
-              {isMeasured(p) ? measureText(p.on_hand, p.unit).split(' ')[0] : p.on_hand}
-              <small>{isMeasured(p) ? unitWord(p.on_hand, p.unit) : t('in stock')}</small>
-            </span>
-          </button>
-        ))}
+              <span className="stock-count">
+                {/* "24.5" over "kg", "80" over "yards", "12" over "in stock". */}
+                {isMeasured(p) ? measureText(p.on_hand, p.unit).split(' ')[0] : p.on_hand}
+                <small>{isMeasured(p) ? unitWord(p.on_hand, p.unit) : t('in stock')}</small>
+              </span>
+            </button>
+          )}
+        </GrowingList>
       </div>
 
       {waiting.length > 0 && (

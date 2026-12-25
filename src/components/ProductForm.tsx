@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { archiveProduct, createProduct, updateProduct } from '../stock/stockActions';
+import { costTooHigh } from '../stock/costWarning';
+import { archiveProduct, createProduct, sameProductName, updateProduct } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { BarcodeScanner } from './LazyBarcodeScanner';
 import { PicturePicker } from './PicturePicker';
@@ -169,6 +170,11 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     return !!same;
   }
 
+  // A product with the typed name is there already: asked once.
+  const [asked, setAsked] = useState({ name: '', found: '' });
+  const sameName = asked.name === name.trim() ? asked.found : '';
+  const costWarning = costTooHigh(toMinor(costPrice), toMinor(price), unit);
+
   // The Save button only works once the two required boxes are filled.
   const canSave = name.trim() !== '' && toMinor(price) > 0;
 
@@ -184,6 +190,13 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   async function saveNow() {
     // A barcode another product has: say so first. A second tap saves anyway.
     if (!barcodeNote && (await checkBarcode(barcode))) return;
+    // The same for its name (not for one that kept the name it had).
+    if (!sameName && name.trim() !== product?.name) {
+      const found = await sameProductName(name, product?.id);
+      setAsked({ name: name.trim(), found });
+      // Busy for a moment: a double tap must not go past the question.
+      if (found) return void (await new Promise((done) => setTimeout(done, 600)));
+    }
     // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
     // Never below 0: a "-" typed by mistake must not make stock or prices negative.
     const amount = (text: string) => Math.min(MAX_QTY, Math.max(0, measured ? Number(text) || 0 : Math.round(Number(text) || 0)));
@@ -303,6 +316,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
             </label>
           )}
         </div>
+        {isOwner && costWarning && <p className="form-warning">{costWarning}</p>}
         <div className="form-row">
           <label>
             {t('Category')}
@@ -376,6 +390,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         )}
 
         {scanNote && <p className="form-warning">{scanNote}</p>}
+        {sameName && <p className="form-warning">{t('You already have {name}. Save again only if this is something else.', { name: sameName })}</p>}
         <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
           {editing ? t('Save changes') : t('Save product')}
         </button>

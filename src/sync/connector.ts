@@ -333,7 +333,11 @@ const isNewRow = (change: Change) => change.op === UpdateType.PUT && change.tabl
 // closes the order. Sent at the same time, the order could be closed online
 // first, and the database then refuses the dishes ("This order is closed"),
 // so the cancelled order kept its dishes and the food lost was missing.
-const isEdit = (change: Change) => change.op === UpdateType.PATCH && change.table !== 'shops' && change.table !== 'orders';
+// Joining clients too: online, a join also changes the clients joined into
+// that one earlier, so two joins at the same time wait for each other and one
+// of them is stopped.
+const isEdit = (change: Change) =>
+  change.op === UpdateType.PATCH && change.table !== 'shops' && change.table !== 'orders' && change.opData?.joined_to === undefined;
 const rowKey = (change: Change) => `${change.table}/${change.id}`;
 const order = (table: string) => {
   const n = PARENTS_FIRST.indexOf(table);

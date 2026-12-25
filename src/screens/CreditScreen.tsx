@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
 import { formatMoney } from '../lib/money';
+import { GrowingList } from '../components/GrowingList';
 import { CustomerSheet } from '../components/CustomerSheet';
 import { NewClientSheet } from '../components/NewClientSheet';
 import { OldDebtsSheet } from '../components/OldDebtsSheet';
@@ -101,34 +102,36 @@ export function CreditScreen() {
       )}
 
       <div className="stock-list">
-        {shown.map((c) => (
-          <button key={c.id} className="stock-row" onClick={() => setSelected(c)}>
-            <span className="avatar">{(c.name ?? '?').charAt(0).toUpperCase()}</span>
-            <span className="stock-row-text">
-              <strong>{c.name}</strong>
-              <span>{c.phone ?? t('No phone')}</span>
-            </span>
-            {/* Together: on a small phone both go under a long name. */}
-            <span className="row-end">
-              <BalanceTag balance={c.balance} />
-              {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
-                  stopPropagation: tapping it does not also open the client's page. */}
-              {c.balance > 0 && c.phone && (
-                <span
-                  role="button"
-                  className="whatsapp-mini"
-                  aria-label={t('Send {name} a reminder on WhatsApp', { name: c.name ?? '' })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    sendCreditReminder(c.id);
-                  }}
-                >
-                  <WhatsAppIcon size={20} />
-                </span>
-              )}
-            </span>
-          </button>
-        ))}
+        <GrowingList items={shown}>
+          {(c) => (
+            <button key={c.id} className="stock-row" onClick={() => setSelected(c)}>
+              <span className="avatar">{(c.name ?? '?').charAt(0).toUpperCase()}</span>
+              <span className="stock-row-text">
+                <strong>{c.name}</strong>
+                <span>{c.phone ?? t('No phone')}</span>
+              </span>
+              {/* Together: on a small phone both go under a long name. */}
+              <span className="row-end">
+                <BalanceTag balance={c.balance} />
+                {/* WhatsApp reminder, only for clients you demand money from and who have a phone.
+                    stopPropagation: tapping it does not also open the client's page. */}
+                {c.balance > 0 && c.phone && (
+                  <span
+                    role="button"
+                    className="whatsapp-mini"
+                    aria-label={t('Send {name} a reminder on WhatsApp', { name: c.name ?? '' })}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sendCreditReminder(c.id);
+                    }}
+                  >
+                    <WhatsAppIcon size={20} />
+                  </span>
+                )}
+              </span>
+            </button>
+          )}
+        </GrowingList>
       </div>
 
       <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
