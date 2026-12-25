@@ -87,7 +87,8 @@ test('an old sale can be sent again from the Report', async ({ page }) => {
   await openApp(page);
   await switchOnReceipts(page, true);
   await tab(page, 'Report');
-  await page.locator('.sale-row').first().click();
+  // Not the middle of the row: "+1 more" can be there, and that only lists the items.
+  await page.locator('.sale-row').first().getByRole('button', { name: 'Open sale' }).click();
   await page.locator('.sale-sheet').getByRole('button', { name: /Receipt/ }).click();
   await expect(page.locator('.receipt-sheet .receipt-paper')).toBeVisible();
   await page.locator('.receipt-sheet').getByRole('button', { name: /Print/ }).click();

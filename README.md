@@ -107,6 +107,10 @@ row in `credit_entries`, and the balance is the sum of their rows:
 - The shop can **give that money back**: on the client's page, **Give money back**
   saves a `+` entry with no sale. The Report counts it as money that left the drawer.
 - The owner can fix a client's name or phone with **✏️ Edit** on the client's page.
+- **Old debts from a paper book** (owner only): Credit → **Write in old debts** copies the book one client
+  after another; one client's old debt is added or fixed on their own page. Saved as an entry with
+  `paid_by = 'olddebt'` and no sale: it is owed, but it is not a sale, profit or money in. A fix saves the
+  difference as one more entry. Code: `src/components/OldDebtsSheet.tsx`, `OldDebtBox.tsx`. No SQL needed.
 - Walk-in buyers have no book: they pay in full and get their change.
 
 ## How the report works

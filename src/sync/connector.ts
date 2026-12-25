@@ -208,6 +208,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       if (result.error?.code === '23505' && /_pkey/.test(result.error.message)) {
         if (change.table === 'sales') await this.checkSavedByOther(change);
         if (change.table === 'stock_moves') await this.checkCountedByOther(change);
+        if (change.table === 'credit_entries') await this.checkOldDebtByOther(change);
         return;
       }
     } else if (change.op === UpdateType.PATCH) {
@@ -282,6 +283,17 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     const product = await db.getOptional<{ name: string }>('SELECT name FROM products WHERE id = ?', [change.opData?.product_id]);
     rememberRefused('stock_moves', {
       message: t('Another phone already counted {name}. Its count is kept. If the stock is not right, count it again.', { name: foodName(product?.name ?? '') }),
+    });
+  }
+
+  // The same for a client's old debt, changed on two phones (setOldDebt).
+  private async checkOldDebtByOther(change: Change) {
+    const { data, error } = await supabase!.from('credit_entries').select('amount').eq('id', change.id).maybeSingle();
+    if (error) throw error;
+    if (!data || Number(data.amount) === Number(change.opData?.amount)) return;
+    const client = await db.getOptional<{ name: string }>('SELECT name FROM customers WHERE id = ?', [change.opData?.customer_id]);
+    rememberRefused('credit_entries', {
+      message: t('Another phone already changed the old debt of {name}. That change is kept. Look at it, and change it again if it is not right.', { name: client?.name ?? '' }),
     });
   }
 

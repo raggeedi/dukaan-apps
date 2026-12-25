@@ -36,7 +36,7 @@ const { useNotOnBill } = await import('../../src/restaurant/PayLater');
 const { useCosts } = await import('../../src/costs/useCosts');
 const costs = await import('../../src/costs/costActions');
 const { changeCostTypes, daysInMonth, typeNamed } = await import('../../src/costs/costTypes');
-const { recordRepayment, addCustomer, deleteCustomer, updateCustomer } = await import('../../src/customers/customerActions');
+const { addOldDebt, recordRepayment, setOldDebt, addCustomer, deleteCustomer, updateCustomer } = await import('../../src/customers/customerActions');
 const { saveMoneySettings, clearDemoData } = await import('../../src/settings/settingsActions');
 const { fillRestaurantDemo, removeRestaurantDemo } = await import('../../src/restaurant/demoRestaurant');
 const stockActions = await import('../../src/stock/stockActions');
@@ -522,6 +522,22 @@ describe('the rest of the restaurant', () => {
     expect(refused(boss)).toEqual([]);
   });
 
+  it('old debts from the paper book reach every phone, and are fixed without editing the book', async () => {
+    use(boss);
+    await addOldDebt({ name: 'Faadumo', phone: '0700 111222' }, 45_000);
+    const { id } = await phoneDb.get<{ id: string }>("SELECT id FROM customers WHERE name = 'Faadumo'");
+    await addOldDebt({ id }, 5_000);
+    await setOldDebt(id, 40_000); // written too high
+    await setOldDebt(id, 40_000); // the same again: nothing new
+    await allAgree();
+    expect(await asAdminSql('select amount, paid_by, sale_id from credit_entries where shop_id = $1 order by amount', [shop])).toEqual([
+      { amount: -10_000, paid_by: 'olddebt', sale_id: null },
+      { amount: 5_000, paid_by: 'olddebt', sale_id: null },
+      { amount: 45_000, paid_by: 'olddebt', sale_id: null },
+    ]);
+    expect(refused(boss)).toEqual([]);
+  });
+
   it('sample data goes online and comes out again, and the real rows stay', async () => {
     use(amina);
     const order = await orders.saveOrder([await line('Tea', 1)], 'real');
@@ -941,6 +957,35 @@ describe('a shop cancels a sale or takes items back', () => {
     await everyoneOnline();
     use(boss);
     expect(await stock('Tea')).toBe(5);
+  });
+
+  it('two owner phones with no internet change the same old debt: it is changed once, and the other phone is told', async () => {
+    use(boss);
+    await addOldDebt({ name: 'Faadumo', phone: '' }, 20_000);
+    const { id } = await phoneDb.get<{ id: string }>("SELECT id FROM customers WHERE name = 'Faadumo'");
+    const none = await addCustomer('Cabdi', '');
+    const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+    await online(boss, tablet);
+    for (const p of [boss, tablet]) {
+      use(p);
+      await setOldDebt(id, 12_000);
+      await setOldDebt(none, p === boss ? 7_000 : 9_000); // its first old debt, not the same on both
+    }
+    await online(boss, tablet);
+    await online(boss);
+    for (const p of [boss, tablet]) {
+      use(p);
+      expect(await balance(id), p.name).toBe(12_000);
+      expect(await balance(none), p.name).toBe(7_000);
+    }
+    expect(refused(boss)).toEqual([]);
+    use(tablet);
+    // Only where the amounts were different.
+    expect(refusedChanges().map((r) => r.message)).toEqual([expect.stringMatching(/already changed the old debt of Cabdi/)]);
+    await setOldDebt(none, 9_000);
+    await online(tablet, boss);
+    use(boss);
+    expect(await balance(none)).toBe(9_000);
   });
 
   it('two owner phones take one sale back, one of them in two parts: never more comes back than was sold', async () => {

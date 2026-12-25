@@ -1,4 +1,6 @@
 import { currentStaffId, db, shopId } from '../db/database';
+import { OLD_DEBT } from '../sales/saleMoney';
+import { countId } from '../stock/countId';
 
 // Saves a new client and returns their id, so the checkout can select them.
 export async function addCustomer(name: string, phone: string) {
@@ -30,6 +32,49 @@ export async function recordGiveBack(customerId: string, amount: number, paidBy:
      VALUES (uuid(), ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
     [shopId(), customerId, amount, paidBy, currentStaffId()],
   );
+}
+
+type Tx = Parameters<Parameters<typeof db.writeTransaction>[0]>[0];
+const writeOldDebt = async (tx: Tx, customerId: string, amount: number, id?: string) => {
+  const rowId = id ?? (await tx.get<{ id: string }>('SELECT uuid() AS id')).id;
+  await tx.execute(
+    `INSERT INTO credit_entries (id, shop_id, customer_id, amount, paid_by, staff_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+    [rowId, shopId(), customerId, amount, OLD_DEBT, currentStaffId()],
+  );
+};
+
+// Writes in a debt from the shop's paper book, for a client who is in the app
+// already or for a new one (saved together: never a client without the debt).
+export async function addOldDebt(client: { id: string } | { name: string; phone: string }, amount: number) {
+  await db.writeTransaction(async (tx) => {
+    let id = 'id' in client ? client.id : '';
+    if (!('id' in client)) {
+      ({ id } = await tx.get<{ id: string }>('SELECT uuid() AS id'));
+      await tx.execute(
+        `INSERT INTO customers (id, shop_id, name, phone, created_at)
+         VALUES (?, ?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))`,
+        [id, shopId(), client.name, client.phone || null],
+      );
+    }
+    await writeOldDebt(tx, id, amount);
+  });
+}
+
+// Fixes a client's old debt to the right amount (0 takes it away). The book is
+// never edited, so the difference is saved as one more entry. Its id is made
+// from the client and the old debt entries before it: when two phones with no
+// internet both fix it, only the first is kept online, and the difference is
+// not taken off twice (like counting stock, see stock/countId.ts).
+export async function setOldDebt(customerId: string, amount: number) {
+  await db.writeTransaction(async (tx) => {
+    const rows = await tx.getAll<{ id: string; amount: number }>(
+      'SELECT id, amount FROM credit_entries WHERE customer_id = ? AND sale_id IS NULL AND paid_by = ?',
+      [customerId, OLD_DEBT],
+    );
+    const change = amount - rows.reduce((sum, row) => sum + row.amount, 0);
+    if (change !== 0) await writeOldDebt(tx, customerId, change, countId(customerId, rows.map((row) => row.id)));
+  });
 }
 
 // Fixes a client's name or phone (owner only; the online database refuses it from workers).

@@ -77,6 +77,11 @@ export const moneyInSql = (where: string) =>
 // left with the shop for next time.
 export const KEPT_MONEY = 'keptmoney';
 
+// In `paid_by` of a book entry with no sale: a debt from before the shop used
+// the app, copied from its paper book. It is owed, but no money moved and
+// nothing was sold: the Report's money in and the cash box leave it out.
+export const OLD_DEBT = 'olddebt';
+
 // SQL: what sale `s` adds to "Sold on credit". A row that takes a sale back
 // lowers it by what came off the client's book, not by money kept for them.
 export const creditSql = (s = 's') =>

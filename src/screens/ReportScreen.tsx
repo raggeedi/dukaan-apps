@@ -2,6 +2,7 @@ import { InlinePic } from '../components/ProductPic';
 import { staffName } from '../lib/staffName';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@powersync/react';
+import { OLD_DEBT } from '../sales/saleMoney';
 import { CalendarSheet } from '../components/CalendarSheet';
 import { DaySummarySheet } from '../components/DaySummarySheet';
 import { FitMoney } from '../components/FitMoney';
@@ -193,7 +194,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
        ${moneyInSql(`${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)}
        UNION ALL
        SELECT paid_by, -amount AS amount FROM credit_entries
-       WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       WHERE sale_id IS NULL AND paid_by IS NOT '${OLD_DEBT}' AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end, start, end],
   );

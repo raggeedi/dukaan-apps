@@ -3,6 +3,7 @@ import { staffName } from '../lib/staffName';
 import { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@powersync/react';
+import { OLD_DEBT } from '../sales/saleMoney';
 import { shopId } from '../db/database';
 import type { Shop } from '../db/schema';
 import { createdSince, dayStart, formatDay, sameDay, toDbTime } from '../lib/dates';
@@ -42,7 +43,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
     `SELECT paid_by, SUM(amount) AS amount FROM (
        ${moneyInSql(`${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?`)}
        UNION ALL
-       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
+       SELECT paid_by, -amount AS amount FROM credit_entries WHERE sale_id IS NULL AND paid_by IS NOT '${OLD_DEBT}' AND ${createdSince(start)} AND datetime(created_at) >= ? AND datetime(created_at) < ?
      ) GROUP BY paid_by`,
     [start, end, start, end, start, end],
   );

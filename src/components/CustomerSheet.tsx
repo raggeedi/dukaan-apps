@@ -11,6 +11,7 @@ import {
   groupByDay,
   historySql,
   isKeptMoney,
+  isOldDebt,
   isUsedCredit,
   leftAfter,
   salePaidParts,
@@ -20,6 +21,7 @@ import {
 import { deleteCustomer, recordGiveBack, recordRepayment, updateCustomer } from '../customers/customerActions';
 import { useSession } from '../session/SessionContext';
 import { formatTime } from '../lib/dates';
+import { OldDebtBox } from './OldDebtBox';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
@@ -250,6 +252,8 @@ export function CustomerSheet({ customerId, onClose }: Props) {
           </>
         )}
 
+        {isOwner && <OldDebtBox customerId={customerId} oldDebt={entries.filter(isOldDebt).reduce((sum, e) => sum + e.amount, 0)} />}
+
         <h3>{t('History')}</h3>
         {entries.length === 0 && <p className="sheet-note">{t('No credit yet.')}</p>}
         {/* History by day: "Mon 14 Dec", then that day's entries with what was bought. */}
@@ -265,7 +269,7 @@ export function CustomerSheet({ customerId, onClose }: Props) {
                     </strong>
                     {e.items && <small>{e.items}</small>}
                   </span>
-                  <span className={e.amount > 0 && !!e.sale_id && !isUsedCredit(e) ? 'amount you-demand' : 'amount paid'}>
+                  <span className={e.amount > 0 && (isOldDebt(e) || (!!e.sale_id && !isUsedCredit(e))) ? 'amount you-demand' : 'amount paid'}>
                     {e.amount > 0 ? '+' : '−'}
                     {formatMoney(Math.abs(e.amount))}
                   </span>
