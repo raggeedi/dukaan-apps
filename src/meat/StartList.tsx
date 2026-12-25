@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { MoneySign } from '../components/MoneySign';
 import { foodName } from '../lib/foodNames';
-import { MEAT_CATEGORIES, MEAT_KINDS, forgetStartList, keepTypedPrices, saveSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
+import { MEAT_CATEGORIES, MEAT_KINDS, keepTypedPrices, saveSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
 import { moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
 import { kindById, writeName } from '../lib/productNames';
 import { unitWord } from '../lib/units';
 import { useBusy } from '../lib/useBusy';
 import { t, tn, type Text } from '../i18n/i18n';
-import { saveReadyList } from './meatActions';
+import { saveReadyList, setMeatShop } from './meatActions';
 
 const CHOICES: { id: Sells; icon: string; name: Text; text: Text }[] = [
   { id: 'meat', icon: '🥩', name: 'Meat', text: 'Beef, goat, camel, chicken and fish are ready. You only type your prices.' },
@@ -39,6 +39,11 @@ export function StartList({ sells, onPick, onMessage }: StartProps) {
   function pick(next: Sells | null) {
     saveSells(next);
     onPick(next);
+    // Saved with the shop, so its other phones know it too. Back to the
+    // question: not a meat shop any more, and not yet anything else.
+    void setMeatShop(next === 'meat')
+      .then(() => next === null && saveSells(null))
+      .catch((error) => console.error('What the shop sells could not be saved:', error));
   }
   if (sells === 'all') return null;
   if (sells === 'meat') return <ReadyList onMessage={onMessage} onBack={() => pick(null)} />;
@@ -73,7 +78,7 @@ function ReadyList({ onMessage, onBack }: { onMessage: (text: string) => void; o
           category: k.category,
         })),
       );
-      forgetStartList();
+      keepTypedPrices({}); // done with
       window.scrollTo(0, 0); // from the end of the long list to the first product
       onMessage(tn(added, '{n} product added', '{n} products added'));
     } catch (error) {

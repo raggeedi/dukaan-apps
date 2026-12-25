@@ -1,5 +1,5 @@
 import { db, shopId } from '../db/database';
-import { MEAT_CATEGORIES } from '../lib/meat';
+import { saveSells, withMeat, withoutMeat } from '../lib/meat';
 import { readJson } from '../lib/shopMoney';
 import { NO_PICTURE } from '../lib/shopPhotos';
 import type { Unit } from '../lib/units';
@@ -9,8 +9,7 @@ export type ReadyProduct = { name: string; unit: Unit; price: number; category: 
 // Warn when 2 kg (or 2 pieces) are left; the owner can change it on each product.
 const LOW_STOCK = 2;
 
-// Adds the things from the ready list that got a price, and the meat
-// categories to the shop. A name that is already there (saved from another
+// Adds the things from the ready list that got a price. A name that is already there (saved from another
 // phone meanwhile) is not added twice. Returns how many were added.
 export async function saveReadyList(products: ReadyProduct[]): Promise<number> {
   let added = 0;
@@ -27,9 +26,25 @@ export async function saveReadyList(products: ReadyProduct[]): Promise<number> {
       );
       added++;
     }
+  });
+  await setMeatShop(true);
+  return added;
+}
+
+// Makes the shop a meat shop, or a shop that sells many things, on every phone.
+// Its products stay as they are.
+export async function setMeatShop(meat: boolean) {
+  // The answer on this phone counts until every screen has the shop's new
+  // settings (then useMeatMark clears "meat").
+  saveSells(meat ? 'meat' : 'all');
+  const changed = await db.writeTransaction(async (tx) => {
     const shop = await tx.getOptional<{ categories: string | null }>('SELECT categories FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
     const own = readJson<string[]>(shop?.categories, []);
-    await tx.execute('UPDATE shops SET categories = ?', [JSON.stringify([...new Set([...own, ...MEAT_CATEGORIES])])]);
+    const used = await tx.getAll<{ category: string }>('SELECT DISTINCT category FROM products WHERE archived_at IS NULL');
+    const next = meat ? withMeat(own) : withoutMeat(own, used.map((u) => u.category));
+    if (next.length === own.length) return false;
+    await tx.execute('UPDATE shops SET categories = ?', [JSON.stringify(next)]);
+    return true;
   });
-  return added;
+  if (meat && !changed) saveSells(null); // it already was one
 }

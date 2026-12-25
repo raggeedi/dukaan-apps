@@ -3,6 +3,7 @@ import { useQuery } from '@powersync/react';
 import { shopId } from './db/database';
 import type { Shop } from './db/schema';
 import { applyShopSettings } from './lib/shopMoney';
+import { useMeatMark } from './meat/useMeatMark';
 import { BottomNav } from './components/BottomNav';
 import { SellScreen } from './screens/SellScreen';
 import { useCart, type CartLine } from './cart/useCart';
@@ -59,6 +60,7 @@ export function App() {
     [shopId()],
   );
   applyShopSettings(shops[0]);
+  useMeatMark(shops[0]);
 
   // May this shop use the app right now? (approved, and paid up)
   const [access, setAccess] = useState(currentAccess);

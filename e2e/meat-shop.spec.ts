@@ -47,28 +47,42 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await page.screenshot({ path: 'test-results/meat-4-money.png' });
   await page.locator('.sheet .primary-button').click();
 
-  // A new product: meat first, by the kg, one tap makes the name.
+  // The rest of the meat and milk waits in Stock. Only the price is left to write.
   await tab(page, 'Stock');
+  const waiting = page.locator('.screen .ready-row');
+  await expect(waiting).toHaveCount(26);
+  await expect(waiting.filter({ hasText: 'Goat liver' })).toHaveCount(0); // already sold here
+  await page.screenshot({ path: 'test-results/meat-5-waiting.png', fullPage: true });
+  await page.locator('input[type=search]').fill('mince');
+  await expect(waiting).toHaveCount(3);
+  await page.locator('input[type=search]').fill('');
+
+  // New product: the same list, and a form for anything else.
   await page.locator('.add-product-bar').click();
-  await expect(page.locator('.name-row button').first()).toContainText('Beef with bone');
-  await page.screenshot({ path: 'test-results/meat-5-new.png' });
-  // Nothing that doesn't fit meat: no yards, barcodes, other categories or pictures.
+  await expect(page.locator('.sheet .ready-row')).toHaveCount(26);
+  await page.getByRole('button', { name: /Something else/ }).click();
+  // Nothing that doesn't fit meat: no water or rice, yards, barcodes, other categories or pictures.
+  await expect(page.locator('.name-taps')).toHaveCount(0);
   await expect(page.locator('.unit-grid button')).toHaveText(['Piece', 'Kg', 'Litre']);
   await expect(page.locator('.form .scan-button')).toHaveCount(0);
   await page.locator('.select-like').click();
   await expect(page.locator('.cat-grid button')).toHaveCount(6);
   await page.locator('.sheet-backdrop.top .link-button').click();
   await page.locator('.pic-row').click();
-  await expect(page.locator('.sheet-backdrop.top h3')).toHaveText(['Meat & fish']);
+  await expect(page.locator('.sheet-backdrop.top h3')).toHaveText(['Meat & milk']);
+  await page.locator('.sheet-backdrop.top input[type=search]').fill('sugar');
+  await expect(page.locator('.sheet-backdrop.top .food-photo-grid button')).toHaveCount(0);
   await page.locator('.sheet-backdrop.top .link-button').click();
-  await page.getByRole('button', { name: /All things/ }).click();
-  await expect(page.locator('.name-sheet h3')).toHaveText(['Meat & fish']);
-  await page.locator('.name-sheet .link-button').click();
-  await page.locator('.name-row button', { hasText: 'Beef mince' }).click();
+  await page.locator('.sheet .link-button').click();
+
+  await waiting.filter({ hasText: 'Beef mince' }).click();
   await expect(page.getByLabel('Name *')).toHaveValue('Beef mince');
   await expect(page.locator('.select-like')).toContainText('Beef');
+  await expect(page.getByLabel('Price for 1 kg')).toBeFocused();
+  await page.screenshot({ path: 'test-results/meat-6-form.png' });
   await page.getByLabel('Price for 1 kg').fill('17000');
   await page.getByRole('button', { name: 'Save product' }).click();
+  await expect(waiting).toHaveCount(25);
   // A delivery is typed in kg, not in sacks.
   await page.locator('.buy-row', { hasText: 'Beef mince' }).getByRole('button', { name: 'Restock' }).click();
   await expect(page.locator('.pick3')).toHaveCount(0);
@@ -103,10 +117,59 @@ test('a meat shop sells milk by the litre', async ({ page }) => {
   // A new milk product takes one tap, by the litre.
   await tab(page, 'Stock');
   await page.locator('.add-product-bar').click();
-  await page.locator('.name-row button', { hasText: 'Cow milk' }).click();
+  await page.locator('.sheet .ready-row', { hasText: 'Cow milk' }).click();
   await expect(page.locator('.unit-grid button.active')).toHaveText('Litre');
   await expect(page.locator('.select-like')).toContainText('Milk');
   expect(errors).toEqual([]);
+});
+
+test('a meat shop stays one when the answer on this phone is gone, and the owner can change it', async ({ page }) => {
+  await newShop(page);
+  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await expect(page.locator('.ready-list')).toBeVisible();
+  // One product typed by hand, the ready list never saved.
+  await tab(page, 'Stock');
+  await page.locator('.add-product-bar').click();
+  await page.getByRole('button', { name: /Something else/ }).click();
+  await page.getByLabel('Name *').fill('camel milk');
+  await page.getByRole('button', { name: 'Litre', exact: true }).click();
+  await page.getByLabel('Price for 1 litre').fill('6000');
+  await page.getByRole('button', { name: 'Save product' }).click();
+  await expect(page.locator('.screen .ready-row')).toHaveCount(29);
+  // Saved with the shop, not only on this phone: that is lost at the next login.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('dukaan.sells'))).toBe(null);
+  await page.reload();
+  await tab(page, 'Stock');
+  await expect(page.locator('.screen .ready-row')).toHaveCount(29);
+
+  // More → Shop: a shop that sells many things, and back.
+  const change = async (to: string) => {
+    await tab(page, 'More');
+    await page.locator('.shop-row', { hasText: 'My Shop' }).click();
+    await page.locator('.settings-card select').selectOption(to);
+    await page.locator('.settings-card').getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.settings-card').getByRole('button', { name: 'Saved ✓' })).toBeVisible();
+    await tab(page, 'Stock');
+  };
+  await change('shop');
+  await expect(page.locator('.stock-list, .buy-soon').first()).toBeVisible();
+  await expect(page.locator('.screen .ready-row')).toHaveCount(0);
+  await page.locator('.add-product-bar').click();
+  await expect(page.locator('.name-row button').first()).toContainText('Water');
+  await page.locator('.sheet .link-button').click();
+  await page.reload();
+  await tab(page, 'Stock');
+  await expect(page.getByPlaceholder('Name or barcode')).toBeVisible();
+  await expect(page.locator('.screen .ready-row')).toHaveCount(0);
+  await change('meat');
+  await expect(page.locator('.screen .ready-row')).toHaveCount(29);
+
+  // A shop from before, saved nowhere as a meat shop, but it sells only meat and milk.
+  await change('shop');
+  await page.evaluate(() => localStorage.removeItem('dukaan.sells'));
+  await page.reload();
+  await tab(page, 'Stock');
+  await expect(page.locator('.screen .ready-row')).toHaveCount(29);
 });
 
 test('a shop that sells many things is asked once and starts as before', async ({ page }) => {
