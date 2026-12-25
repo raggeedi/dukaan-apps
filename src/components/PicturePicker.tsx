@@ -48,7 +48,8 @@ export function PicturePicker({ emoji, hasPhoto, onPickEmoji, onPhoto, onClose }
   const [photoError, setPhotoError] = useState(false);
   const [search, setSearch] = useState('');
   const searching = search.trim() !== '';
-  const hits = searching ? searchPhotos(search) : [];
+  const shown = photoGroups().flatMap((g) => g.photos);
+  const hits = searching ? searchPhotos(search).filter((p) => shown.includes(p)) : [];
 
   async function gotFile(file: File | undefined) {
     if (!file) return;

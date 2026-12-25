@@ -26,7 +26,7 @@ import { useSession } from '../session/SessionContext';
 import type { Shop } from '../db/schema';
 import { BarcodeScanner } from '../components/LazyBarcodeScanner';
 import { db, isOnlineShop, shopId } from '../db/database';
-import { ProductForm } from '../components/ProductForm';
+import { NewProduct } from '../components/NewProduct';
 import { RenewReminder, WrongClock } from '../access/AccessScreens';
 import { WeighSheet } from '../components/WeighSheet';
 import { ON_HAND, STOCK_JOIN, isMeasured, onHandSql } from '../lib/units';
@@ -162,6 +162,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
   const categories = ['All', ...groupRows.map((g) => g.category)];
   const soldOutDay = todayKey();
   const [sells, setSells] = useState<Sells | null>(savedSells); // "What do you sell?", asked while there are no products
+  const shopSells = sells ?? (isMeatShop() ? 'meat' : null); // or as answered on another phone
   const barcodes = !restaurant && !isMeatShop();
   // A shop with no products at all: ask the owner what it sells. Online, only
   // once everything has come down, so a second phone doesn't take a full shop
@@ -479,7 +480,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         </div>
       )}
 
-      {emptyShop && <StartList sells={sells} onPick={setSells} onMessage={showMessage} />}
+      {emptyShop && <StartList sells={shopSells} onPick={setSells} onMessage={showMessage} />}
 
       {!emptyShop && <div className="chips page-chips">
         {categories.map((c) => (
@@ -501,7 +502,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
         <GrowingList
           items={products}
           after={
-            isOwner && !restaurant && !isLoading && !(emptyShop && sells === 'meat') && (
+            isOwner && !restaurant && !isLoading && !(emptyShop && shopSells === 'meat') && (
               <button className="product-card add-tile" onClick={() => setAdding(true)}>
                 <span className="product-emoji">＋</span>
                 <span className="product-name">{t('New product')}</span>
@@ -585,7 +586,7 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       )}
 
       {adding && (
-        <ProductForm
+        <NewProduct
           onClose={() => {
             setAdding(false);
             setNewCode('');

@@ -646,6 +646,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .ready-unit { flex: none; width: 34px; font-size: 13px; font-weight: 700; color: var(--mute); }
 button.ready-unit { width: auto; padding: 10px 0; background: none; color: var(--brand); }
+button.ready-row { width: 100%; text-align: left; color: var(--ink); }
+.ready-write { flex: none; padding: 8px 12px; border-radius: 12px; background: var(--soft); color: var(--brand); font-weight: 800; font-size: 13px; }
+.ready-group h3 { margin: 16px 0 8px; font-size: 16px; }
 /* Small phones: room for the name first. */
 @media (max-width: 380px) {
   .ready-row label .money-sign, .ready-row label svg { display: none; }

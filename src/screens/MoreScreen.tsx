@@ -22,6 +22,9 @@ import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
+import { setMeatShop } from '../meat/meatActions';
+import { hasMeatMarks } from '../lib/meat';
+import { readJson } from '../lib/shopMoney';
 import { MoneySettings, MoneySummary } from '../settings/MoneySettings';
 import { ReceiptSettingsPanel, ReceiptSummary } from '../receipts/ReceiptSettingsPanel';
 import { PhotoCredits } from '../components/FoodPhotos';
@@ -221,10 +224,16 @@ function ShopRow(props: { icon: string; label: string; value: ReactNode; open: b
   );
 }
 
+// A meat shop is a shop that shows only meat and milk (lib/meat.ts).
+type ShopKind = BusinessType | 'meat';
+const kindOf = (shop: Shop | undefined): ShopKind =>
+  shop?.business_type === 'restaurant' ? 'restaurant' : hasMeatMarks(readJson<string[]>(shop?.categories, [])) ? 'meat' : 'shop';
+
 // "My Shop · Shop"
 function ShopSummary() {
   const { data } = useQuery<Shop>('SELECT * FROM shops ORDER BY id = ? DESC LIMIT 1', [shopId()]);
-  const type = data[0]?.business_type === 'restaurant' ? t('Restaurant') : t('Shop');
+  const kind = kindOf(data[0]);
+  const type = kind === 'restaurant' ? t('Restaurant') : kind === 'meat' ? t('Meat shop') : t('Shop');
   return <>{data[0] ? `${data[0].name} · ${type}` : '…'}</>;
 }
 
@@ -246,7 +255,7 @@ function ShopSettings() {
   );
   const shop = shops[0];
   const [name, setName] = useState('');
-  const [type, setType] = useState<BusinessType>('shop');
+  const [type, setType] = useState<ShopKind>('shop');
   const [saved, setSaved] = useState(false);
 
   // Fill the boxes once the shop row has loaded (not over what the owner
@@ -255,20 +264,24 @@ function ShopSettings() {
   useEffect(() => {
     if (shop && !touched) {
       setName(shop.name ?? '');
-      setType(shop.business_type === 'restaurant' ? 'restaurant' : 'shop');
+      setType(kindOf(shop));
     }
   }, [shop?.id]);
 
   // Tables still waiting to pay: a shop has no list of them, so they would
   // be forgotten. They are paid or cancelled first.
   const { data: openRows } = useQuery<{ n: number }>("SELECT count(*) AS n FROM orders WHERE status = 'open'");
-  const unpaid = shop?.business_type === 'restaurant' && type === 'shop' ? (openRows[0]?.n ?? 0) : 0;
+  const unpaid = shop?.business_type === 'restaurant' && type !== 'restaurant' ? (openRows[0]?.n ?? 0) : 0;
 
   async function save() {
     const newName = name.trim() || t('My Shop');
     await saveShop(newName);
     setName(newName); // an empty box shows the name it was given
-    if (type !== (shop?.business_type === 'restaurant' ? 'restaurant' : 'shop')) await setBusinessType(type);
+    const before = kindOf(shop);
+    if (type !== before) {
+      if (type === 'restaurant' || before === 'restaurant') await setBusinessType(type === 'restaurant' ? 'restaurant' : 'shop');
+      if (type !== 'restaurant') await setMeatShop(type === 'meat');
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -282,11 +295,13 @@ function ShopSettings() {
         </label>
         <label>
           {t('Business type')}
-          <select value={type} onChange={(e) => { setTouched(true); setType(e.target.value as BusinessType); }}>
+          <select value={type} onChange={(e) => { setTouched(true); setType(e.target.value as ShopKind); }}>
             <option value="shop">🛒 {t('Shop')}</option>
+            <option value="meat">🥩 {t('Meat shop')}</option>
             <option value="restaurant">🍽️ {t('Restaurant')}</option>
           </select>
         </label>
+        {type === 'meat' && <p className="sheet-note">{t('A meat shop only shows meat and milk, sold by kg, litre or piece.')}</p>}
         <p className="sheet-note">{t('A restaurant gets a Menu in place of Stock, and food can be sold by ¼, ½ or ¾ plate. Sales and credit stay.')}</p>
         {unpaid > 0 && (
           <p className="form-warning">

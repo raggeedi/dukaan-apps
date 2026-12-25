@@ -1306,6 +1306,13 @@ export const SO = {
   // Meat shops
   "Search, e.g. liver": "Raadi, tusaale beer",
   "Meat & fish": "Hilib iyo kalluun",
+  "Meat & milk": "Hilib iyo caano",
+  "Meat shop": "Dukaan hilib",
+  "A meat shop only shows meat and milk, sold by kg, litre or piece.": "Dukaanka hilibku wuxuu muujiyaa hilib iyo caano oo keliya, lagu iibiyo kg, litir ama xabbad.",
+  "Ready to add": "Diyaar ah",
+  "Tap what you sell, then write its price and stock.": "Taabo waxaad iibiso, ka dibna qor qiimaha iyo kaydka.",
+  "Write price": "Qor qiimaha",
+  "Something else": "Wax kale",
   "Beef with bone": "Hilib lo' laf leh",
   "Beef without bone": "Hilib lo' laf la'",
   "Beef mince": "Hilib lo' shiidan",

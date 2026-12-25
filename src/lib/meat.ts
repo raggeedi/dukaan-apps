@@ -1,5 +1,6 @@
 import { SO } from '../i18n/so';
 import { shopCategories } from './shopMoney';
+import { photoForName } from './shopPhotos';
 import type { Text } from '../i18n/i18n';
 import type { Unit } from './units';
 
@@ -64,9 +65,9 @@ export const MEAT_CATEGORIES = [...new Set(MEAT_KINDS.map((k) => k.category))];
 const byId = new Map(MEAT_KINDS.map((k) => [k.id, k]));
 export const meatKind = (id: string) => byId.get(id);
 
-// Saving the ready list adds its categories to the shop, and those go online
-// with the shop's settings. So every phone of the shop knows it sells meat.
-// (While the list is still being filled in, the answer on this phone counts.)
+// A meat shop has the list's categories in its settings, and those go online
+// (setMeatShop in src/meat/meatActions.ts). So every phone of the shop knows it
+// sells meat. (Until the new shop is online, the answer on this phone counts.)
 //
 // What a meat shop never uses is left out there: yards and metres, barcodes,
 // sacks, and the categories and pictures of other shops. Other shops keep it all.
@@ -74,7 +75,30 @@ export const meatKind = (id: string) => byId.get(id);
 // older meat shops look like other shops. "Fish & other" is one of them because
 // a big shop may well type Beef, Goat and Chicken itself, and must keep its barcodes.
 const MARKS = ['Beef', 'Goat', 'Chicken', 'Fish & other'];
-export const isMeatShop = () => MARKS.every((c) => shopCategories().includes(c)) || savedSells() === 'meat';
+export const hasMeatMarks = (categories: string[]) => MARKS.every((c) => categories.includes(c));
+export const isMeatShop = () => hasMeatMarks(shopCategories()) || savedSells() === 'meat';
+
+// The shop's categories when it becomes a meat shop, or stops being one. Then
+// the groups its products are in (`used`) stay, except the one that marks it.
+export const withMeat = (categories: string[]) => [...new Set([...categories, ...MEAT_CATEGORIES])];
+export const withoutMeat = (categories: string[], used: string[]) =>
+  categories.filter((c) => !MEAT_CATEGORIES.includes(c) || (used.includes(c) && c !== 'Fish & other'));
+
+// Should this shop be marked as a meat shop now? Yes when that was the answer
+// on this phone, or when everything it sells is meat: shops from before the
+// answer was saved online lost it when the owner logged in again.
+type Sold = { name: string; category: string | null; unit: string | null };
+export function shouldMarkMeat(categories: string[], products: Sold[], sells = savedSells()) {
+  if (sells === 'all' || hasMeatMarks(categories)) return false;
+  return sells === 'meat' || sellsOnlyMeat(products);
+}
+// Fish in the category Food may be a big shop's first product. But only a meat
+// shop can sell by the litre, so there the name alone is enough.
+function sellsOnlyMeat(products: Sold[]) {
+  const litres = products.some((p) => p.unit === 'litre');
+  const isMeat = (p: Sold) => MEAT_CATEGORIES.includes(p.category ?? '') || (litres && byId.has(photoForName(p.name)?.id ?? ''));
+  return products.length > 0 && products.every(isMeat);
+}
 
 // Somali and English names, so the products follow the phone's language (foodNames.ts).
 export const MEAT_NAMES = MEAT_KINDS.map((k): [so: string, en: string] => [SO[k.label], k.label]);
@@ -101,7 +125,7 @@ export function typedPrices(): Record<string, ReadyPrice> {
 }
 export const keepTypedPrices = (prices: Record<string, ReadyPrice>) => localStorage.setItem(PRICES_KEY, JSON.stringify(prices));
 
-// The ready list is done, or this phone goes to another shop.
+// This phone goes to another shop.
 export function forgetStartList() {
   saveSells(null);
   localStorage.removeItem(PRICES_KEY);
