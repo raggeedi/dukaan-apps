@@ -198,9 +198,10 @@ test('sign-up asks what the shop sells, not a restaurant', async ({ page }) => {
   await page.goto('http://localhost:4174');
   await page.getByRole('button', { name: /^Meat/ }).click();
   await expect(page.locator('.business-type.active', { hasText: 'Meat' })).toBeVisible();
-  // A real picture of meat, not an emoji.
-  const picture = page.locator('.business-type.active', { hasText: 'Meat' }).locator('img');
-  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  // Real pictures, not emojis: Shop, Restaurant and Meat.
+  const pictures = page.locator('.business-icon img');
+  await expect(pictures).toHaveCount(3);
+  await expect.poll(() => pictures.evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.locator('.business-types').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/meat-0-signup.png', fullPage: true });
   await page.getByRole('button', { name: /Restaurant/ }).click();
