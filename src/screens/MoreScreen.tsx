@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { staffName } from '../lib/staffName';
 import { useQuery } from '@powersync/react';
 import type { Shop, Staff } from '../db/schema';
@@ -18,6 +18,7 @@ import {
 } from '../settings/settingsActions';
 import { t, tn } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
+import { showIt } from '../lib/showIt';
 import { useWaitingRows } from '../sync/usePendingChanges';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
@@ -213,8 +214,17 @@ function UpdateCheck() {
 
 // ---- A row under "Your shop": tap it to open or close what is inside ----
 function ShopRow(props: { icon: string; label: string; value: ReactNode; open: boolean; onClick: () => void }) {
+  // What is inside opens under the row. For a row low on the screen that was
+  // behind the bottom menu, so the tap seemed to do nothing. And when a long one
+  // above closed at the same time, the row jumped away: bring it to the top.
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!props.open || !row.current) return;
+    const { top, bottom } = row.current.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight / 2) row.current.scrollIntoView({ block: 'start' });
+  }, [props.open]);
   return (
-    <button className={`shop-row${props.open ? ' open' : ''}`} onClick={props.onClick}>
+    <button ref={row} className={`shop-row${props.open ? ' open' : ''}`} onClick={props.onClick}>
       <span className="shop-row-icon">{props.icon}</span>
       <span className="shop-row-text">
         <small>{props.label}</small>
@@ -318,10 +328,6 @@ function ShopSettings() {
 }
 
 // ---- Staff and PINs ----
-// The box for a new PIN or email opens under the list of workers. On a computer
-// that was behind the menu at the bottom, so nobody saw the box or its Save.
-const showForm = (form: HTMLFormElement | null) => form?.scrollIntoView({ block: 'center' });
-
 function StaffSettings() {
   const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
   const waiting = useWaitingRows('staff'); // added or changed here, not online yet
@@ -431,7 +437,7 @@ function StaffSettings() {
         {pinFor && (
           <form
             key={pinFor.id}
-            ref={showForm}
+            ref={showIt}
             className="count-row inline-form"
             onSubmit={(e) => {
               e.preventDefault();
@@ -455,7 +461,7 @@ function StaffSettings() {
         {emailFor && (
           <form
             key={emailFor.id}
-            ref={showForm}
+            ref={showIt}
             className="count-row inline-form"
             onSubmit={(e) => {
               e.preventDefault();
