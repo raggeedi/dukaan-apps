@@ -71,3 +71,25 @@ test('a phone left on a removed cashier does not become the owner’s', async ({
   await switchTo('Owner', '9876');
   await expect(page.getByRole('button', { name: /Money and payments/ })).toBeVisible();
 });
+
+test('on a computer, the email box and Save are not behind the bottom menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 997 });
+  await openApp(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Staff/ }).click();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
+  await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const row = page.locator('.history-row', { hasText: 'Test Amina' });
+  for (const [button, box] of [['PIN', /New PIN for/], ['Email', /Email for/]] as const) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await row.getByRole('button', { name: button }).click();
+    await page.getByPlaceholder(box).fill(button === 'PIN' ? '9876' : 'amina@example.com');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const [at, menu] = [(await save.boundingBox())!, (await page.locator('nav').boundingBox())!];
+    expect(at.y + at.height).toBeLessThan(menu.y);
+    await page.getByPlaceholder(box).press('Enter'); // saves too
+    await expect(save).toHaveCount(0);
+  }
+  await expect(row).toContainText('amina@example.com');
+});

@@ -318,6 +318,10 @@ function ShopSettings() {
 }
 
 // ---- Staff and PINs ----
+// The box for a new PIN or email opens under the list of workers. On a computer
+// that was behind the menu at the bottom, so nobody saw the box or its Save.
+const showForm = (form: HTMLFormElement | null) => form?.scrollIntoView({ block: 'center' });
+
 function StaffSettings() {
   const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
   const waiting = useWaitingRows('staff'); // added or changed here, not online yet
@@ -425,7 +429,15 @@ function StaffSettings() {
         ))}
 
         {pinFor && (
-          <div className="count-row inline-form">
+          <form
+            key={pinFor.id}
+            ref={showForm}
+            className="count-row inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void savePin();
+            }}
+          >
             <input
               type="password"
               inputMode="numeric"
@@ -434,14 +446,22 @@ function StaffSettings() {
               onChange={(e) => setNewPin(digits(e.target.value))}
               autoFocus
             />
-            <button className="secondary-button" disabled={newPin.length < 4} onClick={savePin}>
+            <button className="secondary-button" type="submit" disabled={newPin.length < 4}>
               {t('Save')}
             </button>
-          </div>
+          </form>
         )}
 
         {emailFor && (
-          <div className="count-row inline-form">
+          <form
+            key={emailFor.id}
+            ref={showForm}
+            className="count-row inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveEmail();
+            }}
+          >
             <input
               type="email"
               placeholder={t('Email for {name}', { name: emailFor.name ?? '' })}
@@ -451,12 +471,12 @@ function StaffSettings() {
             />
             <button
               className="secondary-button"
+              type="submit"
               disabled={!looksLikeEmail(newEmail) || emailTaken(newEmail, emailFor.id)}
-              onClick={saveEmail}
             >
               {t('Save')}
             </button>
-          </div>
+          </form>
         )}
         {emailFor && emailTaken(newEmail, emailFor.id) && takenNote}
 
