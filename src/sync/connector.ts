@@ -241,6 +241,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     const client = await db.getOptional<Row>('SELECT * FROM customers WHERE id = ?', [id]);
     if (!client) return false;
     if (client.shop_id === LOCAL_SHOP_ID) client.shop_id = shopId();
+    // Never set on a new row, and a database without that column (its SQL not
+    // run yet) would refuse the client, and the sale with them.
+    delete client.joined_to;
     const { error } = await supabase!.from('customers').upsert([client], { onConflict: 'id', ignoreDuplicates: true });
     if (error && !refusedForGood(error)) throw error; // e.g. no internet: all of it is tried again
     return !error;

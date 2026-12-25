@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { convert, currencyCode, currencySign, decimalsOf, formatMoney, toMinor, typedMoney } from '../lib/money';
+import { convert, currencyCode, currencySign, MAX_MONEY, decimalsOf, formatMoney, notTooBig, toMinor, typedMoney } from '../lib/money';
 import { methodInfo, payMethods, type PaymentMethod } from '../lib/payments';
 import { PayMethodPicker } from './PayMethodPicker';
 import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
 import { saveRates } from '../settings/settingsActions';
 import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
-import { addCustomer } from '../customers/customerActions';
+import { addCustomer, sameClient } from '../customers/customerActions';
 import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
@@ -68,6 +68,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const [addingClient, setAddingClient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [same, setSame] = useState(''); // that client is in the app already: asked once
   const [oneWay, setOneWay] = useState<PaymentMethod>('cash');
   // Mobile money and cash together: type what came by phone, the rest is cash.
   const [together, setTogether] = useState(false);
@@ -107,10 +108,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   const choices = receiptChoices();
   const [receipt, setReceipt] = useState<ReceiptChoice>(receiptSettings().startOn);
 
-  // Clients whose name or phone matches the search box.
+  // Clients whose name or phone matches the search box. A phone's keyboard adds
+  // a space after a word it finishes: "Amina " must still find Amina.
+  const words = search.trim();
+  const digits = /^[\d\s+-]+$/.test(words) ? words.replace(/\D/g, '') : '';
   const { data: clients } = useQuery<Customer>(
-    `SELECT * FROM customers WHERE name LIKE ? OR phone LIKE ? ORDER BY name LIMIT 20`,
-    [`%${search}%`, `%${search}%`],
+    // The phone is found with or without the spaces it was saved with.
+    `SELECT * FROM customers WHERE joined_to IS NULL AND (name LIKE ? OR (? != '' AND replace(replace(replace(phone, ' ', ''), '-', ''), '+', '') LIKE ?)) ORDER BY name LIMIT 20`,
+    [`%${words}%`, digits, `%${digits}%`],
   );
 
   // The chosen client, shown even when the search or the 20 rows leave them
@@ -184,7 +189,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       setCashGiven((v) => {
         const next = (v + key).replace(/^0+(?=\d)/, '');
         const cents = next.split('.')[1];
-        return cents && cents.length > decimalsOf(payCur) ? v : next.slice(0, 10);
+        return cents && cents.length > decimalsOf(payCur) ? v : notTooBig(next, payCur);
       });
   }
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimalsOf(payCur) ? '.' : '000', '0', '⌫'];
@@ -196,7 +201,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   // Phone money: a part must be typed, be less than the bill, and only a client can owe.
   const partReady = !partTyped || (partSent !== '' && difference < 0 && isClient);
   const paymentReady =
-    rateReady && balanceReady && (!both || mobileAmount > 0) && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
+    rateReady && balanceReady && givenMain <= MAX_MONEY && (!both || mobileAmount > 0) && (toPay === 0 || (paidBy === 'cash' ? cashGiven !== '' && (difference >= 0 || isClient) : partReady));
   const cashEntered = paidBy === 'cash' && cashGiven !== '';
   const partEntered = partTyped && partSent !== '';
   // The way they paid, in words: "Cash", "Zaad".
@@ -212,6 +217,10 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   async function saveNewClient() {
     if (newName.trim() === '') return;
     await addingSave.run(async () => {
+      const found = same ? '' : await sameClient(newName, newPhone);
+      setSame(found);
+      // Busy for a moment: a double tap must not go past the question.
+      if (found) return void (await new Promise((done) => setTimeout(done, 600)));
       const id = await addCustomer(newName.trim(), newPhone.trim());
       setCustomerId(id); // Select the new client straight away.
       setAddingClient(false);
@@ -359,13 +368,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
 
         {buyer === 'client' && addingClient && (
           <div className="client-picker">
-            <input placeholder={t('Client name')} value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+            <input placeholder={t('Client name')} value={newName} onChange={(e) => { setNewName(e.target.value); setSame(''); }} autoFocus />
             <input
               placeholder={t('Phone (optional)')}
               inputMode="tel"
               value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
+              onChange={(e) => { setNewPhone(e.target.value); setSame(''); }}
             />
+            {same && <p className="form-warning">{t('You already have this client: {who}. Save again only if this is someone else.', { who: same })}</p>}
             <div className="count-row">
               <button className="link-button" onClick={() => setAddingClient(false)}>
                 {t('Cancel')}
@@ -433,7 +443,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                 inputMode={decimalsOf(main) ? 'decimal' : 'numeric'}
                 placeholder="0"
                 value={mobileSent}
-                onChange={(e) => setMobileSent(typedMoney(e.target.value, main).slice(0, 10))}
+                onChange={(e) => setMobileSent(typedMoney(e.target.value, main))}
                 autoFocus
               />
             </label>
@@ -474,7 +484,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                     inputMode={decimalsOf(payCur) ? 'decimal' : 'numeric'}
                     placeholder="0"
                     value={partSent}
-                    onChange={(e) => setPartSent(typedMoney(e.target.value, payCur).slice(0, 10))}
+                    onChange={(e) => setPartSent(typedMoney(e.target.value, payCur))}
                     autoFocus
                   />
                 </label>

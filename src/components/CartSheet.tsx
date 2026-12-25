@@ -1,16 +1,19 @@
+import { useState } from 'react';
 import { InlinePic } from './ProductPic';
 import { foodName } from '../lib/foodNames';
 import type { CartLine } from '../cart/useCart';
-import { formatMoney } from '../lib/money';
-import { isMeasured, isPlateMode, measureNice, lineTotal, unitWord } from '../lib/units';
+import { MAX_MONEY, formatMoney } from '../lib/money';
+import { isMeasured, isPlateMode, measureNice, moreThan, lineTotal, stockText, unitWord } from '../lib/units';
 import { t } from '../i18n/i18n';
 
 type Props = {
   lines: CartLine[];
+  onHandOf?: (product: CartLine['product']) => number; // stock now (a restaurant has none)
   total: number;
   onAdd: (line: CartLine) => void;
   onRemoveOne: (line: CartLine) => void;
   onTapWeight: (line: CartLine) => void; // a kg line: type the weight
+  onSetQty: (line: CartLine, qty: number) => void; // pieces: the number typed
   onRemoveLine: (line: CartLine) => void; // × takes the whole line out
   onFinish: () => void;
   onClose: () => void;
@@ -19,7 +22,8 @@ type Props = {
 
 // The panel that slides up from the bottom and lists what is in the cart.
 // For kg products − and + change by ¼ kg, and tapping the weight lets you type it.
-export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRemoveLine, onFinish, onClose, finishLabel }: Props) {
+// The number of pieces can be typed too: a carton of 48 is not 47 taps on +.
+export function CartSheet({ lines, onHandOf, total, onAdd, onRemoveOne, onTapWeight, onSetQty, onRemoveLine, onFinish, onClose, finishLabel }: Props) {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       {/* stopPropagation: a tap inside the sheet should not close it */}
@@ -31,6 +35,9 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
 
         {lines.map((line) => {
           const kg = isMeasured(line.product);
+          // A shop that never typed its stock (0 left) isn't told every time.
+          const onHand = onHandOf?.(line.product) ?? 0;
+          const tooMany = onHand > 0 && moreThan(line.qty, onHand);
           return (
             <div className="cart-line" key={line.product.id}>
               <button
@@ -44,6 +51,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
                 <InlinePic product={line.product} /> {foodName(line.product.name)}
                 {/* The kg price under the name (a restaurant's plate price is on the Sell screen). */}
                 {kg && !isPlateMode() && <small>{formatMoney(line.product.price ?? 0)} / {unitWord(1, line.product.unit)}</small>}
+                {tooMany && <small className="c-amb">{t('That is more than the {qty} in stock.', { qty: stockText(onHand, line.product.unit) })}</small>}
               </span>
               <div className="qty-controls">
                 <button onClick={() => onRemoveOne(line)} aria-label={kg ? t('A bit less') : t('Remove one')}>−</button>
@@ -53,7 +61,7 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
                     {isPlateMode() ? measureNice(line.qty).replace(` ${unitWord(line.qty)}`, '') : measureNice(line.qty, line.product.unit)}
                   </button>
                 ) : (
-                  <span>{line.qty}</span>
+                  <QtyBox qty={line.qty} onSet={(qty) => onSetQty(line, qty)} />
                 )}
                 <button onClick={() => onAdd(line)} aria-label={kg ? t('A bit more') : t('Add one')}>+</button>
               </div>
@@ -68,10 +76,33 @@ export function CartSheet({ lines, total, onAdd, onRemoveOne, onTapWeight, onRem
           <span>{t('Total')}</span>
           <strong>{formatMoney(total)}</strong>
         </div>
-        <button className="primary-button" disabled={lines.length === 0} onClick={onFinish}>
+        {total > MAX_MONEY && <p className="form-warning">{t('This is too much for one sale. Check how many.')}</p>}
+        <button className="primary-button" disabled={lines.length === 0 || total > MAX_MONEY} onClick={onFinish}>
           {finishLabel ?? t('Next: payment')}
         </button>
       </div>
     </div>
+  );
+}
+
+// How many pieces: tap the number and type it.
+function QtyBox({ qty, onSet }: { qty: number; onSet: (qty: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null); // null = not being typed
+  return (
+    <input
+      className="qty-box"
+      inputMode="numeric"
+      aria-label={t('How many')}
+      value={typed ?? String(qty)}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const text = e.target.value.replace(/\D/g, '').slice(0, 5);
+        setTyped(text);
+        // Empty or 0 while typing: the line stays as it was (× takes it out).
+        if (Number(text) > 0) onSet(Number(text));
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
   );
 }

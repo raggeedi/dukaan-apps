@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addCustomer } from '../customers/customerActions';
+import { addCustomer, sameClient } from '../customers/customerActions';
 import { t } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 
@@ -8,11 +8,16 @@ export function NewClientSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
+  const [same, setSame] = useState(''); // someone in the app already: asked once
   const saving = useBusy(); // a double tap must not add the client twice
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (name.trim() === '') return;
     await saving.run(async () => {
+      const found = same ? '' : await sameClient(name, phone);
+      setSame(found);
+      // Busy for a moment: a double tap must not go past the question.
+      if (found) return void (await new Promise((done) => setTimeout(done, 600)));
       await addCustomer(name.trim(), phone.trim());
       onClose();
     });
@@ -27,12 +32,13 @@ export function NewClientSheet({ onClose }: { onClose: () => void }) {
         </div>
         <label>
           {t('Name')} *
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <input value={name} onChange={(e) => { setName(e.target.value); setSame(''); }} autoFocus />
         </label>
         <label>
           {t('Phone')}
-          <input value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder={t('optional')} />
+          <input value={phone} inputMode="tel" onChange={(e) => { setPhone(e.target.value); setSame(''); }} placeholder={t('optional')} />
         </label>
+        {same && <p className="form-warning">{t('You already have this client: {who}. Save again only if this is someone else.', { who: same })}</p>}
         <button className="primary-button" type="submit" disabled={name.trim() === '' || saving.busy}>
           {t('Save client')}
         </button>

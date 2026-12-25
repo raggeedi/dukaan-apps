@@ -14,7 +14,7 @@ import { onScan } from '../lib/scanGuard';
 import { categoryOf, firstKinds, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
 import { isMeatShop } from '../lib/meat';
 import type { Product } from '../db/schema';
-import { UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
+import { MAX_QTY, UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
 import { fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { t, type Text } from '../i18n/i18n';
@@ -184,7 +184,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     if (!barcodeNote && (await checkBarcode(barcode))) return;
     // Pieces are whole numbers; kg, metres and yards can be fractions (24.5 kg).
     // Never below 0: a "-" typed by mistake must not make stock or prices negative.
-    const amount = (text: string) => Math.max(0, measured ? Number(text) || 0 : Math.round(Number(text) || 0));
+    const amount = (text: string) => Math.min(MAX_QTY, Math.max(0, measured ? Number(text) || 0 : Math.round(Number(text) || 0)));
     const details = {
       name: name.trim(),
       unit,

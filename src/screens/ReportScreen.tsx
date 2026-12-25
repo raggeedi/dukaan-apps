@@ -10,12 +10,13 @@ import { formatMoney, moneyNumber } from '../lib/money';
 import { createdSince, dayStart, parseDbTime, formatDay, formatDayYear, formatTime, monthShort, periodStart, sameDay, thisDay, toDbTime } from '../lib/dates';
 import { methodInfo, methodsForReport } from '../lib/payments';
 import { useSession } from '../session/SessionContext';
-import { itemLabelSql, MEASURED_SQL, qtyNice } from '../lib/units';
+import { itemLabelSql, qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { RestaurantReport } from '../restaurant/RestaurantReport';
 import { foodName } from '../lib/foodNames';
 import { ReceiptSheet } from '../receipts/ReceiptSheet';
 import { countsSql, creditSql, moneyInSql, owedSql, paidParts } from '../sales/saleMoney';
+import { NO_COST_SQL, noCostText } from '../sales/noCost';
 import { SaleSheet } from '../sales/SaleSheet';
 import { RETURN_REASONS, reasonShort } from '../sales/returnReasons';
 import { refuseToCancel } from '../sales/saveReturn';
@@ -203,8 +204,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
   //    Items without a buying price are left out and counted separately.
   const { data: profitRows } = useQuery<ProfitRow>(
     `SELECT COALESCE(SUM(i.qty * (i.unit_price - i.unit_cost)), 0) AS profit,
-            -- items without a buying price: pieces one by one, a kg / metre / yard / litre line counts as 1
-            COALESCE(SUM(CASE WHEN i.unit_cost IS NULL THEN (CASE WHEN p.unit IN ${MEASURED_SQL} THEN (CASE WHEN i.qty < 0 THEN -1 ELSE 1 END) ELSE i.qty END) ELSE 0 END), 0) AS unknown_qty
+            ${NO_COST_SQL} AS unknown_qty
      FROM sales s CROSS JOIN sale_items i ON i.sale_id = s.id
      LEFT JOIN products p ON p.id = i.product_id
      WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?`,
@@ -441,11 +441,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
         {/* A restaurant's profit comes from its costs, not from dish costs. */}
         {isOwner && !restaurant && profit.unknown_qty > 0 && (
           <p className="sheet-note">
-            {tn(
-              profit.unknown_qty,
-              '{n} item sold had no buying price, so it is not in the profit. Add one on the Stock tab.',
-              '{n} items sold had no buying price, so they are not in the profit. Add one on the Stock tab.',
-            )}
+            {noCostText(profit.unknown_qty)}
           </p>
         )}
 

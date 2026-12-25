@@ -9,6 +9,13 @@ describe('money', () => {
     expect(formatMoney(12000, 'SLSH')).toBe('Sh.SL 12,000');
   });
 
+  it('takes no more digits when an amount is too big for the online database', () => {
+    expect(typedMoney('5000000000', 'UGX')).toBe('500000000');
+    expect(typedMoney('999999999', 'UGX')).toBe('999999999');
+    expect(typedMoney('50000000.25', 'USD')).toBe('5000000');
+    expect(typedMoney('19999999.99', 'USD')).toBe('19999999.99');
+  });
+
   it('turns typed text into saved whole numbers and back', () => {
     expect(toMinor('6.50', 'USD')).toBe(650);
     expect(toMinor('1,250', 'UGX')).toBe(1250);

@@ -26,6 +26,7 @@ globalThis.document = { documentElement: {} } as unknown as Document;
 globalThis.localStorage = { getItem: () => null } as unknown as Storage; // each phone brings its own (use)
 
 const { bringDown, makePhone, phoneDb, sendUp, use } = await import('./phones');
+const { joinClients } = await import('../../src/customers/customerActions');
 const { SupabaseConnector, refusedChanges } = await import('../../src/sync/connector');
 const orders = await import('../../src/restaurant/orderActions');
 const { itemLabelSql, qtyForMoney } = await import('../../src/lib/units');
@@ -605,6 +606,135 @@ describe('a normal shop on three phones', () => {
       expect(await book()).toEqual([{ customer_id: client, n: total - 500 }]);
       expect(await phoneDb.get('SELECT name, phone FROM customers')).toEqual({ name: 'Hodan', phone: '0634185520' });
     }
+  });
+
+  describe('one client added on two phones with no internet', () => {
+    const shown = () => phoneDb.getAll('SELECT name, phone FROM customers WHERE joined_to IS NULL ORDER BY name');
+    const onCredit = async (client: string, n: number) => saveSale({ ...cash, noStock: false, customerId: client, cashGiven: 0, lines: [await line('Tea', n)], total: n * 1000 });
+    let first: string, second: string;
+    beforeEach(async () => {
+      use(amina);
+      first = await addCustomer('Hodan', '');
+      await onCredit(first, 3);
+      use(bilal);
+      second = await addCustomer('hodan', '0634185520');
+      await onCredit(second, 2);
+      await everyoneOnline();
+    });
+    const isOne = async (client: string, owes: number, sales: number) => {
+      await everyoneOnline();
+      await allAgree();
+      for (const p of [boss, amina, bilal]) {
+        use(p);
+        expect(refused(p), p.name).toEqual([]);
+        expect(await shown(), p.name).toHaveLength(1);
+        expect(await book(), p.name).toEqual([{ customer_id: client, n: owes }]);
+        expect(await phoneDb.getAll('SELECT customer_id, count(*) AS n FROM sales GROUP BY customer_id'), p.name).toEqual([{ customer_id: client, n: sales }]);
+      }
+    };
+
+    it('the owner joins them, also what was sold and paid with no internet meanwhile', async () => {
+      use(bilal); // has not heard of the join, and sells more and takes a payment
+      await onCredit(second, 1);
+      await recordRepayment(second, 500, 'cash');
+      use(boss);
+      await joinClients(second, first);
+      expect(await book()).toEqual([{ customer_id: first, n: 5000 }]);
+      await online(boss);
+      await isOne(first, 5500, 3);
+      expect(await shown()).toEqual([{ name: 'Hodan', phone: '0634185520' }]);
+      // Sent before the join, and not on the owner's phone yet.
+      use(bilal);
+      await recordRepayment(first, 500, 'cash');
+      await online(bilal);
+      await isOne(first, 5000, 3);
+    });
+
+    it('a payment that went online just before the join is not left behind', async () => {
+      use(bilal);
+      await recordRepayment(second, 700, 'cash');
+      await sendUp(bilal, connector);
+      use(boss);
+      await joinClients(second, first);
+      await isOne(first, 4300, 2);
+    });
+
+    it('two owner phones join them the other way round: still one client', async () => {
+      const tablet = makePhone('tablet', ownerLogin, 'owner', boss.staffId, shop);
+      await online(tablet);
+      use(boss);
+      await joinClients(second, first);
+      use(tablet);
+      await joinClients(first, second);
+      await online(boss, tablet);
+      await online(boss, tablet);
+      await isOne(first, 5000, 2);
+      use(tablet);
+      expect(await shown()).toHaveLength(1);
+    });
+
+    it('three of them, joined one after the other', async () => {
+      use(boss);
+      const third = await addCustomer('Hodan', '');
+      await onCredit(third, 1);
+      await joinClients(second, first);
+      await joinClients(first, third);
+      use(bilal);
+      await recordRepayment(second, 1000, 'cash');
+      await online(boss);
+      await isOne(third, 5000, 3);
+    });
+
+    it('a worker can’t join clients, also not when adding one', async () => {
+      use(amina);
+      await phoneDb.execute('UPDATE customers SET joined_to = ? WHERE id = ?', [first, second]);
+      await phoneDb.execute('INSERT INTO customers (id, shop_id, name, joined_to) VALUES (?, ?, ?, ?)', [id(), shop, 'Third', first]);
+      await everyoneOnline();
+      use(boss);
+      expect(await shown()).toHaveLength(3);
+    });
+  });
+
+  it('before the SQL for joining clients is run: a sale still brings its deleted client back', async () => {
+    await asAdminSql('alter table customers rename column joined_to to not_there_yet', []);
+    await asAdminSql('alter table customers disable trigger user', []);
+    await asAdminSql('alter table sales disable trigger sales_joined_client', []);
+    await asAdminSql('alter table credit_entries disable trigger credit_entries_joined_client', []);
+    try {
+      use(boss);
+      const client = await addCustomer('Hodan', '');
+      await everyoneOnline();
+      use(amina);
+      await saveSale({ ...cash, noStock: false, customerId: client, cashGiven: 0, lines: [await line('Tea', 2)], total: 2000 });
+      use(boss);
+      expect(await deleteCustomer(client)).toBe(true);
+      await online(boss);
+      await sendUp(amina, connector);
+      use(amina);
+      expect(refused(amina)).toEqual([]);
+      expect(await asAdminSql('select customer_id, amount from credit_entries where customer_id = $1', [client])).toHaveLength(1);
+    } finally {
+      await asAdminSql('alter table customers rename column not_there_yet to joined_to', []);
+      await asAdminSql('alter table customers enable trigger user', []);
+      await asAdminSql('alter table sales enable trigger sales_joined_client', []);
+      await asAdminSql('alter table credit_entries enable trigger credit_entries_joined_client', []);
+    }
+  });
+
+  it('the owner deletes a client another phone just took a payment from: the payment stays', async () => {
+    use(boss);
+    const client = await addCustomer('Hodan', '');
+    await everyoneOnline();
+    use(amina);
+    await recordRepayment(client, 100, 'cash');
+    await online(amina);
+    use(boss);
+    expect(await deleteCustomer(client)).toBe(true);
+    await everyoneOnline();
+    await allAgree();
+    use(boss);
+    expect(await book()).toEqual([{ customer_id: client, n: -100 }]);
+    expect(refused(boss)).toEqual([]);
   });
 
   it.each([1, 2, 3])('random selling, restocking, counting and paying back (%i): stock and book agree everywhere', async (seed) => {

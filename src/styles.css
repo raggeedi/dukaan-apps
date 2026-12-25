@@ -580,6 +580,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   width: auto; height: auto; min-width: 56px; padding: 6px 8px; border-radius: 10px; background: var(--card);
   border: 1px solid var(--line); font-weight: 800; font-size: 15px; color: var(--ink); white-space: nowrap;
 }
+.qty-controls .qty-box {
+  width: 52px; padding: 6px 2px; border-radius: 10px; background: var(--card); border: 1px solid var(--line);
+  font-weight: 800; font-size: 16px; color: var(--ink); text-align: center;
+}
 .stepper .unit-tag { font-size: 13px; font-weight: 800; color: var(--mute); }
 /* Recent sales: "+3 more" opens the full list of products of that sale. */
 .more-items { display: inline; background: none; color: var(--brand); font-weight: 800; padding: 4px 0; font-size: inherit; text-align: left; }

@@ -19,7 +19,7 @@ import { t, useLang } from './i18n/i18n';
 import { MenuScreen } from './restaurant/MenuScreen';
 import { setPlateMode } from './lib/units';
 import { updateNow, useNewVersion } from './lib/appUpdate';
-import { useBackButton } from './lib/backButton';
+import { insidePage, useBackButton } from './lib/backButton';
 
 // Tabs that only a shop has, and tabs that only a restaurant has.
 const SHOP_ONLY = ['stock'];
@@ -34,6 +34,9 @@ const ONLINE_MS = 30 * 60_000;
 export function App() {
   const [tab, setTab] = useState('sell');
   useBackButton(() => setTab('sell'));
+  // Tapping the tab you are on, from a page inside it (an order, the costs),
+  // starts the tab again: a waiter in an order taps Sell to see the menu.
+  const [fresh, setFresh] = useState(0);
   // The sale being rung up: kept here, so it is still there after a look at
   // another tab.
   const cart = useCart();
@@ -134,16 +137,21 @@ export function App() {
     return true;
   }
 
+  function openTab(id: string) {
+    if (id === shown && insidePage()) setFresh(fresh + 1);
+    setTab(id);
+  }
+
   return (
     <div className="app">
       {updateBar}
       {shown === 'menu' && <MenuScreen />}
-      {shown === 'sell' && <SellScreen cart={cart} restaurant={restaurant} />}
+      {shown === 'sell' && <SellScreen key={fresh} cart={cart} restaurant={restaurant} />}
       {shown === 'stock' && <StockScreen />}
       {shown === 'credit' && <CreditScreen />}
-      {shown === 'report' && <ReportScreen restaurant={restaurant} onSellAgain={sellAgain} />}
+      {shown === 'report' && <ReportScreen key={fresh} restaurant={restaurant} onSellAgain={sellAgain} />}
       {shown === 'more' && <MoreScreen restaurant={restaurant} />}
-      <BottomNav active={shown} onChange={setTab} restaurant={restaurant} cartCount={cart.itemCount} />
+      <BottomNav active={shown} onChange={openTab} restaurant={restaurant} cartCount={cart.itemCount} />
     </div>
   );
 }

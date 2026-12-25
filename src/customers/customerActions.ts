@@ -13,6 +13,19 @@ export async function addCustomer(name: string, phone: string) {
   return id;
 }
 
+// Is this client in the app already: the very same name, or the same phone? Two
+// rows for one person split what they owe. Returns who, to ask first.
+export async function sameClient(name: string, phone: string) {
+  const digits = phone.replace(/\D/g, '');
+  const all = await db.getAll<{ name: string | null; phone: string | null }>('SELECT name, phone FROM customers WHERE joined_to IS NULL');
+  const same = all.find(
+    (c) =>
+      (c.name ?? '').trim().toLowerCase() === name.trim().toLowerCase() ||
+      (digits.length > 5 && (c.phone ?? '').replace(/\D/g, '') === digits),
+  );
+  return same ? [same.name, same.phone].filter(Boolean).join(' · ') : '';
+}
+
 // Records money a client paid back. It is saved as a negative amount,
 // so their balance (the sum of their entries) goes down.
 export async function recordRepayment(customerId: string, amount: number, paidBy: string) {
@@ -94,7 +107,31 @@ export async function deleteCustomer(customerId: string) {
       [customerId, customerId, customerId],
     );
     if (used > 0) return false;
+    await tx.execute('DELETE FROM customers WHERE joined_to = ?', [customerId]); // joined into this one: empty rows
     await tx.execute('DELETE FROM customers WHERE id = ?', [customerId]);
     return true;
+  });
+}
+
+// One person was added twice (two phones with no internet both added them):
+// everything of `from` goes to `into`, and `from` is hidden. The row stays, so
+// what another phone still sends for it finds its way: the online database puts
+// it on `into` (supabase/migrations/20270113000000_join_clients.sql).
+export async function joinClients(from: string, into: string) {
+  await db.writeTransaction(async (tx) => {
+    const rows = await tx.getAll<{ id: string; phone: string | null; joined_to: string | null }>(
+      'SELECT id, phone, joined_to FROM customers WHERE id IN (?, ?)',
+      [from, into],
+    );
+    const old = rows.find((c) => c.id === from);
+    const stays = rows.find((c) => c.id === into);
+    // Another phone joined or deleted one of them meanwhile.
+    if (from === into || !old || !stays || old.joined_to || stays.joined_to) throw new Error('These clients can’t be joined.');
+    if (!stays.phone && old.phone) await tx.execute('UPDATE customers SET phone = ? WHERE id = ?', [old.phone, into]);
+    await tx.execute('UPDATE customers SET joined_to = ? WHERE id = ?', [into, from]);
+    await tx.execute('UPDATE customers SET joined_to = ? WHERE joined_to = ?', [into, from]);
+    await tx.execute('UPDATE sales SET customer_id = ? WHERE customer_id = ?', [into, from]);
+    await tx.execute('UPDATE credit_entries SET customer_id = ? WHERE customer_id = ?', [into, from]);
+    await tx.execute('UPDATE orders SET customer_id = ? WHERE customer_id = ?', [into, from]);
   });
 }

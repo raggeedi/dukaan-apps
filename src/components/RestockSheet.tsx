@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
 import { addStockMove, setCostPrice, setCountedStock } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
-import { SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units';
+import { MAX_QTY, SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units';
 import { formatMoney, fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { ProductPic } from './ProductPic';
 import { t, type Text } from '../i18n/i18n';
@@ -36,7 +36,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   // Pieces and sacks are whole numbers; kg, metres and yards can be fractions.
   const wholeOnly = !measured || !!sack;
   const toQty = (text: string) => (wholeOnly ? Math.round(Number(text) || 0) : roundQty(Number(text) || 0));
-  const arrivedCount = Math.max(0, toQty(arrived));
+  const arrivedCount = Math.min(Math.max(0, toQty(arrived)), Math.floor(MAX_QTY / (sack?.kg ?? 1)));
   // What really goes into stock: 3 kiish = 150 kg.
   const arrivedQty = sack ? arrivedCount * sack.kg : arrivedCount;
   const show = (qty: number) => (measured ? measureText(qty, product.unit) : String(qty));
@@ -68,8 +68,8 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
       onClose();
     });
 
-  // What was typed as the real count, or null when it isn't a number (0 or more).
-  const countedQty = counted.trim() !== '' && Number(counted) >= 0 ? Number(counted) : null;
+  // What was typed as the real count, or null when it isn't a number (0 or more) or far too big.
+  const countedQty = counted.trim() !== '' && Number(counted) >= 0 && Number(counted) <= MAX_QTY ? Number(counted) : null;
   const fixCount = () =>
     saving.run(async () => {
       if (countedQty === null) return;

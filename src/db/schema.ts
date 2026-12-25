@@ -64,6 +64,9 @@ const customers = new Table({
   shop_id: column.text,
   name: column.text,
   phone: column.text,
+  // The same person was added twice: the client this one was joined into (see
+  // joinClients). Its row stays, hidden: lists of clients leave it out.
+  joined_to: column.text,
   created_at: column.text,
 });
 
