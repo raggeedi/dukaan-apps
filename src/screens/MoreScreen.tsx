@@ -18,6 +18,7 @@ import {
 } from '../settings/settingsActions';
 import { t, tn } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
+import { useWaitingRows } from '../sync/usePendingChanges';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
@@ -319,6 +320,7 @@ function ShopSettings() {
 // ---- Staff and PINs ----
 function StaffSettings() {
   const { data: everyone } = useQuery<Staff>('SELECT * FROM staff WHERE removed_at IS NULL ORDER BY role DESC, name');
+  const waiting = useWaitingRows('staff'); // added or changed here, not online yet
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
@@ -344,6 +346,8 @@ function StaffSettings() {
   }
 
   const looksLikeEmail = (v: string) => v.trim() === '' || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
+  // The email typed in the name box: the worker then had no email, and could not log in.
+  const nameIsEmail = name.includes('@');
   // Two workers can't have the same email (online refuses the second one).
   const emailTaken = (v: string, exceptId = '') =>
     v.trim() !== '' && everyone.some((s) => s.id !== exceptId && s.email?.toLowerCase() === v.trim().toLowerCase());
@@ -380,6 +384,13 @@ function StaffSettings() {
               {s.email && (
                 <small>
                   📱 {s.email} · {s.user_id ? t('logged in on own phone') : t('not logged in yet')}
+                </small>
+              )}
+              {s.role !== 'owner' && !s.email && isOnlineShop() && <small>{t('No email: can’t log in on their own phone. Tap Email to add it.')}</small>}
+              {/* Before, only "not logged in yet": the worker was told "not in a shop" and nobody knew why. */}
+              {s.email && !s.user_id && isOnlineShop() && waiting.has(s.id) && (
+                <small className="c-neg">
+                  ⏳ {t('Not online yet: this worker can’t log in until this phone has internet and sends the change.')}
                 </small>
               )}
             </span>
@@ -462,7 +473,7 @@ function StaffSettings() {
           />
           <button
             className="secondary-button"
-            disabled={name.trim() === '' || pin.length < 4 || !looksLikeEmail(email) || emailTaken(email) || adding.busy}
+            disabled={name.trim() === '' || nameIsEmail || pin.length < 4 || !looksLikeEmail(email) || emailTaken(email) || adding.busy}
             onClick={add}
           >
             {t('Add')}
@@ -476,6 +487,7 @@ function StaffSettings() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
+        {nameIsEmail && <p className="form-warning">{t('This is an email. Type the worker’s name in the first box, and the email in the box under it.')}</p>}
         {emailTaken(email) && takenNote}
         <p className="sheet-note">
           {t(

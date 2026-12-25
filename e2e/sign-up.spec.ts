@@ -116,7 +116,7 @@ test("a shop typed at sign-up is not made for another person's login on the same
   await page.getByPlaceholder('Email').fill(worker.email);
   await page.getByPlaceholder(/Password/).fill('secret123');
   await page.getByRole('button', { name: 'Log in', exact: true }).last().click();
-  await expect(page.getByText('This login is not in a shop yet.')).toBeVisible();
+  await expect(page.getByText(`This login is not in a shop yet: ${worker.email}.`)).toBeVisible();
   expect(made).toBe(0);
 });
 
@@ -142,14 +142,25 @@ test('the owner forgot the PIN: the password sets a new one', async ({ page }) =
     } else if (url.includes('join_shop_by_invite')) await route.fulfill({ json: null });
     else if (url.includes('my_shop_access')) await route.fulfill({ json: access(true) });
     else if (url.includes('/rest/v1/shop_members')) await route.fulfill({ json: shop ? [{ shop_id: shop, role: 'owner' }] : [] });
+    else if (url.includes('/rest/v1/staff')) await route.abort('internetdisconnected'); // nothing in Staff gets online
     else return false;
     return true;
   });
   await page.locator('nav').getByRole('button', { name: 'More' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: /Staff/ }).click();
-  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
+  // The email typed as the name: she could not log in, so it is not allowed.
+  await page.getByPlaceholder('Name', { exact: true }).fill('amina@example.com');
   await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await expect(page.getByText('This is an email. Type the worker’s name in the first box')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('.history-row', { hasText: 'Test Amina' })).toContainText('No email: can’t log in on their own phone.');
+  await page.locator('.history-row', { hasText: 'Test Amina' }).getByRole('button', { name: 'Email' }).click();
+  await page.getByPlaceholder('Email for Test Amina').fill('amina@example.com');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Nothing gets online in this test: Staff says that she can't log in yet.
+  await expect(page.locator('.history-row', { hasText: 'Test Amina' })).toContainText('Not online yet: this worker can’t log in');
   await page.locator('.history-row', { hasText: 'Owner' }).getByRole('button', { name: /PIN/ }).click();
   await page.getByPlaceholder(/New PIN for/).fill('9876');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
