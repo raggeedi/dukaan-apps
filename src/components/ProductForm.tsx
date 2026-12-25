@@ -11,8 +11,8 @@ import { NO_PICTURE, photoForName } from '../lib/shopPhotos';
 import { db, isOnlineShop } from '../db/database';
 import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeNames';
 import { onScan } from '../lib/scanGuard';
-import { categoryOf, firstKinds, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
-import { isMeatShop } from '../lib/meat';
+import { COMMON_KINDS, categoryOf, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
+import { isMeatShop, meatKind } from '../lib/meat';
 import type { Product } from '../db/schema';
 import { MAX_QTY, UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -20,7 +20,7 @@ import { fromMinor, moneyInputMode, toMinor, typedMoney } from '../lib/money';
 import { t, type Text } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 
-type Props = {
+export type ProductFormProps = {
   onClose: () => void;
   initialBarcode?: string; // filled in when you scanned a code that no product has yet
   // The form opened by itself because that code was just scanned.
@@ -29,6 +29,7 @@ type Props = {
   onLinked?: (name: string) => void; // the scanned code was put on a product already in the list
   // Editing a product that is already there (with its stock, only to show it).
   product?: Product & { on_hand?: number };
+  ready?: string; // a meat shop's own thing (meat.ts): only price and stock are left to write
 };
 
 // The words for each unit, on the "Sold by" buttons and the price labels.
@@ -45,7 +46,7 @@ const hasKeyboard = () => window.matchMedia('(pointer: fine)').matches;
 // The New product form (Stock screen, Sell screen), and the same form filled
 // in to edit a product: picture, name, how it is sold, prices, category,
 // barcode, when to warn. Delete is at the bottom when editing.
-export function ProductForm({ onClose, initialBarcode = '', scanned = false, onSaved, onLinked, product }: Props) {
+export function ProductForm({ onClose, initialBarcode = '', scanned = false, onSaved, onLinked, product, ready = '' }: ProductFormProps) {
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
@@ -55,17 +56,18 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const units = UNITS.filter((u) => !notHere.includes(u) || u === product?.unit);
   const showBarcode = !meatShop || !!product?.barcode || initialBarcode !== '';
   // Each box on the form has its own piece of state.
-  const [name, setName] = useState(product?.name ?? '');
-  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : meatShop && !editing && !initialBarcode ? 'kg' : 'piece');
+  const kind = meatKind(ready);
+  const [name, setName] = useState(product?.name ?? (kind ? writeName({ kind: kind.id, company: '', size: '' }) : ''));
+  const [unit, setUnit] = useState<Unit>((UNITS as string[]).includes(product?.unit ?? '') ? (product!.unit as Unit) : meatShop && !editing && !initialBarcode ? (kind?.unit ?? 'kg') : 'piece');
   const measured = isMeasuredUnit(unit);
   const [price, setPrice] = useState(fromMinor(product?.price));
   const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
-  const [category, setCategory] = useState(product?.category || (meatShop ? 'Fish & other' : 'Food'));
+  const [category, setCategory] = useState(product?.category || (kind?.category ?? (meatShop ? 'Fish & other' : 'Food')));
   const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
   const [startingStock, setStartingStock] = useState(''); // empty = 0
-  const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? 5));
+  const [lowStockAt, setLowStockAt] = useState(String(product?.low_stock_at ?? (kind ? 2 : 5)));
   const [scanning, setScanning] = useState(false);
   const [barcodeNote, setBarcodeNote] = useState('');
   const [picking, setPicking] = useState<'none' | 'picture' | 'category' | 'link' | 'name'>('none');
@@ -250,11 +252,11 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           </span>
         </button>
 
-        {!editing && !(sharedName && name === sharedName) && (
+        {!editing && !meatShop && !(sharedName && name === sharedName) && (
           <div className="name-taps">
             <b>👆 {t('Tap to make the name')}</b>
             <div className="name-row">
-              {firstKinds().map((k) => (
+              {COMMON_KINDS.map((k) => (
                 <KindTile key={k.id} kind={k} onPick={tapKind} />
               ))}
             </div>
@@ -266,7 +268,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
         <label>
           {t('Name')} *
-          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(meatShop ? 'e.g. Goat liver' : NAME_HINT[unit])} autoFocus={!editing && hasKeyboard()} />
+          <input ref={nameBox} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(meatShop ? 'e.g. Goat liver' : NAME_HINT[unit])} autoFocus={!editing && !kind && hasKeyboard()} />
         </label>
         {sharedName && name === sharedName && (
           <p className="form-hint">{t('This name comes from other shops. Change it if it is wrong.')}</p>
@@ -285,7 +287,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         <div className="form-row">
           <label>
             {t(PRICE_LABEL[unit])} *
-            <input ref={priceBox} type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
+            <input ref={priceBox} autoFocus={!!kind} type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
           </label>
           {isOwner && (
             <label>

@@ -193,19 +193,16 @@ export const kindById = (id: string) => KINDS.find((k) => k.id === id);
 export const COMMON_KINDS = ['water', 'soda', 'juice', 'milk', 'rice', 'sugar', 'flour', 'oil', 'spaghetti', 'tea', 'biscuits', 'soap-bar', 'washing-powder', 'tomato-paste', 'tissue']
   .map((id) => kindById(id)!);
 
-// What to show first in this shop: a meat shop sees its meat, not water and soda.
-export const firstKinds = () => (isMeatShop() ? MEAT_KINDS.map((k) => kindById(k.id)!) : COMMON_KINDS);
-// The picture groups: in a meat shop only its own. (Searching still finds
-// everything, for the meat shop that also sells charcoal or soda.)
-export const photoGroups = () => (isMeatShop() ? [{ title: 'Meat & fish' as const, photos: firstKinds() }] : SHOP_PHOTOS);
+// The picture groups to choose from: a meat shop sees only its meat and milk.
+export const photoGroups = () => (isMeatShop() ? [{ title: 'Meat & milk' as const, photos: MEAT_KINDS.map((k) => kindById(k.id)!) }] : SHOP_PHOTOS);
 // How a thing made in one tap is usually sold: goat liver by the kg, a hammer by the piece.
 export const usualUnit = (id: string): Unit | undefined => meatKind(id)?.unit;
 
 export const asksCompany = (id: string) => CHOICES[id]?.brands !== undefined;
 export const asksSize = (id: string) => !!(CHOICES[id]?.sizes || CHOICES[id]?.by);
 export const looseUnits = (id: string): Unit[] => CHOICES[id]?.by ?? [];
-// One tap writes the name: nothing to choose, or a meat shop's own thing, sold loose there.
-export const oneTap = (id: string) => (isMeatShop() && !!meatKind(id)) || (!asksCompany(id) && !asksSize(id));
+// One tap writes the name: nothing to choose.
+export const oneTap = (id: string) => !asksCompany(id) && !asksSize(id);
 export const sizesOf = (id: string) => words(CHOICES[id]?.sizes);
 
 // Companies to tap: the country's own first.
