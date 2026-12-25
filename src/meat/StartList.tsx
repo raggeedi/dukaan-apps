@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import meatPhoto from '../assets/meat-shop.jpg';
 import { MoneySign } from '../components/MoneySign';
 import { foodName } from '../lib/foodNames';
 import { MEAT_CATEGORIES, MEAT_KINDS, keepTypedPrices, saveSells, typedPrices, type MeatKind, type Sells } from '../lib/meat';
@@ -10,8 +11,8 @@ import { useBusy } from '../lib/useBusy';
 import { t, tn, type Text } from '../i18n/i18n';
 import { saveReadyList, setMeatShop } from './meatActions';
 
-const CHOICES: { id: Sells; icon: string; name: Text; text: Text }[] = [
-  { id: 'meat', icon: '🥩', name: 'Meat', text: 'Beef, goat, camel, chicken and fish are ready. You only type your prices.' },
+const CHOICES: { id: Sells; icon: ReactNode; name: Text; text: Text }[] = [
+  { id: 'meat', icon: <img src={meatPhoto} alt="" />, name: 'Meat', text: 'Beef, goat, camel, chicken and fish are ready. You only type your prices.' },
   { id: 'all', icon: '🛒', name: 'Many things', text: 'Food, drinks, soap and more. You scan or add your products.' },
 ];
 
