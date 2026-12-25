@@ -18,6 +18,8 @@ import { errorText, t, tn } from '../i18n/i18n';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import type { BusinessType } from '../restaurant/restaurantActions';
+import shopPhoto from '../assets/general-shop.jpg';
+import restaurantPhoto from '../assets/restaurant.jpg';
 import { SellsPicker } from '../meat/StartList';
 import type { Sells } from '../lib/meat';
 import { COUNTRIES } from '../lib/countries';
@@ -25,8 +27,8 @@ import { countryName } from '../settings/MoneySettings';
 
 // The kinds of business a new account can pick. Supermarket is coming later.
 const BUSINESS_TYPES = [
-  { id: 'shop', icon: '🛒', name: 'Shop', text: 'Sell from shelves. Stock, credit, barcode.' },
-  { id: 'restaurant', icon: '🍽️', name: 'Restaurant', text: 'Menu, food by ¼, ½ or ¾ plate, credit and daily profit.' },
+  { id: 'shop', icon: <img src={shopPhoto} alt="" />, name: 'Shop', text: 'Sell from shelves. Stock, credit, barcode.' },
+  { id: 'restaurant', icon: <img src={restaurantPhoto} alt="" />, name: 'Restaurant', text: 'Menu, food by ¼, ½ or ¾ plate, credit and daily profit.' },
   { id: 'supermarket', icon: '🏬', name: 'Supermarket', text: 'Several tills and printers.' },
 ] as const;
 

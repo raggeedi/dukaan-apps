@@ -17,7 +17,7 @@ async function newShop(page: Page, lang = 'en') {
 test('a meat shop types its prices once, then sells by kg and by money', async ({ page }) => {
   const errors = await newShop(page);
   await page.screenshot({ path: 'test-results/meat-1-question.png' });
-  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByRole('button', { name: /^Meat/ }).click();
   const save = page.locator('.ready-save button');
   await expect(save).toHaveCount(0); // nothing to save before a price is typed
   await page.getByLabel('Price of Goat without bone').fill('20000');
@@ -98,7 +98,7 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
 
 test('a meat shop sells milk by the litre', async ({ page }) => {
   const errors = await newShop(page);
-  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByRole('button', { name: /^Meat/ }).click();
   await page.getByLabel('Price of Camel milk').fill('6000');
   await page.locator('.ready-save button').click();
   await expect(product(page, 'Camel milk')).toContainText('6,000 / L');
@@ -125,7 +125,7 @@ test('a meat shop sells milk by the litre', async ({ page }) => {
 
 test('a meat shop stays one when the answer on this phone is gone, and the owner can change it', async ({ page }) => {
   await newShop(page);
-  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByRole('button', { name: /^Meat/ }).click();
   await expect(page.locator('.ready-list')).toBeVisible();
   // One product typed by hand, the ready list never saved.
   await tab(page, 'Stock');
@@ -196,8 +196,12 @@ test('the ready list in Somali', async ({ page }) => {
 
 test('sign-up asks what the shop sells, not a restaurant', async ({ page }) => {
   await page.goto('http://localhost:4174');
-  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByRole('button', { name: /^Meat/ }).click();
   await expect(page.locator('.business-type.active', { hasText: 'Meat' })).toBeVisible();
+  // Real pictures, not emojis: Shop, Restaurant and Meat.
+  const pictures = page.locator('.business-icon img');
+  await expect(pictures).toHaveCount(3);
+  await expect.poll(() => pictures.evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.locator('.business-types').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/meat-0-signup.png', fullPage: true });
   await page.getByRole('button', { name: /Restaurant/ }).click();
@@ -226,7 +230,7 @@ test('the answer at sign-up is kept while the shop waits for approval, and no li
     return route.fulfill({ json: [] });
   });
   await page.goto('http://localhost:4174');
-  await page.getByRole('button', { name: /^🥩\s*Meat/ }).click();
+  await page.getByRole('button', { name: /^Meat/ }).click();
   await page.getByPlaceholder('Shop name').fill('Hodan Meat');
   await page.getByPlaceholder('Your phone (WhatsApp)').fill('0772123456');
   await page.getByPlaceholder('Email').fill(user.email);

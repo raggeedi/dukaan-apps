@@ -24,6 +24,7 @@ import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
+import meatPhoto from '../assets/meat-shop.jpg';
 import { setMeatShop } from '../meat/meatActions';
 import { hasMeatMarks } from '../lib/meat';
 import { readJson } from '../lib/shopMoney';
@@ -308,11 +309,17 @@ function ShopSettings() {
           {t('Business type')}
           <select value={type} onChange={(e) => { setTouched(true); setType(e.target.value as ShopKind); }}>
             <option value="shop">🛒 {t('Shop')}</option>
-            <option value="meat">🥩 {t('Meat shop')}</option>
+            <option value="meat">{t('Meat shop')}</option>
             <option value="restaurant">🍽️ {t('Restaurant')}</option>
           </select>
         </label>
-        {type === 'meat' && <p className="sheet-note">{t('A meat shop only shows meat and milk, sold by kg, litre or piece.')}</p>}
+        {type === 'meat' && (
+          // The list above can only hold letters, so the picture is here.
+          <div className="meat-note">
+            <span className="business-icon"><img src={meatPhoto} alt="" /></span>
+            <p className="sheet-note">{t('A meat shop only shows meat and milk, sold by kg, litre or piece.')}</p>
+          </div>
+        )}
         <p className="sheet-note">{t('A restaurant gets a Menu in place of Stock, and food can be sold by ¼, ½ or ¾ plate. Sales and credit stay.')}</p>
         {unpaid > 0 && (
           <p className="form-warning">
