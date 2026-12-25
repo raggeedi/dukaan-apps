@@ -496,6 +496,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* ---------- Shop approval and monthly lock (src/access/) ---------- */
 .admin-row { text-decoration: none; }
 .worker-link { font-weight: 800; }
+.worker-button { width: 100%; margin-top: 10px; }
 .gate { align-items: stretch; }
 .gate-icon {
   font-size: 52px; width: 96px; height: 96px; border-radius: 30px; background: var(--soft);

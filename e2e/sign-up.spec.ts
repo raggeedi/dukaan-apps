@@ -215,3 +215,34 @@ for (const approved of [false, true]) {
     expect(await page.evaluate(() => [localStorage.getItem('dukaan.shopId'), localStorage.getItem('dukaan.role')])).toEqual(approved ? [own, 'owner'] : [SHOP, 'cashier']);
   });
 }
+
+test('a worker who types the PIN at Log in is told to make a login, and can', async ({ page }) => {
+  const passwords: string[] = [];
+  await page.route('**/fake-supabase/**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/auth/v1/signup')) {
+      passwords.push(route.request().postDataJSON().password);
+      return route.fulfill({ json: user({ identities: [{ id: '1' }], created_at: '2026-12-24T06:50:00Z', confirmation_sent_at: '2026-12-24T06:50:02Z' }) });
+    }
+    if (url.includes('/auth/v1/token')) return route.fulfill({ status: 400, json: { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(ONLINE);
+  await page.locator('.locked-note').getByRole('button', { name: 'Log in' }).click({ timeout: 30_000 });
+  const password = page.getByPlaceholder(/Password/);
+  await page.getByPlaceholder('Email').fill('worker@example.com');
+  await password.fill('1234');
+  await expect(page.getByText('A PIN does not work here.')).toBeVisible();
+  // The button is not silently grey: it says what is missing.
+  await page.getByRole('button', { name: 'Make your login' }).click();
+  await expect(page.getByText('a new password of 6 or more letters or numbers.')).toBeVisible();
+  expect(passwords).toEqual([]);
+  // No login made yet: Log in says what to do.
+  await password.fill('123456');
+  await expect(page.getByText('A PIN does not work here.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.getByText('Wrong email or password. Worker, first time on your own phone?')).toBeVisible();
+  await page.getByRole('button', { name: 'Make your login' }).click();
+  await expect(page.getByText('Account made. Open the email we sent you')).toBeVisible();
+  expect(passwords).toEqual(['123456']);
+});

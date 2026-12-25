@@ -81,9 +81,19 @@ export function WelcomeScreen() {
         setMode('login');
         setPassword('');
         setMessage(t('This email already has an account. Log in with the password you chose before, or tap "Forgot password?".'));
+      } else if (!newAccount && (error as Error).message === 'Invalid login credentials') {
+        // Workers typed the PIN the owner gave them, or never made a login.
+        setMessage(`${t('Wrong email or password.')} ${t('Worker, first time on your own phone? Choose a new password, then tap “Make your login” below.')}`);
       } else setMessage(errorText((error as Error).message));
     }
     setBusy(false);
+  }
+
+  // A worker's first time: never a silent grey button, say what is missing.
+  function makeWorkerLogin() {
+    if (loginReady) return submit(true, false);
+    setGood(false);
+    setMessage(t('Type the email your shop owner added, and a new password of 6 or more letters or numbers.'));
   }
 
   async function forgot() {
@@ -101,6 +111,8 @@ export function WelcomeScreen() {
   }
 
   const loginReady = email.includes('@') && password.length >= 6;
+  // Too short for a password, and only numbers: the PIN from the owner.
+  const looksLikePin = mode === 'login' && /^\d{4,5}$/.test(password);
   const newReady = loginReady && shopName.trim().length > 0 && phone.trim().length >= 7;
 
   return (
@@ -185,6 +197,11 @@ export function WelcomeScreen() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          {looksLikePin && (
+            <p className="form-warning">
+              {t('Is this your PIN? A PIN does not work here. It is only for “Switch user” on the shop’s phone. Here you need a password of 6 or more letters or numbers.')}
+            </p>
+          )}
           {message && <p className={good ? 'good-text' : 'error-text'}>{message}</p>}
           {mode === 'new' ? (
             <>
@@ -226,15 +243,10 @@ export function WelcomeScreen() {
           {mode === 'login' ? (
             <>
               {' '}
-              {t('First time? Type that email and a new password, then')}{' '}
-              <button
-                className="link-button inline worker-link"
-                disabled={!loginReady || busy}
-                onClick={() => submit(true, false)}
-              >
-                {t('make your login')}
+              {t('First time? Type that email and a new password (not your PIN) above, then tap:')}
+              <button className="outline-button worker-button" disabled={busy} onClick={makeWorkerLogin}>
+                {t('Make your login')}
               </button>
-              .
             </>
           ) : (
             <>
