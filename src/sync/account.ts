@@ -279,7 +279,7 @@ async function linkShop(userId: string) {
   // here left workers stuck in a shop of their own, waiting for approval.
   if (!joinShopId && !typed) {
     throw new NoShopYet(
-      t('This login is not in a shop yet. Workers: ask your shop owner to add this email under More → Staff, then log in. Owners: tap Create account and type your shop.'),
+      t('This login is not in a shop yet: {email}. Workers: ask your shop owner to check that More → Staff has exactly this email, and that their phone is online. Then log in again. Owners: tap Create account and type your shop.', { email: login.session?.user.email ?? '' }),
     );
   }
 

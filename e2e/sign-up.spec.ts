@@ -116,7 +116,7 @@ test("a shop typed at sign-up is not made for another person's login on the same
   await page.getByPlaceholder('Email').fill(worker.email);
   await page.getByPlaceholder(/Password/).fill('secret123');
   await page.getByRole('button', { name: 'Log in', exact: true }).last().click();
-  await expect(page.getByText('This login is not in a shop yet.')).toBeVisible();
+  await expect(page.getByText(`This login is not in a shop yet: ${worker.email}.`)).toBeVisible();
   expect(made).toBe(0);
 });
 
@@ -142,14 +142,25 @@ test('the owner forgot the PIN: the password sets a new one', async ({ page }) =
     } else if (url.includes('join_shop_by_invite')) await route.fulfill({ json: null });
     else if (url.includes('my_shop_access')) await route.fulfill({ json: access(true) });
     else if (url.includes('/rest/v1/shop_members')) await route.fulfill({ json: shop ? [{ shop_id: shop, role: 'owner' }] : [] });
+    else if (url.includes('/rest/v1/staff')) await route.abort('internetdisconnected'); // nothing in Staff gets online
     else return false;
     return true;
   });
   await page.locator('nav').getByRole('button', { name: 'More' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: /Staff/ }).click();
-  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
+  // The email typed as the name: she could not log in, so it is not allowed.
+  await page.getByPlaceholder('Name', { exact: true }).fill('amina@example.com');
   await page.getByPlaceholder('PIN', { exact: true }).fill('4321');
+  await expect(page.getByText('This is an email. Type the worker’s name in the first box')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await page.getByPlaceholder('Name', { exact: true }).fill('Test Amina');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('.history-row', { hasText: 'Test Amina' })).toContainText('No email: can’t log in on their own phone.');
+  await page.locator('.history-row', { hasText: 'Test Amina' }).getByRole('button', { name: 'Email' }).click();
+  await page.getByPlaceholder('Email for Test Amina').fill('amina@example.com');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Nothing gets online in this test: Staff says that she can't log in yet.
+  await expect(page.locator('.history-row', { hasText: 'Test Amina' })).toContainText('Not online yet: this worker can’t log in');
   await page.locator('.history-row', { hasText: 'Owner' }).getByRole('button', { name: /PIN/ }).click();
   await page.getByPlaceholder(/New PIN for/).fill('9876');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -215,3 +226,34 @@ for (const approved of [false, true]) {
     expect(await page.evaluate(() => [localStorage.getItem('dukaan.shopId'), localStorage.getItem('dukaan.role')])).toEqual(approved ? [own, 'owner'] : [SHOP, 'cashier']);
   });
 }
+
+test('a worker who types the PIN at Log in is told to make a login, and can', async ({ page }) => {
+  const passwords: string[] = [];
+  await page.route('**/fake-supabase/**', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/auth/v1/signup')) {
+      passwords.push(route.request().postDataJSON().password);
+      return route.fulfill({ json: user({ identities: [{ id: '1' }], created_at: '2026-12-24T06:50:00Z', confirmation_sent_at: '2026-12-24T06:50:02Z' }) });
+    }
+    if (url.includes('/auth/v1/token')) return route.fulfill({ status: 400, json: { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(ONLINE);
+  await page.locator('.locked-note').getByRole('button', { name: 'Log in' }).click({ timeout: 30_000 });
+  const password = page.getByPlaceholder(/Password/);
+  await page.getByPlaceholder('Email').fill('worker@example.com');
+  await password.fill('1234');
+  await expect(page.getByText('A PIN does not work here.')).toBeVisible();
+  // The button is not silently grey: it says what is missing.
+  await page.getByRole('button', { name: 'Make your login' }).click();
+  await expect(page.getByText('a new password of 6 or more letters or numbers.')).toBeVisible();
+  expect(passwords).toEqual([]);
+  // No login made yet: Log in says what to do.
+  await password.fill('123456');
+  await expect(page.getByText('A PIN does not work here.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.getByText('Wrong email or password. Worker, first time on your own phone?')).toBeVisible();
+  await page.getByRole('button', { name: 'Make your login' }).click();
+  await expect(page.getByText('Account made. Open the email we sent you')).toBeVisible();
+  expect(passwords).toEqual(['123456']);
+});
