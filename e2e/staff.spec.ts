@@ -93,3 +93,26 @@ test('on a computer, the email box and Save are not behind the bottom menu', asy
   }
   await expect(row).toContainText('amina@example.com');
 });
+
+test('a row low on the More tab opens where it can be seen, not behind the bottom menu', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openApp(page);
+  await tab(page, 'More');
+  const menu = (await page.locator('nav').boundingBox())!.y;
+  const inside = page.locator('.shop-row.open + *');
+  for (const name of ['Money and payments', 'Staff', 'Receipts']) {
+    const row = page.locator('.shop-row', { hasText: name });
+    // Just above the menu, then tapped (the one opened before closes).
+    await row.evaluate((e, y) => window.scrollBy(0, e.getBoundingClientRect().bottom - y + 6), menu);
+    await row.evaluate((e: HTMLElement) => e.click());
+    await expect(row).toHaveClass(/open/);
+    await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await inside.boundingBox())!.y).toBeLessThan(menu / 2);
+  }
+  // The same for the list of countries inside Money and payments.
+  await page.locator('.shop-row', { hasText: 'Money and payments' }).click();
+  const country = page.locator('.pick-row').first();
+  await country.evaluate((e, y) => window.scrollBy(0, e.getBoundingClientRect().bottom - y + 6), menu);
+  await country.evaluate((e: HTMLElement) => e.click());
+  await expect.poll(async () => (await page.locator('.country-list').boundingBox())!.y).toBeLessThan(menu / 2);
+});

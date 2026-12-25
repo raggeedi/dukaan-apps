@@ -1,6 +1,6 @@
 import { db, shopId } from '../db/database';
-import { saveSells, withMeat, withoutMeat } from '../lib/meat';
-import { readJson } from '../lib/shopMoney';
+import { hasMeatMarks, saveSells, withMeat, withoutMeat } from '../lib/meat';
+import { readJson, shopCategories } from '../lib/shopMoney';
 import { NO_PICTURE } from '../lib/shopPhotos';
 import type { Unit } from '../lib/units';
 
@@ -46,5 +46,8 @@ export async function setMeatShop(meat: boolean) {
     await tx.execute('UPDATE shops SET categories = ?', [JSON.stringify(next)]);
     return true;
   });
-  if (meat && !changed) saveSells(null); // it already was one
+  // It already was one. But not while the screens still have the old settings
+  // (this runs twice when "Meat" is tapped): for a moment nothing said "meat",
+  // and "+ New product" opened the form of other shops. useMeatMark clears it then.
+  if (meat && !changed && hasMeatMarks(shopCategories())) saveSells(null);
 }

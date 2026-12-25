@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { showIt } from '../lib/showIt';
 import { useQuery } from '@powersync/react';
 import type { Shop } from '../db/schema';
 import { shopId } from '../db/database';
@@ -151,10 +152,10 @@ export function MoneySettings() {
         <em>{t('Change')} ›</em>
       </button>
       {choosingCountry && (
-        <>
+        <div ref={showIt}>
           <p className="sheet-note">{t('This picks your money and ways to pay. You can still change them after.')}</p>
           <CountryList value={country} onPick={pickCountry} />
-        </>
+        </div>
       )}
 
       <b className="lbl">{t('Shop prices are in')}</b>
@@ -166,7 +167,7 @@ export function MoneySettings() {
         <em>›</em>
       </button>
       {choosingMoney && (
-        <div className="radio-list">
+        <div className="radio-list" ref={showIt}>
           {CURRENCIES.map((c) => (
             <button
               type="button"
@@ -329,7 +330,7 @@ export function FixPrices({
       </>
     );
   return (
-    <div className="fix-prices">
+    <div className="fix-prices" ref={showIt}>
       <p className="sheet-note">{t('Use this if prices show the old numbers, like $5,500.00 for bread. Which money are those numbers really in?')}</p>
       <select value={from} onChange={(e) => setFrom(e.target.value)}>
         <option value="">{t('Choose')}</option>
