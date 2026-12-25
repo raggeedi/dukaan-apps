@@ -83,7 +83,7 @@ export function JoinClientSheet({ client, balance, onClose, onJoined }: Props) {
                 <span>{book(c.balance)}</span>
               </div>
             ))}
-            <div className={balance + other.balance > 0 ? 'change-box credit' : 'change-box'}>
+            <div className={balance + other.balance > 0 ? 'change-box in-words credit' : 'change-box in-words'}>
               <span>{t('Together')}</span>
               <strong>{book(balance + other.balance)}</strong>
             </div>

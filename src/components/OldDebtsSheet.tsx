@@ -82,7 +82,7 @@ export function OldDebtsSheet({ clients, onClose }: Props) {
           </button>
         </div>
         <p className="sheet-note">
-          {t('Copy your paper book here, one client at a time. It is added to what they owe. It is not counted as a sale or as money today.')}
+          {t('Copy your paper book here, one client at a time. It is added to what you demand from them. It is not counted as a sale or as money today.')}
         </p>
 
         {picked ? (
@@ -148,7 +148,7 @@ export function OldDebtsSheet({ clients, onClose }: Props) {
         )}
         {foreign && !rateReady && <p className="form-warning">{t('Set today’s rate in More → Money and payments.')}</p>}
         <label>
-          {t('How much do they still owe?')} *
+          {t('How much do you still demand?')} *
           <input
             inputMode={moneyInputMode(cur)}
             placeholder="0"

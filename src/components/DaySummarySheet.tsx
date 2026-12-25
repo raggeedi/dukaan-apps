@@ -288,7 +288,9 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
         {items.map((i) => (
           <div className="history-row" key={i.product_id}>
             <span>
-              <InlinePic product={i} /> {foodName(i.name)}
+              <span>
+                <InlinePic product={i} /> {foodName(i.name)}
+              </span>
             </span>
             <strong>{qtyNice(i.qty, i.unit)}</strong>
           </div>

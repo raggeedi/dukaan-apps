@@ -90,7 +90,7 @@ export function CreditScreen() {
           <span>📒</span>
           <span>
             <strong>{t('Write in old debts')}</strong>
-            <small>{t('What clients owed you before, from your paper book')}</small>
+            <small>{t('What you demanded from clients before, from your paper book')}</small>
           </span>
           <span className="shop-row-arrow">›</span>
         </button>
