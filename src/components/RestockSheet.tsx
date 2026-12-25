@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ProductWithStock } from '../screens/StockScreen';
+import { costTooHigh } from '../stock/costWarning';
 import { addStockMove, setCostPrice, setCountedStock } from '../stock/stockActions';
 import { useSession } from '../session/SessionContext';
 import { MAX_QTY, SACKS, isMeasured, measureText, roundQty, unitWord } from '../lib/units';
@@ -83,6 +84,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   // The price is always saved for 1 kg (or 1 piece). A sack price is shared out:
   // $28 for a 50 kg kiish = $0.56 a kg.
   const costPerUnit = Math.max(0, sack ? Math.round(toMinor(sackCost) / sack.kg) : toMinor(cost));
+  const costWarning = costTooHigh(costPerUnit, product.price ?? 0, product.unit);
   const saveCost = () =>
     saving.run(async () => {
       await setCostPrice(product.id, costPerUnit);
@@ -209,6 +211,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
             {sack && sackCost !== '' && (
               <p className="hint">{t('= {money} for 1 kg (for profit)', { money: formatMoney(costPerUnit) })}</p>
             )}
+            {costWarning && <p className="form-warning">{costWarning}</p>}
           </>
         )}
       </div>

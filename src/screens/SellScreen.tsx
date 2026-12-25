@@ -10,6 +10,7 @@ import { newSaleId, type Cart, type CartLine } from '../cart/useCart';
 import { FitMoney } from '../components/FitMoney';
 import { currencyCode, formatMoney } from '../lib/money';
 import { createdSince, periodStart } from '../lib/dates';
+import { GrowingList } from '../components/GrowingList';
 import { ProductCard } from '../components/ProductCard';
 import { CartSheet } from '../components/CartSheet';
 import { categoryLabel } from '../lib/categories';
@@ -494,26 +495,32 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       )}
 
       <div className="product-grid">
-        {products.map((p) => (
-          <ProductCard
-            key={p.id}
-            product={p}
-            inCart={cart.qtyOf(p.id)}
-            onTap={onTapTile}
-            look={`${getLang()} ${currencyCode()}`}
-            restaurant={restaurant}
-            soldOut={restaurant && p.sold_out_on === soldOutDay}
-          />
-        ))}
-        {/* Owner only: a tile at the end of the grid to add a new product.
-            (A restaurant adds dishes on the Menu tab.) */}
-        {/* (Not while loading: a tap meant for the first product would open the form.) */}
-        {isOwner && !restaurant && !isLoading && !(emptyShop && sells === 'meat') && (
-          <button className="product-card add-tile" onClick={() => setAdding(true)}>
-            <span className="product-emoji">＋</span>
-            <span className="product-name">{t('New product')}</span>
-          </button>
-        )}
+        {/* `after`: owner only, a tile at the end of the grid to add a new product.
+            (A restaurant adds dishes on the Menu tab.)
+            (Not while loading: a tap meant for the first product would open the form.) */}
+        <GrowingList
+          items={products}
+          after={
+            isOwner && !restaurant && !isLoading && !(emptyShop && sells === 'meat') && (
+              <button className="product-card add-tile" onClick={() => setAdding(true)}>
+                <span className="product-emoji">＋</span>
+                <span className="product-name">{t('New product')}</span>
+              </button>
+            )
+          }
+        >
+          {(p) => (
+            <ProductCard
+              key={p.id}
+              product={p}
+              inCart={cart.qtyOf(p.id)}
+              onTap={onTapTile}
+              look={`${getLang()} ${currencyCode()}`}
+              restaurant={restaurant}
+              soldOut={restaurant && p.sold_out_on === soldOutDay}
+            />
+          )}
+        </GrowingList>
       </div>
 
       {/* The blue bar only shows when something is in the cart.

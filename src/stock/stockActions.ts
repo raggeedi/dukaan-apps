@@ -1,5 +1,6 @@
 import { currentStaffId, db, shopId } from '../db/database';
 import type { Product } from '../db/schema';
+import { foodName } from '../lib/foodNames';
 import { roundQty, type Unit } from '../lib/units';
 import { countId } from './countId';
 
@@ -40,6 +41,15 @@ export async function setCountedStock(productId: string, counted: number, wholeP
       [countId(productId, rows.map((row) => row.id)), shopId(), productId, change, currentStaffId()],
     );
   });
+}
+
+// Is a product with this name in the shop already? Two of one thing split its
+// stock. Looks at the name as saved and as shown (Bread is also Rooti).
+export async function sameProductName(name: string, exceptId = '') {
+  const plain = (text: string | null) => (text ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const all = await db.getAll<{ name: string | null }>('SELECT name FROM products WHERE archived_at IS NULL AND id != ?', [exceptId]);
+  const same = all.find((p) => plain(p.name) === plain(name) || plain(foodName(p.name)) === plain(name));
+  return same ? foodName(same.name) : '';
 }
 
 export type NewProduct = {

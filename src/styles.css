@@ -1269,3 +1269,6 @@ body { overflow-wrap: break-word; }
 .pick-back-name { flex: 1 1 96px; min-width: min-content; max-width: calc(100% - 60px); overflow-wrap: break-word; }
 .pick-back-name small { white-space: nowrap; }
 .pick-back .qty-controls { margin-left: auto; }
+
+/* The end of the part of a long list drawn so far (GrowingList) */
+.list-end { display: block; height: 1px; }
