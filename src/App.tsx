@@ -142,6 +142,8 @@ export function App() {
   function openTab(id: string) {
     if (id === shown && insidePage()) setFresh(fresh + 1);
     setTab(id);
+    // Every tab opens at its top, not as far down as the last one was.
+    window.scrollTo(0, 0);
   }
 
   return (

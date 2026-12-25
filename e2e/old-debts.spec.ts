@@ -19,7 +19,7 @@ test('the owner copies the paper book: clients owe it, the Report and cash do no
   await expect(save).toBeDisabled();
   await sheet.getByLabel('Client name').fill('Faadumo ');
   await sheet.getByLabel('Phone').fill('0700 111222');
-  await sheet.getByLabel(/still owe/).fill('45000');
+  await sheet.getByLabel(/still demand/).fill('45000');
   await save.click();
   await expect(sheet).toContainText('Written now: 1');
 
@@ -27,14 +27,14 @@ test('the owner copies the paper book: clients owe it, the Report and cash do no
   await expect(sheet.getByLabel('Client name')).toBeFocused();
   await expect(sheet.getByLabel('Client name')).toHaveValue('');
   await sheet.getByLabel('Client name').fill('Cabdi');
-  await sheet.getByLabel(/still owe/).fill('12000');
+  await sheet.getByLabel(/still demand/).fill('12000');
   await save.click();
   await expect(sheet).toContainText('Written now: 2');
   await expect(sheet).toContainText('57,000');
 
   // The same name again is stopped: tap the client, and it says what is there.
   await sheet.getByLabel('Client name').fill('faadumo');
-  await sheet.getByLabel(/still owe/).fill('5000');
+  await sheet.getByLabel(/still demand/).fill('5000');
   await expect(sheet).toContainText('You already have a client called Faadumo');
   await expect(save).toBeDisabled();
   await sheet.locator('.client-row', { hasText: 'Faadumo' }).click();
@@ -132,7 +132,7 @@ test('a dollar shop with a paper book in Somaliland shillings', async ({ page })
   const sheet = page.locator('.sheet');
   await sheet.getByLabel('Client name').fill('Test Hodan');
   await sheet.locator('.segmented.cur button').nth(1).click();
-  await sheet.getByLabel(/still owe/).fill('85000');
+  await sheet.getByLabel(/still demand/).fill('85000');
   await sheet.getByRole('button', { name: /Save old debt · \$10\.00/ }).click();
   await expect(sheet).toContainText('Written now: 1');
   await sheet.getByRole('button', { name: 'Close' }).click();

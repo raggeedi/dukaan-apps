@@ -8,7 +8,7 @@ test('a long list of clients: the last one is reached by scrolling, and found by
   await page.locator('.old-debts-button').click();
   for (let i = 1; i <= 90; i++) {
     await page.getByLabel(/Client name/).fill(`Zz ${String(i).padStart(3, '0')}`);
-    await page.getByLabel(/How much do they/).fill('100');
+    await page.getByLabel(/How much do you still demand/).fill('100');
     await page.getByRole('button', { name: /Save old debt/ }).click();
     await expect(page.getByText(`Written now: ${i}`)).toBeVisible();
   }

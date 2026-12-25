@@ -36,7 +36,7 @@ export function OldDebtBox({ customerId, oldDebt }: { customerId: string; oldDeb
   return (
     <form onSubmit={save}>
       <h3>📒 {t('Old debt')}</h3>
-      <p className="sheet-note">{t('What they owed before you used this app, from your paper book. Type 0 to take it away.')}</p>
+      <p className="sheet-note">{t('What you demanded before you used this app, from your paper book. Type 0 to take it away.')}</p>
       <div className="count-row" style={{ marginTop: 10 }}>
         <input
           aria-label={t('Old debt')}

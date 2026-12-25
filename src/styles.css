@@ -287,6 +287,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .pay-method span { font-size: 22px; }
 .pay-method.together { flex-direction: row; justify-content: center; gap: 10px; width: 100%; margin-top: 8px; }
+.pay-method.together span { white-space: nowrap; }
 .pay-method.together.active { border-color: var(--cash); }
 .pay-method.cash.active { border-color: var(--cash); }
 .pay-method.airtel.active { border-color: var(--airtel); }
@@ -335,6 +336,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 11px 0; border-bottom: 1px solid var(--line);
 }
 .history-row span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.history-row > span:first-child > span:first-child { display: block; } /* picture and name stay on one line */
 .history-row small { color: var(--mute); }
 .amount { font-weight: 800; white-space: nowrap; }
 .amount.you-demand { color: var(--pos); }
@@ -606,6 +608,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .remove-line:active { background: var(--neg); color: #fff; }
 .cart-line-name { min-width: 0; overflow-wrap: anywhere; }
 .cart-line .cart-line-name small { white-space: normal; }
+.cart-line .cart-line-name small.c-amb { color: var(--amber); }
 
 /* ================= Restaurant mode ================= */
 
@@ -1258,6 +1261,8 @@ body { overflow-wrap: break-word; }
 .with-pic .product-emoji, .buy-row button { flex: none; }
 .change-box { gap: 4px 10px; flex-wrap: wrap; }
 .change-box > strong { margin-left: auto; }
+/* Words and an amount (joining two clients): too long for one line in Somali. */
+.change-box.in-words > strong { white-space: normal; text-align: right; }
 
 /* ---- Full amounts in small boxes ----
    The letters shrink so the whole amount fits on one line. When they would get

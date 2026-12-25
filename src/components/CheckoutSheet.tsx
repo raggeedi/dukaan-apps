@@ -10,6 +10,7 @@ import { useSession } from '../session/SessionContext';
 import { Money, MoneySign } from './MoneySign';
 import { addCustomer, sameClient } from '../customers/customerActions';
 import { t, tWord } from '../i18n/i18n';
+import { useCashKeys } from '../lib/useCashKeys';
 import { useBusy } from '../lib/useBusy';
 import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
 
@@ -63,9 +64,12 @@ type Props = {
 // 3) cash given: change, or for a client the difference goes in the book.
 export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onConfirm, onBack }: Props) {
   const [buyer, setBuyer] = useState<'walkin' | 'client'>(initialCustomerId ? 'client' : 'walkin');
-  const [customerId, setCustomerId] = useState<string | null>(initialCustomerId);
+  const [picked, setCustomerId] = useState<string | null>(initialCustomerId);
   const [search, setSearch] = useState('');
   const [addingClient, setAddingClient] = useState(false);
+  // While a new client is being written, nobody is chosen: the sale went to the
+  // client tapped before, who is no longer on the screen.
+  const customerId = addingClient ? null : picked;
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [same, setSame] = useState(''); // that client is in the app already: asked once
@@ -192,6 +196,13 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         return cents && cents.length > decimalsOf(payCur) ? v : notTooBig(next, payCur);
       });
   }
+  // On a computer the cash is typed on its keyboard too, not only on these keys.
+  const cashShown = paidBy === 'cash' && rateReady && (!both || mobileAmount > 0);
+  function typeKey(key: string) {
+    if (key === '⌫') pressKey(key);
+    else setCashGiven((v) => typedMoney((v + key).replace(/^0+(?=\d)/, ''), payCur));
+  }
+  useCashKeys(typeKey, cashGiven, setCashGiven, cashShown && !saving.busy);
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimalsOf(payCur) ? '.' : '000', '0', '⌫'];
   const show = (n: number) => formatMoney(n, payCur);
 
@@ -496,7 +507,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         )}
 
         {/* ---- 4. Cash given and change (cash only) ---- */}
-        {paidBy === 'cash' && rateReady && (!both || mobileAmount > 0) && (
+        {cashShown && (
           <>
             <h3>{t('Cash given')}</h3>
             <div className="cash-display" aria-live="polite">
@@ -640,6 +651,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
           </>
         )}
 
+        {buyer === 'client' && addingClient && paymentReady && <p className="form-warning">{t('Save the new client first (above).')}</p>}
         <button className="primary-button" disabled={!buyerReady || !paymentReady || saving.busy} onClick={confirm}>
           {saving.busy ? t('Saving…') : confirmLabel}
         </button>

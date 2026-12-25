@@ -27,6 +27,8 @@ export function startTypedNumbers() {
       comma = null;
       if (!isNumberBox(box) || !e.data || !e.cancelable || e.isComposing) return;
       const typed = latinDigits(e.data);
+      // A name typed in the phone box was saved as the phone, and WhatsApp got it.
+      if (box.inputMode === 'tel' && /\p{L}/u.test(typed)) return e.preventDefault();
 
       // (A dot is right on every phone, also one set to French.)
       if (box.type === 'number' && box.inputMode === 'decimal' && typed === ',') {
