@@ -213,6 +213,14 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
   if ((cashEntered || partEntered) && isClient && difference < 0) confirmLabel = t('Confirm · You demand {money}', { money: show(-difference) });
   if (cashEntered && isClient && difference > 0 && keepExtra)
     confirmLabel = t('Confirm · Client demands {money}', { money: show(difference) });
+  // Grey: the button says what is still missing, instead of only not working.
+  if (!buyerReady) confirmLabel = addingClient ? t('Save the client first') : t('Choose the client');
+  else if (rateReady && balanceReady && toPay > 0 && !paymentReady) {
+    if (both && mobileTyped === 0) confirmLabel = t('Type what came by {method}', { method: mobileName });
+    else if (paidBy === 'cash' && cashGiven === '' && !mobileTooMuch) confirmLabel = t('Type the cash given');
+    else if (partTyped && partSent === '') confirmLabel = t('Type what came by {method}', { method: methodName });
+    else if (paidBy === 'cash' && difference < 0 && !isClient && !mobileTooMuch) confirmLabel = t('Still short {money}', { money: show(-difference) });
+  }
 
   async function saveNewClient() {
     if (newName.trim() === '') return;

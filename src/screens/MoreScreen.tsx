@@ -424,7 +424,13 @@ function StaffSettings() {
                   {t('Email')}
                 </button>
               )}
-              <button className="link-button" onClick={() => setPinFor(s)}>
+              <button
+                className="link-button"
+                onClick={() => {
+                  setPinFor(s);
+                  setNewPin(''); // not the numbers typed for someone else
+                }}
+              >
                 {s.pin_hash ? 'PIN' : t('Set PIN')}
               </button>
               {s.role !== 'owner' && (
@@ -455,7 +461,7 @@ function StaffSettings() {
             <input
               type="password"
               inputMode="numeric"
-              placeholder={t('New PIN for {name}', { name: pinFor.name ?? '' })}
+              placeholder={t('New PIN for {name}', { name: staffName(pinFor.name) })}
               value={newPin}
               onChange={(e) => setNewPin(digits(e.target.value))}
               autoFocus

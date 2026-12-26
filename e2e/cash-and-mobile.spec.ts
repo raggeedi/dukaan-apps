@@ -25,7 +25,7 @@ test('a walk-in pays part by MoMo and the rest in cash; the owner cancels it', a
   const before = await moneyIn(page);
   await toCheckout(page);
   await together(page).click();
-  const confirm = page.getByRole('button', { name: /^Confirm/ });
+  const confirm = page.locator('.pay-foot .primary-button');
   await expect(confirm).toBeDisabled();
   // The whole bill by phone is not a split.
   await sent(page).fill('14500');
@@ -92,7 +92,7 @@ test('dollar shop: part by Zaad in dollars, the cash in shillings', async ({ pag
   await toCheckout(page); // $2.43 + $1.49 = $3.92
   await together(page).click();
   await expect(page.getByText('Pays in which money?')).toHaveCount(0);
-  await page.getByRole('button', { name: /Zaad/ }).last().click();
+  await page.locator('.pay-method', { hasText: 'Zaad' }).last().click();
   await sent(page).fill('2.92');
   await expect(page.getByText('Cash in which money?')).toBeVisible();
   await page.locator('.segmented.cur button').nth(1).click();

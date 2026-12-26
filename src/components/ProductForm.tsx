@@ -373,7 +373,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
 
         {editing ? (
           <p className="sheet-note">
-            {t('Stock now: {qty}. To change it, use Restock.', { qty: stockText(product?.on_hand ?? 0, unit) })}
+            {t('Stock now: {qty}. To change it, tap Cancel, then tap the product again.', { qty: stockText(product?.on_hand ?? 0, unit) })}
           </p>
         ) : (
           <label>
@@ -392,7 +392,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
         {scanNote && <p className="form-warning">{scanNote}</p>}
         {sameName && <p className="form-warning">{t('You already have {name}. Save again only if this is something else.', { name: sameName })}</p>}
         <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
-          {editing ? t('Save changes') : t('Save product')}
+          {/* Grey: says what is missing. */}
+          {name.trim() === '' ? t('Write the name') : toMinor(price) <= 0 ? t('Write the price') : editing ? t('Save changes') : t('Save product')}
         </button>
 
         {editing && isOwner && (

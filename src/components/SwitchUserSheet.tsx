@@ -77,7 +77,7 @@ export function SwitchUserSheet({ onClose }: { onClose: () => void }) {
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
-          <h2>{chosen ? t('PIN for {name}', { name: chosen.name ?? '' }) : t('Who is using the app?')}</h2>
+          <h2>{chosen ? t('PIN for {name}', { name: staffName(chosen.name) }) : t('Who is using the app?')}</h2>
           <button className="link-button" onClick={chosen ? () => setChosen(null) : onClose}>
             {chosen ? t('Back') : t('Close')}
           </button>
