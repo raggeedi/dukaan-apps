@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { convert, currencyCode, currencySign, MAX_MONEY, decimalsOf, formatMoney, notTooBig, toMinor, typedMoney } from '../lib/money';
+import { convert, currencyCode, currencySign, MAX_MONEY, decimalsOf, formatMoney, toMinor, typedMoney } from '../lib/money';
 import { methodInfo, payMethods, type PaymentMethod } from '../lib/payments';
+import { MoneyBox } from './MoneyBox';
 import { PayMethodPicker } from './PayMethodPicker';
 import { otherCurrencies, ratesPerDollar, setRatesPerDollar } from '../lib/shopMoney';
 import { saveRates } from '../settings/settingsActions';
@@ -11,6 +12,7 @@ import { Money, MoneySign } from './MoneySign';
 import { addCustomer, sameClient } from '../customers/customerActions';
 import { t, tWord } from '../i18n/i18n';
 import { useCashKeys } from '../lib/useCashKeys';
+import { useKeyboardRoom } from '../lib/useKeyboardRoom';
 import { useBusy } from '../lib/useBusy';
 import { receiptChoices, receiptSettings, type ReceiptChoice } from '../receipts/receiptSettings';
 
@@ -36,7 +38,7 @@ export type CheckoutChoice = {
   receipt: ReceiptChoice;
 };
 
-// Common notes for the quick buttons under the keypad, as people say them.
+// Common notes for the quick buttons under the cash box, as people say them.
 const NOTES: Record<string, number[]> = {
   UGX: [5000, 10000, 20000],
   KES: [500, 1000, 2000],
@@ -97,7 +99,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
     if (n > 0) rates[code] = n;
     else delete rates[code];
   }
-  // The cash typed on the keypad, as shown ("12.50" or "85000"), in payCur.
+  // The cash as typed ("12.50" or "85000"), in payCur.
   const [cashGiven, setCashGiven] = useState('');
   // Phone money (Zaad, eDahab ...): did the whole amount come, or only part?
   // For a part, the amount that came as typed ("20" or "20.50"), in payCur.
@@ -174,7 +176,7 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       : difference > 0
         ? Math.max(toPay, convert(given, payCur, main, rates)) // never a cent short from rounding
         : convert(given, payCur, main, rates);
-  // Handy buttons under the keypad: the exact amount and common notes.
+  // Handy buttons under the cash box: the exact amount and common notes.
   const scale = 10 ** decimalsOf(payCur);
   const quickAmounts = [due, ...(NOTES[payCur] ?? [5000, 10000, 20000]).map((n) => n * scale)];
 
@@ -184,26 +186,13 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
     setPartSent('');
   }
 
-  // The big keypad: each key adds digits to the cash given, ⌫ removes one.
-  // Dollars have a "." key for cents in place of "000".
-  function pressKey(key: string) {
-    if (key === '⌫') setCashGiven((v) => v.slice(0, -1));
-    else if (key === '.') setCashGiven((v) => (v.includes('.') ? v : (v || '0') + '.'));
-    else
-      setCashGiven((v) => {
-        const next = (v + key).replace(/^0+(?=\d)/, '');
-        const cents = next.split('.')[1];
-        return cents && cents.length > decimalsOf(payCur) ? v : notTooBig(next, payCur);
-      });
-  }
-  // On a computer the cash is typed on its keyboard too, not only on these keys.
+  // On a computer the cash can be typed without clicking its box first.
   const cashShown = paidBy === 'cash' && rateReady && (!both || mobileAmount > 0);
   function typeKey(key: string) {
-    if (key === '⌫') pressKey(key);
+    if (key === '⌫') setCashGiven((v) => v.slice(0, -1));
     else setCashGiven((v) => typedMoney((v + key).replace(/^0+(?=\d)/, ''), payCur));
   }
   useCashKeys(typeKey, cashGiven, setCashGiven, cashShown && !saving.busy);
-  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', decimalsOf(payCur) ? '.' : '000', '0', '⌫'];
   const show = (n: number) => formatMoney(n, payCur);
 
   const buyerReady = buyer === 'walkin' || customerId !== null;
@@ -329,18 +318,45 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
       </>
     );
 
+  // Always in sight at the top, also above the phone's keyboard: what they must
+  // pay now, and what comes out of it (change, still short, you demand).
+  const result = !(cashEntered && cashShown) && !partEntered
+    ? null
+    : difference < 0
+      ? { words: isClient ? t('You demand') : t('Still short'), look: isClient ? 'credit' : 'short' }
+      : partTyped
+        ? null
+        : { words: isClient && keepExtra && difference > 0 ? t('Client demands') : t('Change to give'), look: isClient && keepExtra && difference > 0 ? 'demand' : '' };
+  const splitCash = both && mobileAmount > 0;
+  const payBar = (
+    <div className="pay-bar">
+      <div>
+        <small>{splitCash ? t('Left to pay in cash') : t('To pay')}</small>
+        <strong>{rateReady ? <Money amount={due} code={payCur} size={20} /> : <Money amount={toPay} size={20} />}</strong>
+        {(toPay !== total || (foreign && rateReady)) && <em>{t('Bill')} {formatMoney(total)}</em>}
+      </div>
+      {result && (
+        <div className={`pay-result ${result.look}`} aria-live="polite">
+          <small>{result.words}</small>
+          <strong>
+            <Money amount={Math.abs(difference)} code={payCur} size={20} />
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+  const room = useKeyboardRoom<HTMLDivElement>();
+
   return (
-    <div className="sheet-backdrop" onClick={onBack}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+    <div className="sheet-backdrop" ref={room} onClick={onBack}>
+      <div className="sheet checkout" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>{t('Checkout')}</h2>
           <button className="link-button" onClick={onBack}>
             {backLabel ?? t('Back to cart')}
           </button>
         </div>
-        <div className="checkout-total">
-          <Money amount={total} size={28} />
-        </div>
+        {payBar}
 
         {/* ---- 1. Who is buying ---- */}
         <h3>{t('Who is buying?')}</h3>
@@ -447,30 +463,12 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                 )}
               </>
             )}
-            <h3>{t('How much came by {method}?', { method: mobileName })}</h3>
-            <label className="cash-display part-sent">
-              <small>{t('Amount they sent')}</small>
-              <input
-                inputMode={decimalsOf(main) ? 'decimal' : 'numeric'}
-                placeholder="0"
-                value={mobileSent}
-                onChange={(e) => setMobileSent(typedMoney(e.target.value, main))}
-                autoFocus
-              />
-            </label>
-            <p className="hint">{t('Check the {method} message on your phone, then type what came.', { method: mobileName })}</p>
-            {mobileTooMuch ? (
-              <p className="form-warning">{t('That is the whole bill. Choose only {method}.', { method: mobileName })}</p>
-            ) : (
-              mobileAmount > 0 && (
-                <div className="change-box">
-                  <span>{t('Left to pay in cash')}</span>
-                  <strong>
-                    <Money amount={toPay} size={22} />
-                  </strong>
-                </div>
-              )
-            )}
+            <div className="typed-part">
+              <h3>{t('How much came by {method}?', { method: mobileName })}</h3>
+              <MoneyBox label={t('Amount they sent')} code={main} value={mobileSent} onChange={setMobileSent} autoFocus />
+              <p className="hint">{t('Check the {method} message on your phone, then type what came.', { method: mobileName })}</p>
+              {mobileTooMuch && <p className="form-warning">{t('That is the whole bill. Choose only {method}.', { method: mobileName })}</p>}
+            </div>
             {mobileAmount > 0 && whichMoney}
           </>
         )}
@@ -488,20 +486,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
               </button>
             </div>
             {partOnly && (
-              <>
-                <label className="cash-display part-sent">
-                  <small>{t('Amount they sent')}</small>
-                  <input
-                    inputMode={decimalsOf(payCur) ? 'decimal' : 'numeric'}
-                    placeholder="0"
-                    value={partSent}
-                    onChange={(e) => setPartSent(typedMoney(e.target.value, payCur))}
-                    autoFocus
-                  />
-                </label>
+              <div className="typed-part">
+                <MoneyBox label={t('Amount they sent')} code={payCur} value={partSent} onChange={setPartSent} autoFocus />
                 <p className="hint">{t('Check the {method} message on your phone, then type what came.', { method: methodName })}</p>
                 {partEntered && difference >= 0 && <p className="form-warning">{t('That is the whole bill. Choose All.')}</p>}
-              </>
+              </div>
             )}
           </>
         )}
@@ -509,19 +498,16 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         {/* ---- 4. Cash given and change (cash only) ---- */}
         {cashShown && (
           <>
-            <h3>{t('Cash given')}</h3>
-            <div className="cash-display" aria-live="polite">
-              <small>{t('Tap the amount the buyer handed you')}</small>
-              <strong>
-                <Money amount={given} code={payCur} size={24} />
-              </strong>
-            </div>
-            <div className="quick-cash">
-              {quickAmounts.map((n, i) => (
-                <button key={i} disabled={i === 0 && !balanceReady} onClick={() => setCashGiven(String(n / scale))}>
-                  {i === 0 ? t('Exact') : (n / scale).toLocaleString('en-US')}
-                </button>
-              ))}
+            <div className="typed-part">
+              <h3>{t('Cash given')}</h3>
+              <MoneyBox label={t('Type what the buyer handed you')} code={payCur} value={cashGiven} onChange={setCashGiven} />
+              <div className="quick-cash">
+                {quickAmounts.map((n, i) => (
+                  <button key={i} disabled={i === 0 && !balanceReady} onClick={() => setCashGiven(String(n / scale))}>
+                    {i === 0 ? t('Exact') : (n / scale).toLocaleString('en-US')}
+                  </button>
+                ))}
+              </div>
             </div>
             {/* All on credit: without it, only typing 0 let the sale be saved. */}
             {isClient && toPay > 0 && !both && (
@@ -529,14 +515,6 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                 {t('Pays nothing now, all on credit')}
               </button>
             )}
-            <div className="keypad">
-              {keys.map((k) => (
-                <button key={k} onClick={() => pressKey(k)} aria-label={k === '⌫' ? t('Delete last number') : k}>
-                  {k}
-                </button>
-              ))}
-            </div>
-
             {/* Paid extra. Walk-in: give change. Client: keep it in the book, or give change. */}
             {cashEntered && difference > 0 && isClient && (
               <div className="segmented extra-choice">
@@ -570,36 +548,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
                   </strong>
                 </div>
               </div>
-            ) : cashEntered && difference > 0 && isClient && keepExtra ? (
-              <div className="change-box demand">
-                <span>{t('Client demands')}</span>
-                <strong>
-                  <Money amount={difference} code={payCur} size={22} />
-                </strong>
-              </div>
-            ) : (
-              cashEntered &&
-              difference >= 0 && (
-                <div className="change-box">
-                  <span>{t('Change to give')}</span>
-                  <strong>
-                  <Money amount={difference} code={payCur} size={22} />
-                </strong>
-                </div>
-              )
-            )}
+            ) : null}
 
             {/* Paid less. Walk-in: not allowed. (A client: the box below.) */}
             {cashEntered && difference < 0 && !isClient && (
-              <>
-                <div className="change-box short">
-                  <span>{t('Still short')}</span>
-                  <strong>
-                    <Money amount={-difference} code={payCur} size={22} />
-                  </strong>
-                </div>
-                <p className="sheet-note">{t('Choose a client to demand the rest later.')}</p>
-              </>
+              <p className="sheet-note">{t('Choose a client to demand the rest later.')}</p>
             )}
           </>
         )}
@@ -652,9 +605,11 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         )}
 
         {buyer === 'client' && addingClient && paymentReady && <p className="form-warning">{t('Save the new client first (above).')}</p>}
-        <button className="primary-button" disabled={!buyerReady || !paymentReady || saving.busy} onClick={confirm}>
-          {saving.busy ? t('Saving…') : confirmLabel}
-        </button>
+        <div className="pay-foot">
+          <button className="primary-button" disabled={!buyerReady || !paymentReady || saving.busy} onClick={confirm}>
+            {saving.busy ? t('Saving…') : confirmLabel}
+          </button>
+        </div>
         {receipt === 'print' && choices.includes('print') && (
           <p className="sheet-note center">{t('The receipt prints as soon as you confirm.')}</p>
         )}

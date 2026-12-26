@@ -31,6 +31,7 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/db/database.ts` | Creates the local SQLite database and the demo products. |
 | `src/screens/SellScreen.tsx` | The Sell screen: search, scan, category chips, product grid (with a "+ New product" tile for the owner), cart. Opens the cart, then the checkout. |
 | `src/components/CheckoutSheet.tsx` | Checkout: walk-in or client, Cash / Airtel Money / MTN MoMo, and change to give. |
+| `src/components/MoneyBox.tsx`, `src/lib/useKeyboardRoom.ts` | The box for cash given (opens the phone's own number keyboard), and keeping the price, the change and Confirm in sight above that keyboard. |
 | `src/sales/saveSale.ts` | Saves a finished sale: the receipt, its items and the stock taken out. |
 | `src/sales/SaleSheet.tsx` | One sale (shop, Report → tap it): what was sold, and the owner's **Cancel or return items**. A cashier can only ask the owner. |
 | `src/sales/saveReturn.ts`, `returnMoney.ts` | Saves a cancelled sale or items taken back, and works out the credit taken off and the money to give back. |

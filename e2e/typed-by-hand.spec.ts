@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, product, tab } from './helpers';
+import { cashGiven, openApp, product, tab } from './helpers';
 
 test('a space after the name, as a phone’s keyboard adds, still finds products and clients', async ({ page }) => {
   await openApp(page);
@@ -54,14 +54,13 @@ test('how many pieces is typed in the cart; a scan there is the next product', a
   expect(errors).toEqual([]);
 });
 
-test('zeros tapped by mistake can’t make an amount the online database refuses', async ({ page }) => {
+test('zeros typed by mistake can’t make an amount the online database refuses', async ({ page }) => {
   await openApp(page);
   await product(page, 'Bread').click();
   await page.locator('.cart-bar').click();
   await page.getByRole('button', { name: 'Next: payment' }).click();
-  await page.getByRole('button', { name: '5', exact: true }).click();
-  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '000', exact: true }).click();
-  await expect(page.locator('.cash-display strong')).toHaveText(/500,000,000$/);
+  await cashGiven(page).pressSequentially('5000000000000');
+  await expect(cashGiven(page)).toHaveValue('500,000,000');
 });
 
 test('a client who is in the app already is asked about before a second one is made', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, product, tab } from './helpers';
+import { cashGiven, openApp, product, tab } from './helpers';
 
 test('a new client pays part, the rest goes in the book, then pays it back', async ({ page }) => {
   const errors = await openApp(page);
@@ -109,7 +109,7 @@ test('a client with money left pays less than the rest: only the new part is owe
   await page.getByRole('button', { name: '+ Add new client' }).click();
   await page.getByPlaceholder('Client name').fill('Test Ali');
   await page.getByRole('button', { name: 'Save client' }).click();
-  for (const k of ['1', '2', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await cashGiven(page).fill('1200');
   await page.getByRole('button', { name: /Confirm · Client demands .*1,000/ }).click();
   await expect(page.getByText(/Client demands .*1,000/)).toBeVisible();
 
@@ -119,7 +119,7 @@ test('a client with money left pays less than the rest: only the new part is owe
   await page.getByRole('button', { name: 'Next: payment' }).click();
   await page.getByRole('button', { name: /Client/ }).click();
   await page.getByRole('button', { name: /Test Ali/ }).click();
-  for (const k of ['2', '0', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await cashGiven(page).fill('2000');
   await page.getByRole('button', { name: /Confirm · You demand .*2,500/ }).click();
   await expect(page.getByText(/Sale saved · You demand .*2,500/)).toBeVisible();
 
@@ -271,7 +271,7 @@ test('a shilling shop: paying All in dollars clears the debt to the last shillin
   await page.getByRole('button', { name: '+ Add new client' }).click();
   await page.getByPlaceholder('Client name').fill('Test Idil');
   await page.getByRole('button', { name: 'Save client' }).click();
-  await page.getByRole('button', { name: '0', exact: true }).click();
+  await cashGiven(page).fill('0');
   await page.getByRole('button', { name: /Confirm · You demand .*5,500/ }).click();
 
   await tab(page, 'Credit');
@@ -317,7 +317,7 @@ test('a part typed for phone money is forgotten when the client’s own money pa
   await page.getByRole('button', { name: 'Next: payment' }).click();
   await page.locator('.sheet').getByRole('button', { name: /MTN MoMo/ }).click();
   await page.getByRole('button', { name: 'Only part' }).click();
-  await page.locator('.part-sent input').fill('100');
+  await page.getByLabel('Amount they sent').fill('100');
   await page.getByRole('button', { name: /Client/ }).click();
   await page.locator('.client-row', { hasText: 'Grace Atim' }).click();
   await expect(page.locator('.sheet')).toContainText('Left to pay now: UGX 0');
