@@ -1,6 +1,6 @@
 import { UpdateType, type AbstractPowerSyncDatabase, type CrudEntry, type PowerSyncBackendConnector } from '@powersync/web';
 import { supabase, POWERSYNC_URL } from './supabase';
-import { db, LOCAL_SHOP_ID, shopId } from '../db/database';
+import { db, isOtherLogin, LOCAL_SHOP_ID, shopId } from '../db/database';
 import { currentAccess, refreshAccess } from '../access/access';
 import { t } from '../i18n/i18n';
 import { reportError } from '../lib/errorReports';
@@ -86,7 +86,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
 
   async fetchCredentials() {
     const { data } = await supabase!.auth.getSession();
-    if (!data.session) return null; // not logged in: stay offline
+    if (!data.session || isOtherLogin(data.session.user.id)) return null; // not logged in: stay offline
     return { endpoint: POWERSYNC_URL!, token: data.session.access_token };
   }
 
@@ -108,9 +108,10 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     if (!transaction) return;
     // The login ended (it could not be renewed): requests would go up as
     // "nobody", be refused, and the changes skipped for good. Keep them on
-    // the phone instead; they go up after logging in again.
+    // the phone instead; they go up after logging in again. The same when it is
+    // another person's login (see isOtherLogin).
     const { data } = await supabase!.auth.getSession();
-    if (!data.session) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
+    if (!data.session || isOtherLogin(data.session.user.id)) throw new Error(t('The login has ended. Log in again on the More tab to send these changes.'));
 
     const ops = await inMoneyOnline(transaction.crud);
     this.savedByOther.clear();

@@ -18,6 +18,7 @@ vi.mock('../../src/db/database', async () => {
     currentStaffId: () => phoneInHand().staffId,
     markDemoCleared: () => {},
     demoWasCleared: () => true,
+    isOtherLogin: () => false, // each phone here keeps its own login
   };
 });
 // The sample dishes' photos are read with fetch and drawn by a browser.

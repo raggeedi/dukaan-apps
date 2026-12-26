@@ -11,6 +11,7 @@ import {
   demoWasCleared,
   isOnlineShop,
 } from './db/database';
+import { restoreCart } from './cart/keptCart';
 import { startSync } from './sync/account';
 import { onlineConfigured } from './sync/supabase';
 import { seedDemoSales } from './db/demoSales';
@@ -93,6 +94,9 @@ async function start() {
     await seedDemoCosts(); // buying prices, for profit
     await seedDemoSales(); // 30 days of fake sales and more clients
   }
+
+  // A sale that was being rung up when the phone closed the app.
+  await restoreCart();
 
   // 4. Draw the app. PowerSyncContext hands the database to every screen,
   //    so any component can call useQuery() to read from it.

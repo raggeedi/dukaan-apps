@@ -44,6 +44,11 @@ export function setOnlineLogin(role: string | null, userId: string | null) {
   else localStorage.removeItem(USER_KEY);
 }
 
+// Is this login another person's than the one this phone's shop was opened with?
+// A worker's "confirm your email" or "new password" link, opened on the owner's
+// phone, logs that worker in there without the app being asked.
+export const isOtherLogin = (userId: string) => isOnlineShop() && !!onlineUserId() && onlineUserId() !== userId;
+
 // True once this phone is linked to an online shop.
 export const isOnlineShop = () => shopId() !== LOCAL_SHOP_ID;
 

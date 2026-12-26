@@ -9,6 +9,7 @@ import {
   demoWasCleared,
   ensureShopAndOwner,
   isOnlineShop,
+  isOtherLogin,
   onlineRole,
   onlineUserId,
 } from '../db/database';
@@ -22,6 +23,7 @@ import { NEW_SHOP_RECEIPTS } from '../receipts/receiptSettings';
 import { ensureOnlineOwner, ownerGetsShopId } from '../settings/settingsActions';
 import { forgetStartList, saveSells, type Sells } from '../lib/meat';
 import { reportError } from '../lib/errorReports';
+import { forgetCart } from '../cart/keptCart';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 
 const connector = new SupabaseConnector();
@@ -78,6 +80,10 @@ async function runSync() {
   if (passwordRecovery) return;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
+  // Another person's email link was opened on this phone. Their login can't send
+  // this shop's changes, and the only way on was Log out, which deletes them. So
+  // that login ends here, and More asks the owner to log in again.
+  if (isOtherLogin(data.session.user.id)) return void (await signOutHere());
   try {
     if (shopId() === LOCAL_SHOP_ID) await linkShop(data.session.user.id);
     await refreshRole(data.session.user.id);
@@ -111,7 +117,7 @@ async function leaveShop() {
 export async function checkStillMember() {
   if (!supabase || onlineRole() !== 'cashier' || !navigator.onLine) return;
   const { data } = await supabase.auth.getSession();
-  if (!data.session) return;
+  if (!data.session || isOtherLogin(data.session.user.id)) return;
   try {
     await refreshRole(data.session.user.id);
   } catch (error) {
@@ -349,6 +355,8 @@ async function linkShop(userId: string) {
   // The shop is open: what was typed at sign-up is done with. Left here, it
   // made a second shop later, for a worker who logged in on this phone.
   localStorage.removeItem(NEW_SHOP_KEY);
+  // Known from here on, also when asking for the role fails in a moment.
+  if (onlineUserId() !== userId) setOnlineLogin(joinShopId && joinShopId !== own ? 'cashier' : 'owner', userId);
 }
 
 async function wasApproved(id: string): Promise<boolean> {
@@ -439,8 +447,7 @@ async function clearLogin(note = '') {
   clearAccess();
   forgetStartList();
   clearRefusedChanges(); // old "not saved online" messages belong to the old login
-  sessionStorage.removeItem('dukaan.cart'); // a sale being rung up in the old shop
-  sessionStorage.removeItem('dukaan.addingTo'); // and the table it was for
+  forgetCart(); // a sale being rung up in the old shop, and the table it was for
   // Don't fill the emptied phone with demo sales again: that made it look
   // as if the shop's data was still here after logging out.
   markDemoCleared();
@@ -488,8 +495,9 @@ function savedSessionEmail(): string | null {
 // the More tab still shows the account and Log out, not the login form.
 export async function currentEmail(): Promise<string | null> {
   if (!supabase) return null;
-  const email = (await supabase.auth.getSession()).data.session?.user.email;
-  if (email) {
+  const user = (await supabase.auth.getSession()).data.session?.user;
+  const email = user?.email;
+  if (email && !isOtherLogin(user.id)) {
     localStorage.setItem(EMAIL_KEY, email);
     return email;
   }

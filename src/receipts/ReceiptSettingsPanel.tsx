@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/i18n';
 import { receiptSettings, saveReceiptSettings, type ReceiptSettings } from './receiptSettings';
 import { bluetoothSupported, choosePrinter, forgetPrinter, NoPrinterError, printBytes, savedPrinter } from './bluetoothPrinter';
@@ -27,9 +27,17 @@ export function ReceiptSettingsPanel() {
     const all = { ...s, ...next };
     if (!all.printer) all.startOn = 'none';
     setS(all);
+    unsaved.current = saveNow ? null : all;
     if (saveNow) void saveReceiptSettings(all);
   }
-  const saveWords = () => void saveReceiptSettings(s);
+  // The words are saved when the box is left. On an iPhone a tap on another tab
+  // closes this page without leaving the box first: then they are saved here.
+  const unsaved = useRef<ReceiptSettings | null>(null);
+  const saveWords = () => {
+    if (unsaved.current) void saveReceiptSettings(unsaved.current);
+    unsaved.current = null;
+  };
+  useEffect(() => saveWords, []);
 
   function pickKind(k: PrinterKind) {
     setKind(k);
