@@ -17,9 +17,10 @@ describe('cost types', () => {
     expect(readCostTypes('not json')).toHaveLength(READY_MADE.length);
   });
 
+  // (Chicken, fish and milk have a buying price instead.)
   it('offers a meat shop its animals, and a restaurant its own costs', () => {
     const ids = (meat: boolean) => offeredTypes(readCostTypes(null), meat).map((ty) => ty.id);
-    expect(ids(true)).toEqual(['goat', 'beef', 'camel', 'chicken', 'fish', 'milk', 'transport', 'rent', 'staff', 'power', 'other']);
+    expect(ids(true)).toEqual(['goat', 'beef', 'camel', 'transport', 'rent', 'staff', 'power', 'other']);
     expect(ids(false)).toEqual(['market', 'charcoal', 'water', 'transport', 'rent', 'staff', 'power', 'other']);
   });
 

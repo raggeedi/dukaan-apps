@@ -14,7 +14,7 @@ import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeN
 import { onScan } from '../lib/scanGuard';
 import { COMMON_KINDS, categoryOf, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
 import { isMeatShop, meatKind } from '../lib/meat';
-import { sellsWithoutStock } from '../meat/noStock';
+import { hasStock } from '../meat/noStock';
 import type { Product } from '../db/schema';
 import { MAX_QTY, UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -52,8 +52,6 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
-  // It has no stock and no buying prices either: what it buys is written as a cost.
-  const noStock = sellsWithoutStock();
   // A meat shop has no yards or barcodes, and other shops no litres, unless
   // this product already uses one.
   const notHere: Unit[] = meatShop ? ['metre', 'yard'] : ['litre'];
@@ -67,6 +65,9 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const [price, setPrice] = useState(fromMinor(product?.price));
   const [costPrice, setCostPrice] = useState(fromMinor(product?.cost_price));
   const [category, setCategory] = useState(product?.category || (kind?.category ?? (meatShop ? 'Fish & other' : 'Food')));
+  // Goat, beef and camel in a meat shop: no stock and no buying price (what the
+  // animals cost is written as a cost). Chicken, fish and milk have both.
+  const noStock = !hasStock({ name, category });
   const [emoji, setEmoji] = useState(product?.emoji ?? NO_PICTURE);
   const [photo, setPhoto] = useState<string | null>(product?.photo ?? null);
   const [barcode, setBarcode] = useState(product?.barcode ?? initialBarcode);
@@ -216,7 +217,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
     };
     if (product) await updateProduct(product, details, isOwner && !noStock);
     else {
-      await createProduct({ ...details, startingStock: amount(startingStock) });
+      await createProduct({ ...details, costPrice: noStock ? null : details.costPrice, startingStock: noStock ? 0 : amount(startingStock) });
       onSaved?.();
     }
     onClose();

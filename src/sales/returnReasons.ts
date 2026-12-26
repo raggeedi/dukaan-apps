@@ -1,5 +1,6 @@
 import { t, type Text } from '../i18n/i18n';
-import { sellsWithoutStock } from '../meat/noStock';
+import type { Product } from '../db/schema';
+import { hasStock } from '../meat/noStock';
 import type { ReturnReason } from './saveReturn';
 
 // Why a sale was cancelled or items were taken back. The same words on the
@@ -10,6 +11,6 @@ export const RETURN_REASONS: { id: ReturnReason; icon: string; label: Text; note
   { id: 'broken', icon: '💔', label: 'Broken or spoiled', note: 'Not put back in stock. Counted as lost.', noStock: 'It can’t be sold again.', short: 'Broken or spoiled' },
 ];
 
-// What happens to the items. A meat shop has no stock to put them back in.
-export const reasonNote = (r: (typeof RETURN_REASONS)[number]) => t(sellsWithoutStock() ? r.noStock : r.note);
+// What happens to the items. Goat, beef and camel have no stock to go back in.
+export const reasonNote = (r: (typeof RETURN_REASONS)[number], products: Product[]) => t(products.some(hasStock) ? r.note : r.noStock);
 export const reasonShort = (id: string | null | undefined) => t(RETURN_REASONS.find((r) => r.id === id)?.short ?? 'Brought back');

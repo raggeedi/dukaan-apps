@@ -16,7 +16,7 @@ type Props = {
   look: string; // the language and money: a change draws the tile again
   restaurant?: boolean; // a restaurant has no stock: no "in stock" line, but "Sold out" from the Menu
   soldOut?: boolean;
-  noStock?: boolean; // a meat shop: no "in stock" line either, and a finished meat can be tapped to bring it back
+  noStock?: boolean; // goat, beef ... in a meat shop: no "in stock" line either, and once finished a tap brings it back
 };
 
 // One tile in the product grid. Tapping it adds the product to the cart
