@@ -16,6 +16,8 @@ import { foodName } from '../lib/foodNames';
 import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
 import { NO_COST_SQL, noCostText } from '../sales/noCost';
 import { useCosts } from '../costs/useCosts';
+import { profitLabel, useDayProfit } from '../meat/MeatReport';
+import { sellsWithoutStock } from '../meat/noStock';
 import { useOpenOrders } from '../restaurant/PayLater';
 
 type Totals = { count: number; sales: number; credit_given: number };
@@ -106,9 +108,15 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const totals = totalsRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const cashSpent = spentRows[0]?.cash ?? 0;
   // A restaurant's profit takes off its costs, like on the Report.
-  const profit = restaurant ? costs.profit : (profitRows[0]?.profit ?? 0);
+  // A meat shop's too, but over 7 days: an animal sells longer than one day.
+  const meat = !restaurant && sellsWithoutStock();
+  const meatProfit = useDayProfit(day);
+  const profit = restaurant ? costs.profit : meat ? meatProfit.profit.profit : (profitRows[0]?.profit ?? 0);
+  // Not shown at all when a meat shop has written nothing to work it out from.
+  const showProfit = isOwner && (!meat || meatProfit.week || meatProfit.profit.old.known > 0);
+  const profitName = meat && meatProfit.week ? profitLabel(true) : '';
   // "Profit 0" is not true when nobody typed what the goods cost: say so.
-  const noCost = isOwner && !restaurant ? (profitRows[0]?.unknown_qty ?? 0) : 0;
+  const noCost = isOwner && !restaurant && !meat ? (profitRows[0]?.unknown_qty ?? 0) : 0;
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   const backFor = (id: string) => backRows.find((m) => m.paid_by === id)?.amount ?? 0;
@@ -125,7 +133,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   // The same summary as a short text message, for WhatsApp.
   function summaryText() {
     const lines = [`*${shopName} · ${title}*`, `${t('Sales')}: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
-    if (isOwner) lines.push(`${t('Profit')}: ${formatMoney(profit)}`);
+    if (showProfit) lines.push(`${profitName || t('Profit')}: ${formatMoney(profit)}`);
     if (noCost > 0) lines.push(`_${noCostText(noCost)}_`);
     lines.push('');
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
@@ -169,13 +177,18 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
           <strong>{formatMoney(totals.sales)}</strong>
           <span>
             {salesWord(totals.count)}
-            {isOwner && (
+            {showProfit && !profitName && (
               <>
                 {' '}
                 · {t('profit')} <b className={profit < 0 ? 'c-neg' : 'c-pos'}>{formatMoney(profit)}</b>
               </>
             )}
           </span>
+          {showProfit && profitName && (
+            <span>
+              {profitName} <b className={profit < 0 ? 'c-neg' : 'c-pos'}>{formatMoney(profit)}</b>
+            </span>
+          )}
         </div>
         {noCost > 0 && <p className="sheet-note center">{noCostText(noCost)}</p>}
 

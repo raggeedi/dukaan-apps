@@ -39,9 +39,9 @@ const restaurantTabs = [
 ];
 
 // cartCount: items in the sale being rung up, shown on Sell from other tabs.
-type Props = { active: string; onChange: (id: string) => void; restaurant?: boolean; cartCount?: number };
+type Props = { active: string; onChange: (id: string) => void; restaurant?: boolean; meat?: boolean; cartCount?: number };
 
-export function BottomNav({ active, onChange, restaurant = false, cartCount = 0 }: Props) {
+export function BottomNav({ active, onChange, restaurant = false, meat = false, cartCount = 0 }: Props) {
   return (
     <nav className="bottom-nav">
       {(restaurant ? restaurantTabs : tabs).map((tab) => (
@@ -64,7 +64,8 @@ export function BottomNav({ active, onChange, restaurant = false, cartCount = 0 
           >
             <path d={tab.icon} />
           </svg>
-          {t(tab.label)}
+          {/* A meat shop has no stock: its products and what is finished. */}
+          {tab.id === 'stock' && meat ? t('Meat') : t(tab.label)}
         </button>
       ))}
     </nav>

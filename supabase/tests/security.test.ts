@@ -198,6 +198,9 @@ describe('a cashier (worker logged in on their own phone)', () => {
     await expect(as(cashierA, `update products set archived_at = 'now' where id = $1`, [productA])).rejects.toThrow(/Only the owner/);
     const rows = await as(cashierA, `update products set sold_out_on = '2026-12-20' where id = $1 returning id`, [productA], false);
     expect(rows).toHaveLength(1);
+    // A meat shop's "finished", which stays until someone brings it back.
+    const finished = await as(cashierA, `update products set sold_out_on = 'finished' where id = $1 returning sold_out_on`, [productA]);
+    expect(finished).toEqual([{ sold_out_on: 'finished' }]);
   });
 
   it('can add a product, but its buying price is left for the owner', async () => {

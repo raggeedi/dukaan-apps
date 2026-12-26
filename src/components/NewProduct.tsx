@@ -5,7 +5,7 @@ import { t } from '../i18n/i18n';
 import { ProductForm, type ProductFormProps } from './ProductForm';
 
 // "+ New product". A meat shop first sees the meat and milk it doesn't have
-// yet: one tap, and only the price and stock are left to write. Other shops,
+// yet: one tap, and only the price is left to write. Other shops,
 // and a barcode that was just scanned, go straight to the form.
 export function NewProduct(props: Omit<ProductFormProps, 'product' | 'ready'>) {
   const { kinds, loading } = useReadyKinds();

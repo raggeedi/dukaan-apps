@@ -25,6 +25,8 @@ import { receiptSettings } from '../receipts/receiptSettings';
 import { useCosts } from '../costs/useCosts';
 import { CostsScreen } from '../costs/CostsScreen';
 import { CostSheet } from '../costs/CostSheets';
+import { MeatProfitCard } from '../meat/MeatReport';
+import { sellsWithoutStock } from '../meat/noStock';
 
 // The periods you can pick, and how many days back each one starts.
 const PERIODS = [
@@ -211,7 +213,10 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
     [start, end],
   );
 
-  // 4. The five products that brought in the most money.
+  // A meat shop has no stock, so what was sold is listed whole, with the kg and the money.
+  const meat = !restaurant && sellsWithoutStock();
+
+  // 4. The five products that brought in the most money (a meat shop: all).
   const { data: top } = useQuery<TopRow>(
     `SELECT i.product_id, p.name, p.emoji, p.photo, p.unit, SUM(i.qty) AS qty, SUM(i.qty * i.unit_price) AS amount
      -- CROSS JOIN: read the sales of the period first, then only their items
@@ -221,8 +226,8 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
      WHERE ${createdSince(start, 's.created_at')} AND datetime(s.created_at) >= ? AND datetime(s.created_at) < ?
      GROUP BY i.product_id HAVING SUM(i.qty) > 0.0001
      ORDER BY amount DESC
-     LIMIT 5`,
-    [start, end],
+     LIMIT ?`,
+    [start, end, meat ? 500 : 5],
   );
 
   // 5. Sales by staff: how much each person sold (empty name = unknown,
@@ -289,13 +294,13 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
 
   // A restaurant's profit takes off its costs too (see src/costs/useCosts.ts).
   const costs = useCosts(start, end);
-  const withCosts = restaurant && isOwner;
+  const withCosts = (restaurant || meat) && isOwner;
 
   const summary = summaryRows[0] ?? { count: 0, sales: 0, credit_given: 0 };
   const profit = profitRows[0] ?? { profit: 0, unknown_qty: 0 };
   const moneyIn = money.reduce((sum, m) => sum + m.amount, 0);
   // A restaurant owner sees the profit after costs (the same as on the Profit after costs card).
-  const shownProfit = withCosts ? costs.profit : profit.profit;
+  const shownProfit = restaurant && isOwner ? costs.profit : profit.profit;
 
   // Bars by money, so kg products and pieces can be compared.
   const topMax = Math.max(1, ...top.map((row) => row.amount));
@@ -412,7 +417,8 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
               </em>
             )}
           </div>
-          {isOwner && (
+          {/* A meat shop's profit has its own card below: one day alone doesn't show it. */}
+          {isOwner && !meat && (
             <div className="kpi profit">
               <small>{t('Profit')}</small>
               <FitMoney amount={shownProfit} className={shownProfit < 0 ? 'c-neg' : ''} />
@@ -425,7 +431,8 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
               <FitMoney amount={costs.spent} className="c-neg" />
               <em>{t('{n} written down', { n: costs.lines.length })} ›</em>
             </button>
-          ) : (
+          ) : null}
+          {(!withCosts || meat) && (
             <div className="kpi">
               <small>{t('Money in')}</small>
               <FitMoney amount={moneyIn} />
@@ -439,10 +446,14 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
           </div>
         </div>
         {/* A restaurant's profit comes from its costs, not from dish costs. */}
-        {isOwner && !restaurant && profit.unknown_qty > 0 && (
+        {isOwner && !restaurant && !meat && profit.unknown_qty > 0 && (
           <p className="sheet-note">
             {noCostText(profit.unknown_qty)}
           </p>
+        )}
+
+        {meat && isOwner && (
+          <MeatProfitCard start={start} end={end} day={isDay ? pickedDay : periodId === 'today' ? dayStart(new Date()) : null} onSeeCosts={() => setShowCosts(true)} />
         )}
 
         {/* Restaurant: profit after daily and monthly costs. */}
@@ -516,7 +527,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
         )}
 
         <div className="card">
-          <h3 className="card-title">{t('Top sellers')}</h3>
+          <h3 className="card-title">{meat ? t('What was sold') : t('Top sellers')}</h3>
           {top.length === 0 && <p className="sheet-note">{t('No sales yet.')}</p>}
           {top.map((seller) => (
             <div className="method-row" key={seller.product_id}>
@@ -526,7 +537,14 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
               <div className="bar">
                 <div className="bar-fill top" style={{ width: `${(seller.amount / topMax) * 100}%` }} />
               </div>
-              <strong>{t('{qty} sold', { qty: qtyNice(seller.qty, seller.unit) })}</strong>
+              {meat ? (
+                <strong className="qty-money">
+                  {qtyNice(seller.qty, seller.unit)}
+                  <small>{formatMoney(Math.round(seller.amount))}</small>
+                </strong>
+              ) : (
+                <strong>{t('{qty} sold', { qty: qtyNice(seller.qty, seller.unit) })}</strong>
+              )}
             </div>
           ))}
         </div>

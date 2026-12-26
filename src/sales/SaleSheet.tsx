@@ -18,7 +18,8 @@ import { useBusy } from '../lib/useBusy';
 import { inPaidMoney, receiptCode } from '../receipts/receipt';
 import { t, tn, tWord } from '../i18n/i18n';
 import { useSession } from '../session/SessionContext';
-import { RETURN_REASONS, reasonShort } from './returnReasons';
+import { RETURN_REASONS, reasonShort, reasonNote } from './returnReasons';
+import { sellsWithoutStock } from '../meat/noStock';
 import { askToCancel, loadSale, planReturn, refuseToCancel, saveReturn, SaleChangedError, type ReturnReason, type SaleDetails } from './saveReturn';
 
 type Props = {
@@ -319,7 +320,7 @@ function ReturnView({ details, onBack, onDone, onMessage }: { details: SaleDetai
           <span className="reason-icon">{r.icon}</span>
           <span>
             <b>{t(r.label)}</b>
-            <small>{t(r.note)}</small>
+            <small>{reasonNote(r)}</small>
           </span>
         </button>
       ))}
@@ -453,7 +454,7 @@ function DoneView({ done, saleId, receiptsOn, onReceipt, onSellAgain, onMessage,
         ))}
         {done.offBook > 0 && <Row label={`📒 ${t('Taken off the credit')}`} value={formatMoney(done.offBook)} />}
         {done.kept > 0 && <Row label={`📒 ${t('Kept for them in the book')}`} value={formatMoney(done.kept)} />}
-        {done.reason !== 'broken' &&
+        {done.reason !== 'broken' && !sellsWithoutStock() &&
           done.lines.map(({ line, qty }) => {
             const now = stock.find((s) => s.id === line.product.id)?.on_hand;
             if (now === undefined) return null;

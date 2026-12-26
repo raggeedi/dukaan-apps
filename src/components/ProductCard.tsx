@@ -16,6 +16,7 @@ type Props = {
   look: string; // the language and money: a change draws the tile again
   restaurant?: boolean; // a restaurant has no stock: no "in stock" line, but "Sold out" from the Menu
   soldOut?: boolean;
+  noStock?: boolean; // a meat shop: no "in stock" line either, and a finished meat can be tapped to bring it back
 };
 
 // One tile in the product grid. Tapping it adds the product to the cart
@@ -23,14 +24,14 @@ type Props = {
 // memo: a tile is drawn again only when something on it changed. Sell gets new
 // numbers about ten times after a sale, and with 500 products a slow phone
 // drew all of them every time.
-export const ProductCard = memo(function ProductCard({ product, inCart, onTap, restaurant = false, soldOut = false }: Props) {
+export const ProductCard = memo(function ProductCard({ product, inCart, onTap, restaurant = false, soldOut = false, noStock = false }: Props) {
   const left = roundQty(product.on_hand - inCart); // what is left on the shelf after this cart
   const low = left <= (product.low_stock_at ?? 0);
   const kg = isMeasured(product);
   const leftText = stockText(left, product.unit);
   return (
-    <button className={soldOut ? 'product-card sold-out' : 'product-card'} onClick={() => onTap(product)} disabled={soldOut}>
-      {soldOut && <span className="sold-out-tag">{t('Sold out')}</span>}
+    <button className={soldOut ? 'product-card sold-out' : 'product-card'} onClick={() => onTap(product)} disabled={soldOut && !noStock}>
+      {soldOut && <span className="sold-out-tag">{noStock ? t('Finished') : t('Sold out')}</span>}
       {inCart > 0 && <span className="in-cart-badge">{qtyNice(inCart, product.unit)}</span>}
       <ProductPic product={product} />
       <span className="product-name">{foodName(product.name)}</span>
@@ -39,7 +40,7 @@ export const ProductCard = memo(function ProductCard({ product, inCart, onTap, r
         <Money amount={product.price ?? 0} size={14} />
         {kg && !restaurant && ` / ${unitWord(1, product.unit)}`}
       </span>
-      {!restaurant && (
+      {!restaurant && !noStock && (
         <span className={low ? 'product-left low' : 'product-left'}>
           {left <= 0 ? t('None left') : low ? t('Only {qty} left', { qty: leftText }) : t('{qty} in stock', { qty: leftText })}
         </span>

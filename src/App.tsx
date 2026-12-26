@@ -17,6 +17,8 @@ import { passwordRecovery } from './sync/supabase';
 import { currentAccess, isAdmin } from './access/access';
 import { checkStillMember, lookAgain, whenStarted } from './sync/account';
 import { t, useLang } from './i18n/i18n';
+import { MeatScreen } from './meat/MeatScreen';
+import { sellsWithoutStock } from './meat/noStock';
 import { MenuScreen } from './restaurant/MenuScreen';
 import { setPlateMode } from './lib/units';
 import { updateNow, useNewVersion } from './lib/appUpdate';
@@ -130,6 +132,7 @@ export function App() {
     (restaurant && SHOP_ONLY.includes(tab)) || (!restaurant && RESTAURANT_ONLY.includes(tab)) ? 'sell' : tab;
   // In a restaurant, food sold in parts reads "½ plate" instead of "½ kg".
   setPlateMode(restaurant);
+  const meat = sellsWithoutStock();
 
   // A cancelled sale, rung up again: its items go in the (empty) cart.
   function sellAgain(lines: CartLine[]) {
@@ -151,11 +154,11 @@ export function App() {
       {updateBar}
       {shown === 'menu' && <MenuScreen />}
       {shown === 'sell' && <SellScreen key={fresh} cart={cart} restaurant={restaurant} onOpenMenu={() => openTab('menu')} />}
-      {shown === 'stock' && <StockScreen />}
+      {shown === 'stock' && (meat ? <MeatScreen /> : <StockScreen />)}
       {shown === 'credit' && <CreditScreen />}
       {shown === 'report' && <ReportScreen key={fresh} restaurant={restaurant} onSellAgain={sellAgain} />}
       {shown === 'more' && <MoreScreen restaurant={restaurant} />}
-      <BottomNav active={shown} onChange={openTab} restaurant={restaurant} cartCount={cart.itemCount} />
+      <BottomNav active={shown} onChange={openTab} restaurant={restaurant} meat={meat} cartCount={cart.itemCount} />
     </div>
   );
 }

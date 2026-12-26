@@ -47,8 +47,8 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await page.screenshot({ path: 'test-results/meat-4-money.png' });
   await page.locator('.sheet .primary-button').click();
 
-  // The rest of the meat and milk waits in Stock. Only the price is left to write.
-  await tab(page, 'Stock');
+  // The rest of the meat and milk waits on the Meat tab. Only the price is left to write.
+  await tab(page, 'Meat');
   const waiting = page.locator('.screen .ready-row');
   await expect(waiting).toHaveCount(26);
   await expect(waiting.filter({ hasText: 'Goat liver' })).toHaveCount(0); // already sold here
@@ -56,6 +56,7 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await page.locator('input[type=search]').fill('mince');
   await expect(waiting).toHaveCount(3);
   await page.locator('input[type=search]').fill('');
+  await expect(waiting).toHaveCount(26);
 
   // New product: the same list, and a form for anything else.
   await page.locator('.add-product-bar').click();
@@ -79,20 +80,15 @@ test('a meat shop types its prices once, then sells by kg and by money', async (
   await expect(page.getByLabel('Name *')).toHaveValue('Beef mince');
   await expect(page.locator('.select-like')).toContainText('Beef');
   await expect(page.getByLabel('Price for 1 kg')).toBeFocused();
+  // No stock and no buying price to type.
+  await expect(page.locator('.form')).not.toContainText(/stock|Buying price|Warn/i);
   await page.screenshot({ path: 'test-results/meat-6-form.png' });
   await page.getByLabel('Price for 1 kg').fill('17000');
   await page.getByRole('button', { name: 'Save product' }).click();
   await expect(waiting).toHaveCount(25);
-  // A delivery is typed in kg, not in sacks.
-  await page.locator('.buy-row', { hasText: 'Beef mince' }).getByRole('button', { name: 'Restock' }).click();
-  await expect(page.locator('.pick3')).toHaveCount(0);
-  await page.locator('.stepper input').fill('12.5');
-  await page.getByRole('button', { name: 'Add 12.5 kg to stock' }).click();
-  await expect(page.locator('.sheet')).toHaveCount(0);
   await tab(page, 'Sell');
   await expect(page.locator('.scan-button')).toHaveCount(0);
   await expect(product(page, 'Beef mince')).toContainText('/ kg');
-  await expect(product(page, 'Beef mince')).toContainText('12.5 kg in stock');
   expect(errors).toEqual([]);
 });
 
@@ -115,7 +111,7 @@ test('a meat shop sells milk by the litre', async ({ page }) => {
   await expect(page.locator('.screen')).toContainText('1½ L Camel milk');
 
   // A new milk product takes one tap, by the litre.
-  await tab(page, 'Stock');
+  await tab(page, 'Meat');
   await page.locator('.add-product-bar').click();
   await page.locator('.sheet .ready-row', { hasText: 'Cow milk' }).click();
   await expect(page.locator('.unit-grid button.active')).toHaveText('Litre');
@@ -128,7 +124,7 @@ test('a meat shop stays one when the answer on this phone is gone, and the owner
   await page.getByRole('button', { name: /^Meat/ }).click();
   await expect(page.locator('.ready-list')).toBeVisible();
   // One product typed by hand, the ready list never saved.
-  await tab(page, 'Stock');
+  await tab(page, 'Meat');
   await page.locator('.add-product-bar').click();
   await page.getByRole('button', { name: /Something else/ }).click();
   await page.getByLabel('Name *').fill('camel milk');
@@ -139,7 +135,7 @@ test('a meat shop stays one when the answer on this phone is gone, and the owner
   // Saved with the shop, not only on this phone: that is lost at the next login.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('dukaan.sells'))).toBe(null);
   await page.reload();
-  await tab(page, 'Stock');
+  await tab(page, 'Meat');
   await expect(page.locator('.screen .ready-row')).toHaveCount(29);
 
   // More → Shop: a shop that sells many things, and back.
@@ -149,7 +145,7 @@ test('a meat shop stays one when the answer on this phone is gone, and the owner
     await page.locator('.settings-card select').selectOption(to);
     await page.locator('.settings-card').getByRole('button', { name: 'Save' }).click();
     await expect(page.locator('.settings-card').getByRole('button', { name: 'Saved ✓' })).toBeVisible();
-    await tab(page, 'Stock');
+    await tab(page, to === 'meat' ? 'Meat' : 'Stock');
   };
   await change('shop');
   await expect(page.locator('.stock-list, .buy-soon').first()).toBeVisible();
@@ -168,7 +164,7 @@ test('a meat shop stays one when the answer on this phone is gone, and the owner
   await change('shop');
   await page.evaluate(() => localStorage.removeItem('dukaan.sells'));
   await page.reload();
-  await tab(page, 'Stock');
+  await tab(page, 'Meat');
   await expect(page.locator('.screen .ready-row')).toHaveCount(29);
 });
 
