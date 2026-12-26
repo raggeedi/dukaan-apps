@@ -211,20 +211,25 @@ export async function orderCartLines(orderId: string): Promise<CartLine[]> {
   }));
 }
 
+const dishKey = (productId: string, price: number, qty: number) => `${productId}/${price}/${exactQty(qty)}`;
+
 // What paying an order adds to the sale (see saveSale), all in one transaction.
-// `total` is what the checkout showed. If another waiter's change arrived
-// while the checkout was open (a dish added or taken off on their phone),
-// the bill is not saved: the waiter sees the order again and pays the new total.
+// `lines` are the dishes the checkout showed. If another waiter's change
+// arrived while the checkout was open (a dish added, taken off, or changed for
+// another at the same price), the bill is not saved: the waiter sees the order
+// again and pays that.
 //
 // The sale gets the order's own id. Two waiters with no internet can both take
 // the payment for one table; online the second one then finds the sale already
 // there (see SupabaseConnector), so the money is never counted twice.
-export const orderPayment = (orderId: string, total: number) => ({
+export const orderPayment = (orderId: string, lines: CartLine[]) => ({
   saleId: orderId,
   before: async (tx: Transaction) => {
     await mustBeOpen(tx, orderId);
     const rows = await tx.getAll<DishRow>('SELECT id, product_id, qty, unit_price, removed_at FROM order_items WHERE order_id = ?', [orderId]);
-    if (orderTotal(rows) !== total) throw new OrderChangedError();
+    const now = sameDish(rows.filter((r) => !r.removed_at)).map((r) => dishKey(r.product_id, r.unit_price, r.qty));
+    const shown = lines.map((l) => dishKey(l.product.id, l.product.price ?? 0, l.qty));
+    if (now.sort().join() !== shown.sort().join()) throw new OrderChangedError();
   },
   alsoSave: async (tx: Transaction, saleId: string) => {
     await tx.execute("UPDATE orders SET status = 'paid', sale_id = ?, closed_at = datetime('now') WHERE id = ?", [saleId, orderId]);

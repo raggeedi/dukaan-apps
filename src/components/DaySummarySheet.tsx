@@ -230,6 +230,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
           </span>
           <strong>{formatMoney(inDrawer)}</strong>
         </div>
+        {inDrawer < 0 && <p className="sheet-note">{t('More cash went out than came in. The rest was from money you had before.')}</p>}
 
         {backRows
           .filter((b) => b.paid_by !== 'cash')

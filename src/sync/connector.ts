@@ -40,6 +40,20 @@ function rememberRefused(table: string, error: { code?: string; message?: string
   localStorage.setItem(REFUSED_KEY, JSON.stringify(list));
 }
 
+// Cancelling an order crosses out each of its dishes: one line on More, not one per dish.
+function rememberOnce(table: string, message: string) {
+  const [newest] = refusedChanges();
+  if (newest?.message === message && Date.now() - Date.parse(newest.at) < 60_000) return;
+  rememberRefused(table, { message });
+}
+
+// A change to an order that another phone had already closed online.
+function closedOrderText(change: CrudEntry) {
+  if (change.table === 'orders' && change.opData?.status === 'paid') return t('Another phone cancelled an order that was paid on this phone. The payment is kept.');
+  if (change.table === 'orders' && change.opData?.status === 'cancelled') return t('Another phone already closed an order that was cancelled on this phone. Only that one is kept.');
+  return t('Another phone already closed an order. A change to its dishes on this phone was not kept.');
+}
+
 // New rows are sent many at a time: one request per row took minutes for a
 // big change (the restaurant demo is over 2,000 rows), and a dropped
 // connection in the middle started it all again. A run of new rows (with no
@@ -227,6 +241,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     }
     if (!result.error) return;
     if (!(await refusedForGoodNow(result.error))) throw result.error;
+    // Another phone paid or cancelled this order first: said in plain words.
+    // Nothing is broken, so it is not reported as an error.
+    if (/^order/.test(change.table) && /This order is closed/.test(result.error.message ?? '')) return rememberOnce(change.table, closedOrderText(change));
     console.error('Supabase refused this change, so it was skipped:', result.error);
     reportError(result.error, 'sync', `${change.table} ${change.op}`);
     rememberRefused(change.table, result.error);
