@@ -102,7 +102,7 @@ async function pay(orderId: string, how: Partial<Parameters<typeof saveSale>[0]>
   await new Promise((r) => setTimeout(r, 3)); // no two people tap in the same thousandth of a second
   const lines = await orders.orderCartLines(orderId);
   const total = lines.reduce((sum, l) => sum + Math.round(l.qty * (l.product.price ?? 0)), 0);
-  return saveSale({ ...cash, cashGiven: total, ...how, lines, total, ...orders.orderPayment(orderId, total) });
+  return saveSale({ ...cash, cashGiven: total, ...how, lines, total, ...orders.orderPayment(orderId, lines) });
 }
 const count = async (table: string) => Number((await asAdminSql<{ n: string }>(`select count(*) as n from ${table} where shop_id = $1`, [shop]))[0].n);
 const report = (phone: Phone) => {
@@ -223,6 +223,42 @@ describe('two phones and one table', () => {
     await allAgree();
     expect(refused(amina)).toEqual([]);
     expect(report(boss)).toMatchObject({ sales: 0, profit: 0 });
+  });
+
+  it('a dish changed for another at the same price while the checkout is open: the old dishes are not sold', async () => {
+    use(boss);
+    await saveDish({ name: 'Coffee', price: 1000, costPrice: 0, category: 'Drinks', emoji: '', plate: false });
+    await everyoneOnline();
+    use(amina);
+    const shown = await orders.orderCartLines(order);
+    use(bilal);
+    const [tea] = (await items(order)).filter((i) => i.name === 'Tea');
+    await orders.removeFromOrder(tea, 1, 'changed');
+    await orders.addToOrder(order, [await line('Coffee', 1)]);
+    await online(bilal, amina);
+    use(amina);
+    const paying = saveSale({ ...cash, cashGiven: 10_000, lines: shown, total: 10_000, ...orders.orderPayment(order, shown) });
+    await expect(paying).rejects.toThrow(orders.OrderChangedError);
+    await pay(order);
+    await allAgree();
+    expect(await asAdminSql('select p.name, i.qty::float from sale_items i join products p on p.id = i.product_id where i.sale_id = $1 order by p.name', [order])).toEqual([
+      { name: 'Coffee', qty: 1 },
+      { name: 'Rice', qty: 1 },
+      { name: 'Tea', qty: 1 },
+    ]);
+  });
+
+  it('paid on one phone, cancelled on another: the payment stays, and it is said in plain words', async () => {
+    use(amina);
+    await pay(order);
+    use(bilal);
+    await orders.cancelOrder(order, true, '');
+    await sendUp(bilal, connector);
+    await online(amina);
+    await allAgree();
+    expect(report(boss).sales).toBe(10000);
+    expect(refused(amina).map((r) => r.message)).toEqual(['Another phone cancelled an order that was paid on this phone. The payment is kept.']);
+    expect(refused(bilal)).toEqual([]);
   });
 
   it('the payment is online but the order still looks open: it can’t be paid again', async () => {
@@ -422,7 +458,7 @@ describe('random days on three phones', () => {
     for (const p of phones) {
       use(p);
       shown.push(JSON.stringify(await phoneDb.getAll('SELECT id, qty, removed_reason FROM order_items ORDER BY id')));
-      for (const r of refused(p)) expect(r.message).toMatch(/This order is closed|Another phone already saved/);
+      for (const r of refused(p)) expect(r.message).toMatch(/^Another phone (already (saved|closed)|cancelled)/);
     }
     expect(new Set(shown).size).toBe(1);
     const r = report(boss);

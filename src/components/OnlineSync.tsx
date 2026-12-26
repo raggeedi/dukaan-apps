@@ -248,7 +248,9 @@ function RefusedList() {
       </p>
       {list.map((r) => (
         <p key={r.at}>
-          {r.table}: {r.message}
+          {/* (The table only helps with the database's own words, not with ours.) */}
+          {/\(code /.test(r.message) ? `${r.table}: ` : ''}
+          {r.message}
         </p>
       ))}
       <button

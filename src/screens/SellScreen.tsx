@@ -317,7 +317,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
         total: payingOrder.total,
         ...choice,
         noStock: true,
-        ...orderPayment(payingOrder.id, payingOrder.total),
+        ...orderPayment(payingOrder.id, payingOrder.lines),
       });
       showMessage(saleMessage(saved, choice, payingOrder.total));
       setPayingOrder(null);
