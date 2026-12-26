@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, product, tab } from './helpers';
+import { cashGiven, openApp, product, tab } from './helpers';
 
 // One bill paid by mobile money and cash together (Checkout).
 const num = (text: string) => Number(text.replace(/[^\d-]/g, ''));
@@ -32,11 +32,10 @@ test('a walk-in pays part by MoMo and the rest in cash; the owner cancels it', a
   await expect(page.getByText('That is the whole bill. Choose only MTN MoMo.')).toBeVisible();
   await expect(confirm).toBeDisabled();
   await sent(page).fill('10000');
-  await expect(page.locator('.change-box')).toContainText('4,500');
+  await expect(page.locator('.pay-bar')).toHaveText(/Left to pay in cash.*4,500.*Bill UGX\s14,500/);
   // Not enough cash: a walk-in must pay it all.
-  await page.locator('.keypad').getByRole('button', { name: '4', exact: true }).click();
-  await page.locator('.keypad').getByRole('button', { name: '000' }).click();
-  await expect(page.locator('.change-box.short')).toContainText('500');
+  await cashGiven(page).fill('4000');
+  await expect(page.locator('.pay-result.short')).toContainText('500');
   await expect(confirm).toBeDisabled();
   await page.getByRole('button', { name: '5,000', exact: true }).click();
   await expect(page.locator('.paid-split')).toHaveText(/MTN MoMo.*10,000.*Cash.*5,000.*Change to give.*500/);
@@ -71,8 +70,7 @@ test('a client pays less both ways: you demand the rest', async ({ page }) => {
   await together(page).click();
   await page.getByRole('button', { name: /Airtel Money/ }).last().click();
   await sent(page).fill('8000');
-  await page.locator('.keypad').getByRole('button', { name: '4', exact: true }).click();
-  await page.locator('.keypad').getByRole('button', { name: '000' }).click();
+  await cashGiven(page).fill('4000');
   await expect(page.locator('.paid-split')).toHaveText(/Airtel Money.*8,000.*Cash.*4,000.*You demand.*2,500/);
   await page.getByRole('button', { name: /Confirm · You demand .*2,500/ }).click();
   await expect(page.locator('.toast')).toContainText(/You demand UGX\s2,500/);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, product, tab } from './helpers';
+import { cashGiven, openApp, product, tab } from './helpers';
 
 const num = (text: string) => Number(text.replace(/[^\d-]/g, ''));
 const stockOf = async (page: Page, name: string) => {
@@ -128,7 +128,7 @@ test('an item written by mistake on a credit sale: nothing owed, and the same wo
   await page.getByRole('button', { name: '+ Add new client' }).click();
   await page.getByPlaceholder('Client name').fill('Test Hodan');
   await page.getByRole('button', { name: 'Save client' }).click();
-  for (const k of ['5', '5', '0', '0']) await page.locator('.keypad').getByRole('button', { name: k, exact: true }).click();
+  await cashGiven(page).fill('5500');
   await page.getByRole('button', { name: /Confirm · You demand .*9,000/ }).click();
 
   await tab(page, 'Report');

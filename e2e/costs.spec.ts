@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, tab } from './helpers';
+import { cashGiven, openApp, tab } from './helpers';
 
 // Turns the demo shop into a restaurant (no demo bills, so the numbers are easy).
 async function makeRestaurant(page: Page) {
@@ -182,7 +182,7 @@ test('a day of sales, credit, food lost and costs adds up everywhere', async ({ 
   await page.getByRole('button', { name: '+ Add new client' }).click();
   await page.getByPlaceholder('Client name').fill('Test Halima');
   await page.getByRole('button', { name: 'Save client' }).click();
-  for (const key of ['4', '000']) await page.locator('.keypad').getByRole('button', { name: key, exact: true }).click();
+  await cashGiven(page).fill('4000');
   await page.getByRole('button', { name: /Confirm · You demand .*6,000/ }).click();
   // 3. Table 3: a plate, paid later by phone money.
   await plate('1');

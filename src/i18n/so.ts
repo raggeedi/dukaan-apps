@@ -104,7 +104,6 @@ export const SO = {
   "Cash given": "Kaashka la bixiyay",
   "Type what the buyer handed you": "Qor lacagta uu iibsaduhu ku siiyay",
   "Exact": "Sax ah",
-  "Delete last number": "Tirtir lambarka ugu dambeeya",
   "Keep in book": "Ku hay buugga",
   "Give change": "Sii baaqiga",
   "Client demands": "Macmiilka ayaa ku leh",

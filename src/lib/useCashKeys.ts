@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { onScan } from './scanGuard';
 
-// The cash box in Checkout is typed on its own big keys. On a computer people
-// type on the keyboard, and nothing happened. This sends those keys there.
+// On a computer people type the cash without clicking its box in Checkout
+// first, and nothing happened. This sends those keys there.
 // When a box is being typed in, that box gets the keys itself.
 const MAX_GAP_MS = 60; // keys closer together than this may be a barcode scanner
 

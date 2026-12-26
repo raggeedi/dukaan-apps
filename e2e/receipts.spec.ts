@@ -157,7 +157,7 @@ test('paid in shillings in a dollar shop: the receipt shows the same change as t
   await page.getByRole('button', { name: 'Next: payment' }).click();
   await page.locator('.segmented.cur button').nth(1).click();
   await page.getByRole('button', { name: '50,000', exact: true }).click();
-  await expect(page.locator('.change-box').last()).toContainText('37,335');
+  await expect(page.locator('.pay-result')).toContainText('37,335');
   await page.locator('.receipt-choice').getByRole('button', { name: /WhatsApp/ }).click();
   await page.getByRole('button', { name: /Confirm payment/ }).click();
   await page.getByRole('button', { name: /Open WhatsApp/ }).click();

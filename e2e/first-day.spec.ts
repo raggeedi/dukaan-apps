@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openApp, product, tab } from './helpers';
+import { cashGiven, openApp, product, tab } from './helpers';
 
 // What a new owner runs into on the first day.
 
@@ -36,25 +36,26 @@ test('a new client typed but not saved: the sale does not go to the client tappe
 test('on a computer the cash is typed on the keyboard', async ({ page }) => {
   await openApp(page);
   await toCheckout(page, 'Cooking oil 1L'); // 9,000
-  const cash = page.locator('.cash-display');
-  await page.locator('.keypad').getByRole('button', { name: '1', exact: true }).click();
-  await page.keyboard.type('0000', { delay: 90 });
-  await page.keyboard.press('Enter'); // does not press the 1 again
-  await expect(cash).toContainText('10,000');
-  await expect(page.locator('.change-box')).toContainText('1,000');
+  const cash = cashGiven(page);
+  await page.getByRole('button', { name: '5,000', exact: true }).click();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace');
+  await page.keyboard.type('10000', { delay: 90 }); // without clicking the box
+  await page.keyboard.press('Enter'); // does not press 5,000 again
+  await expect(cash).toHaveValue('10,000');
+  await expect(page.locator('.pay-result')).toContainText('1,000');
   await page.keyboard.press('Backspace');
-  await expect(cash).toContainText('1,000');
+  await expect(cash).toHaveValue('1,000');
 
   // A barcode scanned here is not cash.
   await page.waitForTimeout(100);
   await page.keyboard.type('6001234567890');
   await page.keyboard.press('Enter');
-  await expect(cash).toContainText(/1,000$/);
+  await expect(cash).toHaveValue('1,000');
 
   // Typing a client's phone in the search box stays there.
   await page.getByRole('button', { name: /Client$/ }).click();
   await page.getByPlaceholder('Search name or phone').pressSequentially('0759', { delay: 90 });
-  await expect(cash).toContainText(/1,000$/);
+  await expect(cash).toHaveValue('1,000');
 });
 
 test('every tab opens at its top', async ({ page }) => {

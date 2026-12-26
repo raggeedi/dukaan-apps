@@ -266,7 +266,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .form .primary-button { margin-top: 8px; }
 
 /* ---------- Checkout ---------- */
-.checkout-total { font-size: 32px; font-weight: 800; color: var(--ink); margin-top: 4px; }
 .segmented { display: flex; background: var(--soft); border-radius: 14px; padding: 4px; gap: 4px; }
 .segmented button {
   flex: 1; padding: 12px; border-radius: 10px; background: transparent; font-weight: 700; color: var(--mute);
@@ -293,15 +292,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pay-method.airtel.active { border-color: var(--airtel); }
 .pay-method.momo.active { border-color: var(--momo); }
 
-/* Big cash keypad */
+/* Big box for the cash, or what came by phone */
 .cash-display {
-  background: var(--card); border-radius: 16px; padding: 10px 14px; box-shadow: var(--shadow);
+  display: block; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 7px 14px; box-shadow: var(--shadow);
 }
+.cash-display:focus-within { border-color: var(--ink); }
 .cash-display small { display: block; color: var(--mute); font-size: 12px; font-weight: 600; }
-.cash-display strong { font-size: 26px; }
+.cash-display span { display: flex; align-items: center; gap: 8px; }
+.sheet .cash-display input { flex: 1; width: 100%; min-width: 0; border: none; outline: none; background: none; padding: 0; font-size: 26px; font-weight: 800; }
 .quick-cash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
 .quick-cash button { padding: 11px 2px; border-radius: 12px; background: var(--soft); color: var(--ink); font-weight: 800; font-size: 14px; }
-.sheet .all-credit { margin: 0 0 10px; }
 
 /* What they must pay and the change: stays at the top while the rest scrolls,
    so it is seen above the phone's keyboard too. Confirm stays at the bottom. */
@@ -319,20 +319,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pay-bar .pay-result.credit { background: var(--card); color: var(--pos); box-shadow: inset 0 0 0 2px var(--pos); }
 .pay-foot { position: sticky; bottom: -12px; z-index: 2; margin: 8px -18px -12px; padding: 8px 18px 12px; background: var(--bg); }
 .pay-foot .primary-button { margin-top: 0; }
-.typed-part { scroll-margin-top: 74px; }
-/* Tighter than other panels: the cash box and Confirm fit on a small phone. */
-.sheet.checkout { max-height: calc(100% - 10px); padding: 12px 18px; }
-.sheet.checkout h3 { margin: 10px 0 6px; }
-.sheet.checkout .segmented button { padding: 9px; }
-.sheet.checkout .pay-method { padding: 8px 6px; gap: 2px; font-size: 13px; }
-.sheet.checkout .cash-display { margin-top: 0; padding: 7px 14px; }
-.sheet.checkout .quick-cash { margin: 8px 0 0; }
-.sheet.checkout .all-credit { margin: 8px 0 0; }
-.cash-display.part-sent span { display: flex; align-items: center; gap: 8px; }
-.cash-display.part-sent span input { flex: 1; min-width: 0; }
+.sheet.checkout { max-height: calc(100% - 10px); padding: 12px 18px; scroll-padding: 76px 0 78px; }
+.sheet.checkout:has(.pay-bar em) { scroll-padding-top: 92px; }
+.segmented + .typed-part { margin-top: 10px; }
+.sheet .all-credit { margin: 8px 0 0; }
 .sheet-backdrop.keyboard { bottom: auto; }
 .sheet-backdrop.keyboard .sheet { max-height: 100%; }
-.keyboard .typed-part h3 { margin-top: 6px; }
+/* A small phone: tighter, so the cash box and Confirm are seen at once. */
+@media (max-height: 740px) {
+  .sheet.checkout h3 { margin: 10px 0 6px; }
+  .sheet.checkout .segmented button { padding: 9px; }
+  .sheet.checkout .pay-method { padding: 8px 6px; gap: 2px; font-size: 13px; }
+  .sheet.checkout .quick-cash { margin: 8px 0 0; }
+}
 
 /* Result boxes: change, you demand, client demands, short */
 .change-box {
@@ -773,7 +772,6 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
 .flag { border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); flex: none; vertical-align: middle; }
 .flag-other { font-size: 20px; line-height: 1; }
 .money-code { font-weight: 800; }
-.checkout-total .money { gap: 10px; }
 .money-summary { display: inline-flex; align-items: center; gap: 6px; }
 .shop-row-text .money-summary { display: inline; }
 .shop-row-text .money-summary img, .shop-row-text .money-summary svg { vertical-align: -2px; margin-right: 6px; }
@@ -1121,9 +1119,6 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
 .paid-split > div { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 15px; font-weight: 700; }
 .paid-split .paid-now { background: var(--price-bg); color: var(--price-ink); }
 .paid-split .still-owed { background: var(--card); color: var(--pos); }
-.cash-display.part-sent { display: block; margin-top: 10px; border: 2px solid var(--line); }
-.cash-display.part-sent:focus-within { border-color: var(--ink); }
-.cash-display.part-sent input { width: 100%; border: none; outline: none; background: none; padding: 0; font-size: 26px; font-weight: 800; color: var(--ink); }
 
 /* A client's history: one entry, with the bill and what was paid then. */
 .history-entry { border-bottom: 1px solid var(--line); padding-bottom: 9px; }

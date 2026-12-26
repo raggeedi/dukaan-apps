@@ -15,6 +15,9 @@ export async function openApp(page: Page) {
 
 export const product = (page: Page, name: string) => page.locator('.product-card', { hasText: name });
 
+// The box for the cash the buyer handed over, at Checkout.
+export const cashGiven = (page: Page) => page.getByLabel('Type what the buyer handed you');
+
 export async function tab(page: Page, name: 'Sell' | 'Credit' | 'Stock' | 'Report' | 'More' | 'Menu') {
   await page.locator('nav').getByRole('button', { name, exact: false }).click();
 }
