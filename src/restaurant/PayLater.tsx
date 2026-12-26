@@ -301,7 +301,7 @@ export function OrderScreen({
      FROM orders o LEFT JOIN staff st ON st.id = o.staff_id WHERE o.id = ?`,
     [orderId],
   );
-  const { data: rows } = useQuery<OrderLine>(
+  const { data: rows, isLoading } = useQuery<OrderLine>(
     `SELECT i.*, p.name, p.emoji, p.photo, p.unit
      FROM order_items i JOIN products p ON p.id = i.product_id
      WHERE i.order_id = ?
@@ -357,7 +357,7 @@ export function OrderScreen({
       </header>
 
       <div className="card order-lines">
-        {items.length === 0 && <p className="sheet-note">{t('No dishes on this order.')}</p>}
+        {items.length === 0 && !isLoading && <p className="sheet-note">{t('No dishes on this order.')}</p>}
         {live.map((i) => {
           const step = stepFor({ unit: i.unit } as Product);
           return (

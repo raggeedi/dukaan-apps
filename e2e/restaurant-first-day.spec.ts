@@ -129,3 +129,18 @@ test('an order that is too much for one sale can’t be saved to pay later', asy
   await expect(sheet.getByText('This is too much for one sale.', { exact: false })).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Save · Table 4' })).toBeDisabled();
 });
+
+test('a phone set to large display: every tab and the Report’s periods fit, in Somali', async ({ page }) => {
+  await page.setViewportSize({ width: 280, height: 500 });
+  await openApp(page);
+  await makeRestaurant(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: 'Soomaali' }).click();
+  const fits = (selector: string) =>
+    page.locator(selector).evaluateAll((all) => all.every((e) => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth + 1));
+  await expect(page.locator('nav button')).toHaveCount(5);
+  expect(await fits('nav button')).toBe(true);
+  await page.locator('nav').getByRole('button', { name: 'Warbixin' }).click();
+  await expect(page.locator('.hero-seg.four button')).toHaveCount(4);
+  expect(await fits('.hero-seg.four button')).toBe(true);
+});
