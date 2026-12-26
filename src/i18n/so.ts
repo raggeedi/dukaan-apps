@@ -102,7 +102,7 @@ export const SO = {
   "Left to pay now: {money}": "Hadda waxaa harsan in la bixiyo: {money}",
   "How are they paying?": "Sideed u bixinayaan?",
   "Cash given": "Kaashka la bixiyay",
-  "Tap the amount the buyer handed you": "Taabo lacagta uu iibsaduhu ku siiyay",
+  "Type what the buyer handed you": "Qor lacagta uu iibsaduhu ku siiyay",
   "Exact": "Sax ah",
   "Delete last number": "Tirtir lambarka ugu dambeeya",
   "Keep in book": "Ku hay buugga",

@@ -302,12 +302,37 @@ button:disabled { opacity: 0.45; cursor: default; }
 .quick-cash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
 .quick-cash button { padding: 11px 2px; border-radius: 12px; background: var(--soft); color: var(--ink); font-weight: 800; font-size: 14px; }
 .sheet .all-credit { margin: 0 0 10px; }
-.keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.keypad button {
-  height: 52px; border-radius: 14px; background: var(--card); color: var(--ink);
-  font-size: 22px; font-weight: 700; box-shadow: var(--shadow);
+
+/* What they must pay and the change: stays at the top while the rest scrolls,
+   so it is seen above the phone's keyboard too. Confirm stays at the bottom. */
+.pay-bar {
+  position: sticky; top: -12px; z-index: 2; display: flex; gap: 8px;
+  margin: 0 -18px; padding: 6px 18px 8px; background: var(--bg);
 }
-.keypad button:active { background: var(--soft); }
+.pay-bar > div { flex: 1 1 0; min-width: 0; padding: 6px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.pay-bar small { display: block; font-size: 12px; font-weight: 700; color: var(--mute); }
+.pay-bar strong { display: block; font-size: 22px; font-weight: 800; white-space: nowrap; }
+.pay-bar em { display: block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--mute); }
+.pay-bar .pay-result { background: var(--price-bg); color: var(--price-ink); }
+.pay-bar .pay-result small { color: inherit; }
+.pay-bar .pay-result.short, .pay-bar .pay-result.demand { background: var(--card); color: var(--neg); box-shadow: inset 0 0 0 2px var(--neg); }
+.pay-bar .pay-result.credit { background: var(--card); color: var(--pos); box-shadow: inset 0 0 0 2px var(--pos); }
+.pay-foot { position: sticky; bottom: -12px; z-index: 2; margin: 8px -18px -12px; padding: 8px 18px 12px; background: var(--bg); }
+.pay-foot .primary-button { margin-top: 0; }
+.typed-part { scroll-margin-top: 74px; }
+/* Tighter than other panels: the cash box and Confirm fit on a small phone. */
+.sheet.checkout { max-height: calc(100% - 10px); padding: 12px 18px; }
+.sheet.checkout h3 { margin: 10px 0 6px; }
+.sheet.checkout .segmented button { padding: 9px; }
+.sheet.checkout .pay-method { padding: 8px 6px; gap: 2px; font-size: 13px; }
+.sheet.checkout .cash-display { margin-top: 0; padding: 7px 14px; }
+.sheet.checkout .quick-cash { margin: 8px 0 0; }
+.sheet.checkout .all-credit { margin: 8px 0 0; }
+.cash-display.part-sent span { display: flex; align-items: center; gap: 8px; }
+.cash-display.part-sent span input { flex: 1; min-width: 0; }
+.sheet-backdrop.keyboard { bottom: auto; }
+.sheet-backdrop.keyboard .sheet { max-height: 100%; }
+.keyboard .typed-part h3 { margin-top: 6px; }
 
 /* Result boxes: change, you demand, client demands, short */
 .change-box {
@@ -1096,7 +1121,8 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
 .paid-split > div { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; font-size: 15px; font-weight: 700; }
 .paid-split .paid-now { background: var(--price-bg); color: var(--price-ink); }
 .paid-split .still-owed { background: var(--card); color: var(--pos); }
-.cash-display.part-sent { display: block; margin-top: 10px; border: 2px solid var(--ink); }
+.cash-display.part-sent { display: block; margin-top: 10px; border: 2px solid var(--line); }
+.cash-display.part-sent:focus-within { border-color: var(--ink); }
 .cash-display.part-sent input { width: 100%; border: none; outline: none; background: none; padding: 0; font-size: 26px; font-weight: 800; color: var(--ink); }
 
 /* A client's history: one entry, with the bill and what was paid then. */
