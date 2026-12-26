@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useQuery } from '@powersync/react';
 import type { Customer } from '../db/schema';
-import { convert, currencyCode, currencySign, MAX_MONEY, decimalsOf, formatMoney, toMinor, typedMoney } from '../lib/money';
+import { convert, currencyCode, currencySign, MAX_MONEY, decimalsOf, formatMoney, moneyNumber, toMinor, typedMoney } from '../lib/money';
 import { methodInfo, payMethods, type PaymentMethod } from '../lib/payments';
 import { MoneyBox } from './MoneyBox';
 import { PayMethodPicker } from './PayMethodPicker';
@@ -328,17 +328,19 @@ export function CheckoutSheet({ total, initialCustomerId = null, backLabel, onCo
         ? null
         : { words: isClient && keepExtra && difference > 0 ? t('Client demands') : t('Change to give'), look: isClient && keepExtra && difference > 0 ? 'demand' : '' };
   const splitCash = both && mobileAmount > 0;
+  // How long the amount is, so its letters can shrink to fit its box (see .pay-bar).
+  const fits = (amount: number, code: string) => ({ '--len': moneyNumber(amount, code).length }) as CSSProperties;
   const payBar = (
     <div className="pay-bar">
       <div>
         <small>{splitCash ? t('Left to pay in cash') : t('To pay')}</small>
-        <strong>{rateReady ? <Money amount={due} code={payCur} size={20} /> : <Money amount={toPay} size={20} />}</strong>
+        <strong style={fits(rateReady ? due : toPay, rateReady ? payCur : main)}>{rateReady ? <Money amount={due} code={payCur} size={20} /> : <Money amount={toPay} size={20} />}</strong>
         {(toPay !== total || (foreign && rateReady)) && <em>{t('Bill')} {formatMoney(total)}</em>}
       </div>
       {result && (
         <div className={`pay-result ${result.look}`} aria-live="polite">
           <small>{result.words}</small>
-          <strong>
+          <strong style={fits(Math.abs(difference), payCur)}>
             <Money amount={Math.abs(difference)} code={payCur} size={20} />
           </strong>
         </div>

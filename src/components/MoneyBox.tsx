@@ -56,6 +56,13 @@ export function MoneyBox({ label, code, value, onChange, autoFocus }: Props) {
             }
             onChange(next);
           }}
+          // An amount is there already (Exact was tapped): typing replaces it,
+          // 8500 after 10,000 is not 100,008,500. (A moment later: the tap itself
+          // puts the cursor somewhere. A second tap does that again, to fix one digit.)
+          onFocus={(e) => {
+            const el = e.currentTarget;
+            setTimeout(() => document.activeElement === el && el.value === shown && el.select());
+          }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           autoFocus={autoFocus}
         />

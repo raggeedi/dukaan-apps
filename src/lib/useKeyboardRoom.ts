@@ -17,6 +17,8 @@ export function useKeyboardRoom<T extends HTMLElement>() {
       // (Zoomed in with two fingers, the seen part is small too: no keyboard.)
       const now = typing && seen!.scale < 1.05 && document.documentElement.clientHeight - seen!.height > 120;
       el!.classList.toggle('keyboard', now);
+      // Little room (a phone held sideways): the box typed in matters more than Confirm.
+      el!.classList.toggle('tight', now && seen!.height < 280);
       el!.style.top = now ? `${seen!.offsetTop}px` : '';
       el!.style.height = now ? `${seen!.height}px` : '';
       if (now && !open) (box.closest('.typed-part') ?? box).scrollIntoView({ block: 'start' });
