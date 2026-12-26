@@ -39,10 +39,10 @@ import { OrderChangedError, OrderClosedError, addToOrder, orderCartLines, orderP
 import { lineTotal } from '../lib/units';
 import { reportError } from '../lib/errorReports';
 import { USED_CREDIT } from '../sales/saleMoney';
+import { ADDING_KEY, keepCart } from '../cart/keptCart';
 
 // The open order that "Add more dishes" is adding to.
 type AddingTo = { id: string; name: string };
-const ADDING_KEY = 'dukaan.addingTo';
 function savedAdding(hasDishes: boolean): AddingTo | null {
   // Left with an empty cart: forget it, so later dishes can't land on that table.
   if (!hasDishes) sessionStorage.removeItem(ADDING_KEY);
@@ -84,6 +84,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
     setAddingToState(order);
     if (order) sessionStorage.setItem(ADDING_KEY, JSON.stringify(order));
     else sessionStorage.removeItem(ADDING_KEY);
+    keepCart();
   }
   const addingBusy = useBusy(); // a double tap must not put the dishes on the order twice
   const [receiptFor, setReceiptFor] = useState<{ saleId: string; how: 'print' | 'whatsapp' } | null>(null);

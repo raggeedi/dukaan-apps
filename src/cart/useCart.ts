@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
 import { db } from '../db/database';
 import type { Product } from '../db/schema';
+import { CART_KEY, SAVING_KEY, keepCart } from './keptCart';
 import { isMeasured, lineTotal, exactQty } from '../lib/units';
 
 // One line in the cart: which product, and how many (kg for a kg product).
@@ -11,12 +12,13 @@ export type CartLine = { product: Product; qty: number };
 export const stepFor = (product: Product) => (product.unit === 'kg' || product.unit === 'litre' ? 0.25 : isMeasured(product) ? 0.5 : 1);
 
 // A "hook" is a reusable piece of React state plus the functions that change it.
-// The cart lives only in memory: it is cleared when the sale is finished.
+// The cart is cleared when the sale is finished.
 export function useCart() {
   const [lines, setLines] = useState<CartLine[]>(savedCart);
 
   // Kept for this browser tab too: the app reloads by itself when a new
   // version is installed, and that must not empty a sale being rung up.
+  // (And on the phone, for when it closes the app: see keptCart.ts.)
   useEffect(() => {
     try {
       if (lines.length) sessionStorage.setItem(CART_KEY, JSON.stringify(lines));
@@ -27,6 +29,7 @@ export function useCart() {
     } catch {
       // full (big photos) or not allowed: the cart just isn't kept
     }
+    keepCart();
   }, [lines]);
 
   // The app closed or reloaded right after Confirm: the sale was saved, but
@@ -130,8 +133,7 @@ export function useCart() {
 
 export type Cart = ReturnType<typeof useCart>;
 
-// The id of the sale this cart is being saved as, until the cart is empty.
-const SAVING_KEY = 'dukaan.savingSale';
+// The id of the sale this cart is being saved as, remembered until the cart is empty.
 export async function newSaleId(): Promise<string> {
   const { id } = await db.get<{ id: string }>('SELECT uuid() AS id');
   try {
@@ -139,10 +141,10 @@ export async function newSaleId(): Promise<string> {
   } catch {
     // not allowed: then the cart isn't kept either
   }
+  keepCart();
   return id;
 }
 
-const CART_KEY = 'dukaan.cart';
 function savedCart(): CartLine[] {
   try {
     const lines = JSON.parse(sessionStorage.getItem(CART_KEY) ?? '[]') as CartLine[];

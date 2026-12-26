@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 // A pretend Supabase that writes down when each update starts and ends. An
 // update takes a little while, like over a real connection.
+let loggedIn = 'me';
 const log: string[] = [];
 const sent: { table: string; id: string; data: Record<string, unknown> }[] = [];
 const fakeSupabase = {
-  auth: { getSession: async () => ({ data: { session: { access_token: 'x' } } }) },
+  auth: { getSession: async () => ({ data: { session: { access_token: 'x', user: { id: loggedIn } } } }) },
   from: (table: string) => ({
     update: (data: Record<string, unknown>) => ({
       eq: async (_col: string, id: string) => {
@@ -19,7 +20,7 @@ const fakeSupabase = {
   }),
 };
 vi.mock('./supabase', () => ({ supabase: fakeSupabase, POWERSYNC_URL: 'https://ps' }));
-vi.mock('../db/database', () => ({ db: {}, LOCAL_SHOP_ID: 'local', shopId: () => 'shop' }));
+vi.mock('../db/database', () => ({ db: {}, LOCAL_SHOP_ID: 'local', shopId: () => 'shop', isOtherLogin: (id: string) => id !== 'me' }));
 vi.mock('../access/access', () => ({ currentAccess: () => ({ kind: 'active' }), refreshAccess: async () => true }));
 vi.mock('@powersync/web', () => ({ UpdateType: { PUT: 'PUT', PATCH: 'PATCH', DELETE: 'DELETE' } }));
 const { SupabaseConnector } = await import('./connector');
@@ -41,6 +42,17 @@ describe('sending changes up', () => {
     expect(orderStart).toBeGreaterThan(log.indexOf('end order_items/a'));
     expect(orderStart).toBeGreaterThan(log.indexOf('end order_items/b'));
     expect(complete).toHaveBeenCalled();
+  });
+
+  it("keeps the changes on the phone while another person's login is on it", async () => {
+    loggedIn = 'someone else';
+    const complete = vi.fn();
+    const before = sent.length;
+    const database = { getNextCrudTransaction: async () => ({ crud: [edit('products', 'p', { price: 500 })], complete }) };
+    await expect(new SupabaseConnector().uploadData(database as never)).rejects.toThrow(/Log in again/);
+    expect([sent.length, complete.mock.calls.length]).toEqual([before, 0]);
+    expect(await new SupabaseConnector().fetchCredentials()).toBeNull();
+    loggedIn = 'me';
   });
 
   it("sends the restaurant's cost types up with the shop's settings", async () => {

@@ -204,3 +204,17 @@ for (const so of [false, true]) {
     expect(link).toMatch(new RegExp(`\\*${words[0]}: UGX 5,500\\*\\n${words[1]}: UGX 5,000 · .+\\n\\*${words[2]}: UGX 500\\*`));
   });
 }
+
+test('the words on the receipt are kept when another tab is tapped straight after typing', async ({ page }) => {
+  await openApp(page);
+  await switchOnReceipts(page, false);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Receipts/ }).click();
+  await page.getByLabel('Words at the bottom').fill('Mahadsanid');
+  // Like an iPhone: the tap does not take the cursor out of the box.
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('nav button')!.click());
+  await expect(product(page, 'Bread')).toBeVisible();
+  await tab(page, 'More');
+  await page.getByRole('button', { name: /Receipts/ }).click();
+  await expect(page.getByLabel('Words at the bottom')).toHaveValue('Mahadsanid');
+});

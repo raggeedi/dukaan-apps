@@ -132,7 +132,7 @@ async function request(login: Login, sql: string, params: unknown[]): Promise<An
 
 // The few requests the connector makes, as PostgREST turns them into SQL.
 export const phoneSupabase = {
-  auth: { getSession: async () => ({ data: { session: { access_token: 'x' } } }) },
+  auth: { getSession: async () => ({ data: { session: { access_token: 'x', user: { id: current.login } } } }) },
   from: (table: string) => {
     const { login } = current;
     const add = (rows: Row[], end = '') => {

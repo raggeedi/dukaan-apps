@@ -116,3 +116,24 @@ test('a shop approved while the app is open starts going online when the app com
   await expect(page.locator('nav')).toBeVisible();
   await expect.poll(() => syncs).toBeGreaterThan(0);
 });
+
+test("another person's email link opened on the owner's phone: nothing is deleted, the owner logs in again", async ({ page }) => {
+  await shopPhone(page, 20);
+  await expect(page.locator('nav')).toBeVisible({ timeout: 30_000 });
+  await page.locator('nav').getByRole('button', { name: 'More' }).click();
+  await expect(page.getByText('owner@example.com')).toBeVisible();
+  // The link logs a worker in, in the same browser.
+  await page.evaluate(() => {
+    const key = 'sb-localhost-auth-token';
+    const session = JSON.parse(localStorage.getItem(key)!);
+    session.user = { ...session.user, id: '33333333-3333-4333-8333-333333333333', email: 'worker@example.com' };
+    localStorage.setItem(key, JSON.stringify(session));
+  });
+  await page.route('**/shop_members**', (route) => route.fulfill({ json: route.request().url().includes('3333') ? [] : [{ shop_id: SHOP, role: 'owner' }] }));
+  await page.reload();
+  await page.locator('nav').getByRole('button', { name: 'More' }).click({ timeout: 30_000 });
+  await expect(page.getByText('owner@example.com')).toBeVisible();
+  await expect(page.getByText('worker@example.com')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Log in again' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('dukaan.shopId'))).toBe(SHOP);
+});
