@@ -3,6 +3,8 @@ import { foodName, foodNameSql } from '../lib/foodNames';
 import { staffName } from '../lib/staffName';
 import { useQuery, useStatus } from '@powersync/react';
 import { StartList } from '../meat/StartList';
+import { BackSheet } from '../meat/MeatScreen';
+import { isFinished, sellsWithoutStock, setFinished } from '../meat/noStock';
 import { isMeatShop, savedSells, type Sells } from '../lib/meat';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
@@ -70,6 +72,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
   const [newCode, setNewCode] = useState(''); // a scanned barcode that no product has yet
   const [adding, setAdding] = useState(false); // the New product form is open
   // A kg product waiting for "How much?" (editing = changing the weight already in the cart).
+  const [bringBack, setBringBack] = useState<Product | null>(null); // a finished meat that was tapped
   const [weighing, setWeighing] = useState<{ product: Product; editing: boolean } | null>(null);
   // Pay later (restaurant): the Waiting to pay list or one order instead of
   // the menu, the "who is it for" sheet, an order being paid, and the order
@@ -149,6 +152,9 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
   const lowCount = lowRows[0]?.low ?? 0;
+  // A meat shop has no stock either: the third box counts what is finished.
+  const noStock = sellsWithoutStock();
+  const { data: finishedRows } = useQuery<{ n: number }>("SELECT COUNT(*) AS n FROM products WHERE archived_at IS NULL AND sold_out_on = 'finished'");
   // A restaurant has no stock: the third box shows what clients owe from today.
   const { data: creditRows } = useQuery<{ credit: number }>(
     `SELECT COALESCE(SUM(amount), 0) AS credit FROM credit_entries
@@ -242,6 +248,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
   // One tap is enough: tapping a product that is already in the cart does not
   // add more. How many is changed in the cart, with − and +.
   function tapProduct(p: Product) {
+    if (noStock && isFinished(p)) return setBringBack(p);
     if (cart.qtyOf(p.id) > 0) {
       showMessage(t('{name} is already in the cart. Use + there for more.', { name: foodName(p.name) }));
       return;
@@ -434,6 +441,11 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
               <small>{t('Credit today')}</small>
               <FitMoney amount={creditRows[0]?.credit ?? 0} />
             </div>
+          ) : noStock ? (
+            <div className="warn">
+              <small>{t('Finished')}</small>
+              <strong>{finishedRows[0]?.n ?? 0}</strong>
+            </div>
           ) : (
             <div className="warn">
               <small>{t('Running low')}</small>
@@ -526,7 +538,8 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
               onTap={onTapTile}
               look={`${getLang()} ${currencyCode()}`}
               restaurant={restaurant}
-              soldOut={restaurant && p.sold_out_on === soldOutDay}
+              soldOut={noStock ? isFinished(p) : restaurant && p.sold_out_on === soldOutDay}
+              noStock={noStock}
             />
           )}
         </GrowingList>
@@ -579,7 +592,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
       {panel === 'cart' && (
         <CartSheet
           lines={cart.lines}
-          onHandOf={restaurant ? undefined : onHandOf}
+          onHandOf={restaurant || noStock ? undefined : onHandOf}
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
@@ -623,6 +636,30 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
           }}
           onClose={() => setWeighing(null)}
           plates={restaurant}
+          onFinished={
+            noStock
+              ? (qty) => {
+                  const { product, editing } = weighing;
+                  if (qty > 0 && editing) cart.setQty(product, qty);
+                  else if (qty > 0) cart.add(product, qty);
+                  setWeighing(null);
+                  void setFinished([product.id], true).then(() => showMessage(t('{name} is finished', { name: foodName(product.name) })));
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {bringBack && (
+        <BackSheet
+          product={bringBack}
+          onClose={() => setBringBack(null)}
+          onBack={() => {
+            const product = bringBack;
+            setBringBack(null);
+            // On to selling it, as if it was never finished.
+            void setFinished([product.id], false).then(() => tapNow.current({ ...product, sold_out_on: null } as SellProduct));
+          }}
         />
       )}
 

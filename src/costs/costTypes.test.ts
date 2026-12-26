@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // costTypes saves to the phone's database; these tests only use the plain
 // helpers, so the database is left out.
 vi.mock('../db/database', () => ({ db: {}, shopId: () => 'shop' }));
-const { READY_MADE, costTypesText, daysBetween, findType, monthlyShare, readCostTypes, typeIdOf, typeNamed } = await import('./costTypes');
+const { READY_MADE, costTypesText, daysBetween, findType, monthlyShare, offeredTypes, readCostTypes, typeIdOf, typeNamed } = await import('./costTypes');
 
 const dbTime = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
 const name = (ty: { name: string }) => ty.name;
@@ -15,6 +15,12 @@ describe('cost types', () => {
     expect(types.filter((ty) => ty.monthly).map((ty) => ty.id)).toEqual(['rent', 'staff', 'power']);
     expect(types.find((ty) => ty.id === 'other')?.hidden).toBe(true); // "＋ Other" asks for a name now
     expect(readCostTypes('not json')).toHaveLength(READY_MADE.length);
+  });
+
+  it('offers a meat shop its animals, and a restaurant its own costs', () => {
+    const ids = (meat: boolean) => offeredTypes(readCostTypes(null), meat).map((ty) => ty.id);
+    expect(ids(true)).toEqual(['goat', 'beef', 'camel', 'chicken', 'fish', 'milk', 'transport', 'rent', 'staff', 'power', 'other']);
+    expect(ids(false)).toEqual(['market', 'charcoal', 'water', 'transport', 'rent', 'staff', 'power', 'other']);
   });
 
   it("keeps the owner's own names, and saves only those and changed ready-made ones", () => {

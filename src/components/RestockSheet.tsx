@@ -8,7 +8,6 @@ import { formatMoney, fromMinor, moneyInputMode, toMinor, typedMoney } from '../
 import { ProductPic } from './ProductPic';
 import { t, type Text } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
-import { isMeatShop } from '../lib/meat';
 import { foodName } from '../lib/foodNames';
 
 type Props = { product: ProductWithStock; onClose: () => void; onEdit?: () => void };
@@ -23,9 +22,8 @@ type DeliveryKind = 'kiish' | 'half' | 'kg';
 export function RestockSheet({ product, onClose, onEdit }: Props) {
   const measured = isMeasured(product);
   const isKgProduct = product.unit === 'kg';
-  const bySack = isKgProduct && !isMeatShop(); // meat is weighed, it doesn't come in sacks
   const { isOwner, workerPhone } = useSession(); // only the owner sees buying prices and edits
-  const [kind, setKind] = useState<DeliveryKind>(bySack ? 'kiish' : 'kg');
+  const [kind, setKind] = useState<DeliveryKind>(isKgProduct ? 'kiish' : 'kg');
   const sack = SACKS.find((s) => s.id === kind);
   // Kept as text so a weight like "12.5" can be typed.
   const [arrived, setArrived] = useState('1');
@@ -124,7 +122,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
         </p>
 
         <h3>{isKgProduct ? t('New delivery comes in') : t('New delivery')}</h3>
-        {bySack && (
+        {isKgProduct && (
           <div className="pick3">
             {SACKS.map((s) => (
               <button key={s.id} className={kind === s.id ? 'active' : ''} onClick={() => pickKind(s.id)}>

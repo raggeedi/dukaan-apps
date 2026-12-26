@@ -8,7 +8,8 @@ import { reportError } from '../lib/errorReports';
 import { dayStart, monthYear, parseDbTime } from '../lib/dates';
 import { shownEmoji } from '../lib/emoji';
 import { saveCost, useCostTypes } from './costActions';
-import { findType, monthStart, typeNamed, type CostType } from './costTypes';
+import { findType, monthStart, offeredTypes, typeNamed, type CostType } from './costTypes';
+import { sellsWithoutStock } from '../meat/noStock';
 
 // The name of a type in the phone's language: ready-made ones are saved in
 // English and translated, the owner's own are shown as typed.
@@ -60,8 +61,10 @@ type CostSheetProps = {
   onSaved?: (text: string) => void;
 };
 export function CostSheet({ cost, startMonthly = false, startDay, startMonth, onClose, onSaved }: CostSheetProps) {
-  const { types: saved, loaded, change } = useCostTypes();
-  const old = findType(saved, cost?.type);
+  const { types: every, loaded, change } = useCostTypes();
+  const meatShop = sellsWithoutStock();
+  const saved = offeredTypes(every, meatShop);
+  const old = findType(every, cost?.type);
   const types = !old || saved.includes(old) ? saved : [...saved, old]; // its name is missing from the list: still a chip here
   const [monthly, setMonthly] = useState(old ? old.monthly : startMonthly);
   const [typeId, setTypeId] = useState(cost?.type ?? '');
@@ -200,7 +203,7 @@ export function CostSheet({ cost, startMonthly = false, startDay, startMonth, on
 
         <label>
           {t('Note (you can leave it)')}
-          <input value={note} maxLength={400} placeholder={monthly ? '' : t('e.g. 10 kg rice, onions')} onChange={(e) => setNote(e.target.value)} />
+          <input value={note} maxLength={400} placeholder={monthly ? '' : t(meatShop ? 'e.g. 2 goats from Ali' : 'e.g. 10 kg rice, onions')} onChange={(e) => setNote(e.target.value)} />
         </label>
 
         {!monthly && (

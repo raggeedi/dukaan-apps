@@ -2,7 +2,7 @@ import { db, shopId } from '../db/database';
 import type { Text } from '../i18n/i18n';
 import { parseDbTime } from '../lib/dates';
 
-// What a restaurant spends money on. There are two kinds:
+// What a restaurant (or a meat shop) spends money on. There are two kinds:
 //   - daily costs: market, charcoal, water, transport ... bought as you go;
 //   - monthly costs: rent, staff pay, power ... paid once a month.
 // Each kind has ready-made names (below), and the owner can type their own
@@ -24,7 +24,23 @@ const ready = (id: string, name: Text, emoji: string, extra: Partial<CostType> =
   id, name, emoji, monthly: false, price: null, hidden: false, builtin: true, ...extra,
 });
 
+// What a meat shop buys: a goat, a delivery of chicken. Only a meat shop is
+// offered these, and it isn't offered the restaurant's own (see offeredTypes).
+const MEAT: CostType[] = [
+  ready('goat', 'Goat', '🐐'),
+  ready('beef', 'Beef', '🐄'),
+  ready('camel', 'Camel', '🐪'),
+  ready('chicken', 'Chicken', '🐔'),
+  ready('fish', 'Fish', '🐟'),
+  ready('milk', 'Milk', '🥛'),
+];
+const RESTAURANT_ONLY = ['market', 'charcoal', 'water'];
+export const isMeatCost = (id: string | null | undefined) => MEAT.some((ty) => ty.id === id);
+export const offeredTypes = (types: CostType[], meatShop: boolean) =>
+  types.filter((ty) => (meatShop ? !RESTAURANT_ONLY.includes(ty.id) : !isMeatCost(ty.id)));
+
 export const READY_MADE: CostType[] = [
+  ...MEAT,
   ready('market', 'Market / food', '🥩'),
   ready('charcoal', 'Gas / charcoal', '🔥'),
   ready('water', 'Water', '💧'),

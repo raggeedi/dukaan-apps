@@ -14,6 +14,7 @@ import { findBarcodeName, sameBarcodes, sharedBarcodeKey } from '../lib/barcodeN
 import { onScan } from '../lib/scanGuard';
 import { COMMON_KINDS, categoryOf, nameInMyLanguage, oneTap, readName, usualUnit, writeName } from '../lib/productNames';
 import { isMeatShop, meatKind } from '../lib/meat';
+import { sellsWithoutStock } from '../meat/noStock';
 import type { Product } from '../db/schema';
 import { MAX_QTY, UNITS, isMeasuredUnit, stockText, type Unit } from '../lib/units';
 import { categoryEmoji, categoryLabel } from '../lib/categories';
@@ -30,7 +31,7 @@ export type ProductFormProps = {
   onLinked?: (name: string) => void; // the scanned code was put on a product already in the list
   // Editing a product that is already there (with its stock, only to show it).
   product?: Product & { on_hand?: number };
-  ready?: string; // a meat shop's own thing (meat.ts): only price and stock are left to write
+  ready?: string; // a meat shop's own thing (meat.ts): only the price is left to write
 };
 
 // The words for each unit, on the "Sold by" buttons and the price labels.
@@ -51,6 +52,8 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
   const editing = !!product;
   const { isOwner } = useSession(); // only the owner sees buying prices
   const meatShop = isMeatShop(); // meat is sold by the kg; a scanned packet is a piece
+  // It has no stock and no buying prices either: what it buys is written as a cost.
+  const noStock = sellsWithoutStock();
   // A meat shop has no yards or barcodes, and other shops no litres, unless
   // this product already uses one.
   const notHere: Unit[] = meatShop ? ['metre', 'yard'] : ['litre'];
@@ -211,7 +214,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
       barcode: barcode.trim(),
       lowStockAt: amount(lowStockAt),
     };
-    if (product) await updateProduct(product, details, isOwner);
+    if (product) await updateProduct(product, details, isOwner && !noStock);
     else {
       await createProduct({ ...details, startingStock: amount(startingStock) });
       onSaved?.();
@@ -302,7 +305,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
             {t(PRICE_LABEL[unit])} *
             <input ref={priceBox} autoFocus={!!kind} type="number" inputMode={moneyInputMode()} step="any" value={price} onChange={(e) => setPrice(typedMoney(e.target.value))} />
           </label>
-          {isOwner && (
+          {isOwner && !noStock && (
             <label>
               {t(COST_LABEL[unit])}
               <input
@@ -316,7 +319,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
             </label>
           )}
         </div>
-        {isOwner && costWarning && <p className="form-warning">{costWarning}</p>}
+        {isOwner && !noStock && costWarning && <p className="form-warning">{costWarning}</p>}
         <div className="form-row">
           <label>
             {t('Category')}
@@ -324,7 +327,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               {categoryEmoji(category)} {categoryLabel(category)}
             </button>
           </label>
-          <label>
+          {!noStock && <label>
             {measured ? t('Warn at or below ({unit})', { unit: UNIT_SHORT[unit] }) : t('Warn when at or below')}
             <input
               type="number"
@@ -333,7 +336,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
               value={lowStockAt}
               onChange={(e) => setLowStockAt(e.target.value)}
             />
-          </label>
+          </label>}
         </div>
         {showBarcode && <label>
           {t('Barcode')}
@@ -371,7 +374,7 @@ export function ProductForm({ onClose, initialBarcode = '', scanned = false, onS
           <p className="form-hint">{t('Other shops that scan this barcode get this name. Your price and stock stay private.')}</p>
         )}
 
-        {editing ? (
+        {noStock ? null : editing ? (
           <p className="sheet-note">
             {t('Stock now: {qty}. To change it, tap Cancel, then tap the product again.', { qty: stockText(product?.on_hand ?? 0, unit) })}
           </p>

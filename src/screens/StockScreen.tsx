@@ -8,23 +8,20 @@ import { ProductPic } from '../components/ProductPic';
 import { RestockSheet } from '../components/RestockSheet';
 import { NewProduct } from '../components/NewProduct';
 import { ProductForm } from '../components/ProductForm';
-import { ReadyRows, useReadyKinds } from '../meat/ReadyRows';
-import { searchPhotos } from '../lib/shopPhotos';
 import { ON_HAND, STOCK_JOIN, isMeasured, lineTotal, measureText, stockText, unitWord } from '../lib/units';
 import { t, tn } from '../i18n/i18n';
 import { foodName, foodNameSql } from '../lib/foodNames';
-import { isMeatShop } from '../lib/meat';
 import { sameBarcodes } from '../lib/barcodeNames';
 
 // A product plus how many the shop has right now.
 export type ProductWithStock = Product & { on_hand: number };
 
+// (A restaurant has the Menu tab in its place, a meat shop src/meat/MeatScreen.tsx.)
 export function StockScreen() {
   const [search, setSearch] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [selected, setSelected] = useState<ProductWithStock | null>(null);
   const [adding, setAdding] = useState(false);
-  const [ready, setReady] = useState(''); // the meat or milk whose price is being written
   const [editing, setEditing] = useState<ProductWithStock | null>(null);
 
   // Stock on hand = the sum of every stock move for that product.
@@ -51,12 +48,6 @@ export function StockScreen() {
   // What everything on the shelf is worth at selling price.
   const value = products.reduce((sum, p) => sum + lineTotal(Math.max(0, p.on_hand), p.price ?? 0), 0);
 
-  // A meat shop: the meat and milk it doesn't sell yet, waiting for a price.
-  const { kinds, loading } = useReadyKinds();
-  const typed = search.trim();
-  const hits = typed ? new Set(searchPhotos(typed).map((p) => p.id)) : null;
-  const waiting = isMeatShop() && !onlyLow && !loading ? kinds.filter((k) => !hits || hits.has(k.id)) : [];
-
   return (
     <div className="screen">
       <header className="sell-header">
@@ -75,7 +66,7 @@ export function StockScreen() {
         <input
           className="search"
           type="search"
-          placeholder={isMeatShop() ? t('Name') : t('Name or barcode')}
+          placeholder={t('Name or barcode')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -91,7 +82,7 @@ export function StockScreen() {
       </div>
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
-      {!isLoading && found.length === 0 && waiting.length === 0 && <p className="empty">{products.length === 0 ? t('No products yet. Tap + New product.') : t('No products found.')}</p>}
+      {!isLoading && found.length === 0 && <p className="empty">{products.length === 0 ? t('No products yet. Tap + New product.') : t('No products found.')}</p>}
 
       {/* Products at or below their warning level, with a quick Restock button. */}
       {low.length > 0 && (
@@ -135,14 +126,6 @@ export function StockScreen() {
         </GrowingList>
       </div>
 
-      {waiting.length > 0 && (
-        <div className="ready-list">
-          <h2>{t('Ready to add')}</h2>
-          <p className="sheet-note">{t('Tap what you sell, then write its price and stock.')}</p>
-          <ReadyRows kinds={waiting} onPick={setReady} />
-        </div>
-      )}
-
       <button className="cart-bar add-product-bar" onClick={() => setAdding(true)}>
         <strong>+ {t('New product')}</strong>
       </button>
@@ -160,7 +143,6 @@ export function StockScreen() {
       )}
       {editing && <ProductForm product={editing} onClose={() => setEditing(null)} />}
       {adding && <NewProduct onClose={() => setAdding(false)} />}
-      {ready && <ProductForm ready={ready} onClose={() => setReady('')} />}
     </div>
   );
 }

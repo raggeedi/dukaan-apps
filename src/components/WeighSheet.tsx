@@ -15,6 +15,9 @@ type Props = {
   onConfirm: (qty: number) => void;
   onClose: () => void;
   plates?: boolean; // a restaurant: plates of food, no stock
+  // A meat shop: no stock. Marks the meat finished; with an amount picked, that
+  // is the last of it, so it goes in the cart first (qty, 0 = nothing).
+  onFinished?: (qty: number) => void;
 };
 
 // Quick weights most buyers ask for.
@@ -30,7 +33,7 @@ const plain = (n: number) => String(Number(n.toFixed(3)));
 // "How much?" for a product sold by weight or length: pick a quick amount,
 // type the kg (or metres, yards, litres), or type the money the buyer gives
 // ("1,000 of rice") and the app works out how much.
-export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, plates = false }: Props) {
+export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, plates = false, onFinished }: Props) {
   const price = product.price ?? 0;
   const unit = product.unit;
   const length = unit === 'metre' || unit === 'yard';
@@ -76,7 +79,9 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
         <p className="sheet-note">
           {plates
             ? t('{money} for a full plate', { money: formatMoney(price) })
-            : t('{money} per {unit} · {qty} in stock', {
+            : onFinished
+              ? t('{money} per {unit}', { money: formatMoney(price), unit: unitWord(1, unit) })
+              : t('{money} per {unit} · {qty} in stock', {
                 money: formatMoney(price),
                 unit: unitWord(1, unit),
                 qty: measureText(Math.max(0, onHand), unit),
@@ -130,7 +135,7 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
           />
         </label>
 
-        {!plates && moreThan(qty, onHand) && qty > 0 && (
+        {!plates && !onFinished && moreThan(qty, onHand) && qty > 0 && (
           <p className="form-warning">
             {t('That is more than the {qty} in stock.', {
               qty: measureText(Math.max(0, onHand), unit),
@@ -138,6 +143,11 @@ export function WeighSheet({ product, onHand, initialQty, onConfirm, onClose, pl
           </p>
         )}
 
+        {onFinished && (
+          <button className="secondary-button danger-text" onClick={() => onFinished(qty)}>
+            {qty > 0 ? t('This {qty} is the last: mark finished', { qty: measureNice(qty, unit) }) : t('Nothing left: mark finished')}
+          </button>
+        )}
         <button className="primary-button" disabled={qty <= 0} onClick={() => onConfirm(qty)}>
           {qty > 0 ? `${initialQty ? t('Set') : t('Add')} ${measureNice(qty, unit)} · ${formatMoney(total)}` : t('Pick how much')}
         </button>

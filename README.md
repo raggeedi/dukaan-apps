@@ -79,7 +79,10 @@ No Supabase or PowerSync account is needed yet: the app only uses its local data
 | `src/lib/pin.ts` | Turns a PIN into a scrambled code (hash) so the real PIN is never saved. |
 | `src/components/BarcodeScanner.tsx` | The camera panel that reads a barcode (uses the ZXing library, works offline). Has a box to type the numbers if the camera can't read it. |
 | `src/lib/meat.ts` | Meat shops: the ready list (cuts, chicken, fish, milk) and how the app knows a shop sells meat (its categories). Add a cut here, with its picture in `shopPhotos.ts`. |
-| `src/meat/ReadyRows.tsx` | In a meat shop's Stock and New product: the meat and milk it doesn't sell yet, waiting for a price. |
+| `src/meat/ReadyRows.tsx` | In a meat shop's Meat tab and New product: the meat and milk it doesn't sell yet, waiting for a price. |
+| `src/meat/noStock.ts` | A meat shop sells without stock: a meat is there or marked **finished** (`products.sold_out_on` = `finished`) until someone brings it back. |
+| `src/meat/MeatScreen.tsx` | The **Meat** tab (in place of Stock): prices, new products, and the switches for one meat or a whole animal. |
+| `src/meat/useMeatProfit.ts`, `src/meat/MeatReport.tsx` | A meat shop's profit: sales − what the animals and other costs were. Days before the first animal was written keep their old profit (from buying prices). |
 | `src/meat/StartList.tsx` | An empty shop's Sell screen: "What do you sell?", and a meat shop's ready list, where the owner only types prices. |
 | `src/i18n/i18n.ts` | Languages (English / Somali). `t('Sales today')` shows the text in the phone's language; the choice is saved on each phone. |
 | `src/i18n/so.ts` | The Somali words, one line per English sentence. Fix a Somali word here. |
@@ -136,6 +139,16 @@ client owed for it. Reports add everything up, so they come out right.
   (or to keep in the book for next time).
 - *Broken or spoiled* items do not go back in stock, and what they cost is lost.
 - Two owner phones cancelling the same sale with no internet: only the first counts.
+
+## Meat shop without stock
+
+A meat shop has no kg in stock: parts are cut and weighed as they are sold, so the app only knows what was sold.
+
+- **Finished:** the scale sheet on Sell and the switches on the **Meat** tab mark a meat (or a whole animal) finished. It can't be sold until someone brings it back, also the next day. Workers can do this too.
+- **New meat came:** the owner writes what it cost with **Report → Add a cost** (Goat, Beef, Camel, Chicken, Fish, Milk, Transport…), and switches it back on.
+- **Profit** = sales − costs. An animal is bought in one day and sold over several, so a single day shows the 7 days up to it. The new way starts on the day of the first animal written; earlier days keep the profit they had.
+- The app can't tell when meat goes missing. Stock moves are still saved with each sale, but never shown.
+- Online: no new SQL and no new sync rules.
 
 ## Restaurant costs
 

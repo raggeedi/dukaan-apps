@@ -1327,3 +1327,15 @@ body { overflow-wrap: break-word; }
   .report .history-row > span:first-child { flex: 1 1 170px; }
   .report .history-row > strong { margin-left: auto; }
 }
+
+/* ---------- Meat shop: no stock (src/meat/) ---------- */
+/* The Meat tab: one card per animal, with a switch for all of it on top. */
+.meat-group { margin: 12px 16px 0; background: var(--card); border-radius: 18px; padding: 2px 14px; box-shadow: var(--shadow); }
+.meat-group h2 { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; font-size: 16px; }
+.meat-group h2 span { flex: 1; min-width: 0; }
+.meat-group h2 small { color: var(--mute); font-weight: 700; font-size: 13px; }
+.meat-group .menu-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.meat-profit .big { display: block; margin: 4px 0 2px; font-size: 26px; font-weight: 800; }
+.meat-profit .hint { margin-bottom: 12px; }
+.qty-money { text-align: right; }
+.qty-money small { display: block; color: var(--mute); font-size: 12px; font-weight: 600; white-space: nowrap; }
