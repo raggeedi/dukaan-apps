@@ -64,7 +64,7 @@ export function BottomNav({ active, onChange, restaurant = false, meat = false, 
           >
             <path d={tab.icon} />
           </svg>
-          {/* A meat shop has no stock: its products and what is finished. */}
+          {/* A meat shop: what is finished, and the stock of chicken, fish and milk. */}
           {tab.id === 'stock' && meat ? t('Meat') : t(tab.label)}
         </button>
       ))}

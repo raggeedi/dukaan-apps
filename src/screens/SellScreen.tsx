@@ -4,7 +4,7 @@ import { staffName } from '../lib/staffName';
 import { useQuery, useStatus } from '@powersync/react';
 import { StartList } from '../meat/StartList';
 import { BackSheet } from '../meat/MeatScreen';
-import { isFinished, sellsWithoutStock, setFinished } from '../meat/noStock';
+import { hasStock, isCounted, isFinished, sellsWithoutStock, setFinished } from '../meat/noStock';
 import { isMeatShop, savedSells, type Sells } from '../lib/meat';
 import type { Product } from '../db/schema';
 import type { SellProduct } from '../components/ProductCard';
@@ -151,10 +151,16 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
      WHERE p.archived_at IS NULL AND ${ON_HAND} <= COALESCE(p.low_stock_at, 0)`,
   );
   const today = todayRows[0] ?? { sales: 0, cash: 0 };
-  const lowCount = lowRows[0]?.low ?? 0;
-  // A meat shop has no stock either: the third box counts what is finished.
-  const noStock = sellsWithoutStock();
-  const { data: finishedRows } = useQuery<{ n: number }>("SELECT COUNT(*) AS n FROM products WHERE archived_at IS NULL AND sold_out_on = 'finished'");
+  // A meat shop has stock of its chicken, fish and milk only: just those run
+  // low. If it sells none of them, the third box counts what is finished.
+  const meatShop = sellsWithoutStock();
+  const { data: meats } = useQuery<Pick<Product, 'name' | 'category' | 'sold_out_on'> & { low: number }>(
+    `SELECT p.name, p.category, p.sold_out_on, ${ON_HAND} <= COALESCE(p.low_stock_at, 0) AS low
+     FROM products p ${STOCK_JOIN} WHERE p.archived_at IS NULL AND ? = 1`,
+    [meatShop ? 1 : 0],
+  );
+  const lowCount = meatShop ? meats.filter((p) => p.low && isCounted(p)).length : (lowRows[0]?.low ?? 0);
+  const countFinished = meatShop && !meats.some(isCounted);
   // A restaurant has no stock: the third box shows what clients owe from today.
   const { data: creditRows } = useQuery<{ credit: number }>(
     `SELECT COALESCE(SUM(amount), 0) AS credit FROM credit_entries
@@ -248,7 +254,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
   // One tap is enough: tapping a product that is already in the cart does not
   // add more. How many is changed in the cart, with − and +.
   function tapProduct(p: Product) {
-    if (noStock && isFinished(p)) return setBringBack(p);
+    if (meatShop && isFinished(p)) return setBringBack(p);
     if (cart.qtyOf(p.id) > 0) {
       showMessage(t('{name} is already in the cart. Use + there for more.', { name: foodName(p.name) }));
       return;
@@ -264,8 +270,9 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
 
   // Stock of a product right now (from the grid's query), for the How much panel.
   // (A product hidden by the search box still has the stock it was added with.)
+  // Goat, beef and camel have none (0: the cart then says nothing about it).
   const onHandOf = (p: Product) =>
-    products.find((x) => x.id === p.id)?.on_hand ?? (p as Partial<SellProduct>).on_hand ?? 0;
+    !hasStock(p) ? 0 : products.find((x) => x.id === p.id)?.on_hand ?? (p as Partial<SellProduct>).on_hand ?? 0;
 
   async function finishSale(choice: CheckoutChoice) {
     // Save the sale, its items and the stock changes to the local database.
@@ -441,10 +448,10 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
               <small>{t('Credit today')}</small>
               <FitMoney amount={creditRows[0]?.credit ?? 0} />
             </div>
-          ) : noStock ? (
+          ) : countFinished ? (
             <div className="warn">
               <small>{t('Finished')}</small>
-              <strong>{finishedRows[0]?.n ?? 0}</strong>
+              <strong>{meats.filter(isFinished).length}</strong>
             </div>
           ) : (
             <div className="warn">
@@ -538,8 +545,8 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
               onTap={onTapTile}
               look={`${getLang()} ${currencyCode()}`}
               restaurant={restaurant}
-              soldOut={noStock ? isFinished(p) : restaurant && p.sold_out_on === soldOutDay}
-              noStock={noStock}
+              soldOut={meatShop ? isFinished(p) : restaurant && p.sold_out_on === soldOutDay}
+              noStock={!hasStock(p)}
             />
           )}
         </GrowingList>
@@ -592,7 +599,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
       {panel === 'cart' && (
         <CartSheet
           lines={cart.lines}
-          onHandOf={restaurant || noStock ? undefined : onHandOf}
+          onHandOf={restaurant ? undefined : onHandOf}
           total={cart.total}
           onAdd={(line) => cart.add(line.product)}
           onRemoveOne={(line) => cart.removeOne(line.product.id)}
@@ -637,7 +644,7 @@ export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Car
           onClose={() => setWeighing(null)}
           plates={restaurant}
           onFinished={
-            noStock
+            !hasStock(weighing.product)
               ? (qty) => {
                   const { product, editing } = weighing;
                   if (qty > 0 && editing) cart.setQty(product, qty);

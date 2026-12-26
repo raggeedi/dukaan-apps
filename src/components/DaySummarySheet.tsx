@@ -14,7 +14,7 @@ import { qtyNice } from '../lib/units';
 import { t, tn, tWord } from '../i18n/i18n';
 import { foodName } from '../lib/foodNames';
 import { countsSql, creditSql, moneyInSql } from '../sales/saleMoney';
-import { NO_COST_SQL, noCostText } from '../sales/noCost';
+import { NO_COST_SQL, meatNoCostText, noCostText } from '../sales/noCost';
 import { useCosts } from '../costs/useCosts';
 import { profitLabel, useDayProfit } from '../meat/MeatReport';
 import { sellsWithoutStock } from '../meat/noStock';
@@ -113,10 +113,11 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   const meatProfit = useDayProfit(day);
   const profit = restaurant ? costs.profit : meat ? meatProfit.profit.profit : (profitRows[0]?.profit ?? 0);
   // Not shown at all when a meat shop has written nothing to work it out from.
-  const showProfit = isOwner && (!meat || meatProfit.week || meatProfit.profit.old.known > 0);
+  const showProfit = isOwner && (!meat || !meatProfit.nothing);
   const profitName = meat && meatProfit.week ? profitLabel(true) : '';
   // "Profit 0" is not true when nobody typed what the goods cost: say so.
-  const noCost = isOwner && !restaurant && !meat ? (profitRows[0]?.unknown_qty ?? 0) : 0;
+  const noCost = !isOwner || restaurant ? 0 : meat ? meatProfit.profit.counted.noCost : (profitRows[0]?.unknown_qty ?? 0);
+  const noCostNote = (meat ? meatNoCostText : noCostText)(noCost);
 
   const moneyFor = (id: string) => money.find((m) => m.paid_by === id)?.amount ?? 0;
   const backFor = (id: string) => backRows.find((m) => m.paid_by === id)?.amount ?? 0;
@@ -134,7 +135,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
   function summaryText() {
     const lines = [`*${shopName} · ${title}*`, `${t('Sales')}: ${formatMoney(totals.sales)} (${salesWord(totals.count)})`];
     if (showProfit) lines.push(`${profitName || t('Profit')}: ${formatMoney(profit)}`);
-    if (noCost > 0) lines.push(`_${noCostText(noCost)}_`);
+    if (noCost > 0) lines.push(`_${noCostNote}_`);
     lines.push('');
     for (const m of methods) lines.push(`${tWord(m.label)}: ${formatMoney(moneyFor(m.id))}`);
     lines.push(`${t('Sold on credit')}: ${formatMoney(totals.credit_given)}`);
@@ -190,7 +191,7 @@ export function DaySummarySheet({ day, restaurant = false, onClose }: { day: Dat
             </span>
           )}
         </div>
-        {noCost > 0 && <p className="sheet-note center">{noCostText(noCost)}</p>}
+        {noCost > 0 && <p className="sheet-note center">{noCostNote}</p>}
 
         <h3>{t('Money in')}</h3>
         {methods.map((m) => (

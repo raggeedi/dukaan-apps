@@ -13,8 +13,8 @@ async function meatShop(page: Page, lang = 'en') {
   await expect(page.locator('.start-card')).toBeVisible({ timeout: 30_000 });
   await page.locator('.start-card .business-type').first().click();
   const price = async (name: string, value: string) => page.locator('.ready-row', { hasText: name }).locator('input').fill(value);
-  const names = lang === 'so' ? ['Hilib adhi laf leh', "Hilib adhi laf la'", 'Beer adhi', 'Caano geel'] : ['Goat with bone', 'Goat without bone', 'Goat liver', 'Camel milk'];
-  for (const [i, value] of ['20000', '24000', '18000', '6000'].entries()) await price(names[i], value);
+  const names = lang === 'so' ? ['Hilib adhi laf leh', "Hilib adhi laf la'", 'Beer adhi', "Hilib lo' shiidan"] : ['Goat with bone', 'Goat without bone', 'Goat liver', 'Beef mince'];
+  for (const [i, value] of ['20000', '24000', '18000', '17000'].entries()) await price(names[i], value);
   await page.locator('.ready-save button').click();
   await expect(page.locator('.product-card:not(.add-tile)')).toHaveCount(4);
   return errors;
@@ -87,7 +87,7 @@ test('no stock numbers: sell, mark finished, bring back', async ({ page }) => {
   await page.screenshot({ path: 'test-results/nostock-4-meat.png' });
   await goat.click();
   await expect(page.locator('.meat-group .menu-row.off')).toHaveCount(3);
-  await expect(page.getByRole('switch', { name: 'Camel milk' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('switch', { name: 'Beef mince' })).toHaveAttribute('aria-checked', 'true');
   await goat.click();
   await expect(page.locator('.meat-group .menu-row.off')).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -107,7 +107,8 @@ test('the profit is the sales less the animals bought', async ({ page }) => {
   // What a meat shop buys, not a restaurant's market and charcoal.
   await page.getByRole('button', { name: /Add a cost/ }).click();
   await expect(page.locator('.cost-chips .chip').first()).toContainText('Goat');
-  await expect(page.locator('.cost-chips')).not.toContainText(/Market|charcoal/);
+  // (Chicken, fish and milk have a buying price instead.)
+  await expect(page.locator('.cost-chips')).not.toContainText(/Market|charcoal|Chicken|Fish|Milk/);
   await page.screenshot({ path: 'test-results/nostock-5-cost.png' });
   await page.locator('.cost-sheet').getByRole('button', { name: 'Cancel' }).click();
   await addGoat(page, '150000');

@@ -1335,6 +1335,7 @@ body { overflow-wrap: break-word; }
 .meat-group h2 span { flex: 1; min-width: 0; }
 .meat-group h2 small { color: var(--mute); font-weight: 700; font-size: 13px; }
 .meat-group .menu-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.meat-group .counted { width: 100%; border-width: 1px 0 0; border-radius: 0; background: none; color: inherit; text-align: left; box-shadow: none; }
 .meat-profit .big { display: block; margin: 4px 0 2px; font-size: 26px; font-weight: 800; }
 .meat-profit .hint { margin-bottom: 12px; }
 .qty-money { text-align: right; }
