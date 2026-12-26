@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@powersync/react';
-import { formatMoney } from '../lib/money';
+import { MAX_MONEY, formatMoney } from '../lib/money';
 import { createdSince, formatTime } from '../lib/dates';
 import { Money } from '../components/MoneySign';
 import { shownEmoji } from '../lib/emoji';
@@ -214,8 +214,10 @@ export function SaveOrderSheet({
           onChange={(e) => setWords(e.target.value)}
         />
         {taken && !saving.busy && <p className="form-warning">{t('{name} already has an order waiting. Open it to add dishes.', { name: orderName({ label, number: null }) })}</p>}
+        {/* An order that is too much for one sale could never be paid. */}
+        {total > MAX_MONEY && <p className="form-warning">{t('This is too much for one sale. Check how many.')}</p>}
         {error && <p className="sheet-note c-neg">{error}</p>}
-        <button className="primary-button" disabled={!label || taken || saving.busy} onClick={save}>
+        <button className="primary-button" disabled={!label || taken || total > MAX_MONEY || saving.busy} onClick={save}>
           {label ? t('Save · {name}', { name: orderName({ label, number: null }) }) : t('Pick a table or write a name')}
         </button>
       </div>

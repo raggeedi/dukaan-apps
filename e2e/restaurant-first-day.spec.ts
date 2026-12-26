@@ -95,3 +95,37 @@ test('a loss is red on the Report', async ({ page }) => {
   const colours = await profit.evaluate((box) => ['strong', 'em'].map((tag) => getComputedStyle(box.querySelector(tag)!).color));
   expect(colours[0]).toBe(colours[1]);
 });
+
+test('more cash paid out for costs than came in: the day summary says where it came from', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  await tab(page, 'Report');
+  await page.getByRole('button', { name: /Add a cost/ }).first().click();
+  const sheet = page.locator('.sheet');
+  await sheet.getByRole('button', { name: /Monthly/ }).click();
+  await sheet.getByRole('button', { name: /Rent/ }).click();
+  await sheet.locator('.big-input').fill('9000000');
+  await sheet.locator('.primary-button').last().click();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole('button', { name: /Today's summary/ }).click();
+  await expect(sheet.getByText('The rest was from money you had before.', { exact: false })).toBeVisible();
+});
+
+test('an order that is too much for one sale can’t be saved to pay later', async ({ page }) => {
+  await openApp(page);
+  await makeRestaurant(page);
+  await tab(page, 'Menu');
+  const sheet = page.locator('.sheet');
+  await page.getByRole('button', { name: /New dish/ }).click();
+  await sheet.getByLabel('Name *').fill('Whole camel');
+  await sheet.getByLabel(/Price of a full plate/).fill('999999999');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await tab(page, 'Sell');
+  await product(page, 'Whole camel').click();
+  await sheet.locator('.kg-chips button', { hasText: '4 plates' }).click();
+  await sheet.locator('.primary-button').click();
+  await page.getByRole('button', { name: 'Save, pay later' }).click();
+  await sheet.locator('.table-grid').getByRole('button', { name: '4', exact: true }).click();
+  await expect(sheet.getByText('This is too much for one sale.', { exact: false })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Save · Table 4' })).toBeDisabled();
+});
