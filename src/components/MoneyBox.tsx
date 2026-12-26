@@ -22,6 +22,7 @@ export function MoneyBox({ label, code, value, onChange, autoFocus }: Props) {
   // after the same number of digits as before: a digit in the middle can be fixed.
   const [digitsBefore, setDigitsBefore] = useState<number | null>(null);
   const shown = grouped(value, code);
+  const typed = useRef(false); // something was typed since the box was tapped
   useLayoutEffect(() => {
     const el = box.current;
     if (digitsBefore === null || !el || document.activeElement !== el) return;
@@ -49,6 +50,7 @@ export function MoneyBox({ label, code, value, onChange, autoFocus }: Props) {
           placeholder="0"
           value={shown}
           onChange={(e) => {
+            typed.current = true;
             const next = typedMoney(e.target.value, code).replace(/^0+(?=\d)/, '');
             if (!decimalsOf(code)) {
               const after = e.target.value.slice(e.target.selectionStart ?? e.target.value.length).replace(/,/g, '').length;
@@ -61,7 +63,8 @@ export function MoneyBox({ label, code, value, onChange, autoFocus }: Props) {
           // puts the cursor somewhere. A second tap does that again, to fix one digit.)
           onFocus={(e) => {
             const el = e.currentTarget;
-            setTimeout(() => document.activeElement === el && el.value === shown && el.select());
+            typed.current = false;
+            setTimeout(() => document.activeElement === el && !typed.current && el.select());
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           autoFocus={autoFocus}

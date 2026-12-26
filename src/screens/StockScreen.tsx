@@ -91,7 +91,7 @@ export function StockScreen() {
       </div>
 
       {isLoading && <p className="empty">{t('Loading…')}</p>}
-      {!isLoading && found.length === 0 && waiting.length === 0 && <p className="empty">{t('No products found.')}</p>}
+      {!isLoading && found.length === 0 && waiting.length === 0 && <p className="empty">{products.length === 0 ? t('No products yet. Tap + New product.') : t('No products found.')}</p>}
 
       {/* Products at or below their warning level, with a quick Restock button. */}
       {low.length > 0 && (

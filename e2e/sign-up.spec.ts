@@ -257,3 +257,20 @@ test('a worker who types the PIN at Log in is told to make a login, and can', as
   await expect(page.getByText('Account made. Open the email we sent you')).toBeVisible();
   expect(passwords).toEqual(['123456']);
 });
+
+test('making a shop: the grey button says what is still missing', async ({ page }) => {
+  await page.route('**/fake-supabase/**', (route) => route.fulfill({ json: [] }));
+  await page.goto(ONLINE);
+  const make = page.locator('.settings-card .primary-button');
+  await expect(make).toHaveText('Write the shop name', { timeout: 30_000 });
+  await expect(make).toBeDisabled();
+  await page.getByPlaceholder('Shop name').fill('Test shop');
+  await expect(make).toHaveText('Write your phone number');
+  await page.getByPlaceholder('Your phone (WhatsApp)').fill('0759220311');
+  await expect(make).toHaveText('Write your email');
+  await page.getByPlaceholder('Email').fill(EMAIL);
+  await expect(make).toHaveText('Choose a password of 6 or more');
+  await page.getByPlaceholder('Password (6 or more letters)').fill('another-one');
+  await expect(make).toHaveText('Create account');
+  await expect(make).toBeEnabled();
+});

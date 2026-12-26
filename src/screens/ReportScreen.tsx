@@ -435,7 +435,7 @@ export function ReportScreen({ restaurant = false, onSellAgain = () => false }: 
           <div className="kpi credit">
             <small>{t('Sold on credit')}</small>
             <FitMoney amount={summary.credit_given} />
-            <em className="c-amb">{t('Not paid yet')}</em>
+            <em className="c-amb">{t('Written in the credit book')}</em>
           </div>
         </div>
         {/* A restaurant's profit comes from its costs, not from dish costs. */}

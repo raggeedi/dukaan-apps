@@ -24,7 +24,7 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
   const measured = isMeasured(product);
   const isKgProduct = product.unit === 'kg';
   const bySack = isKgProduct && !isMeatShop(); // meat is weighed, it doesn't come in sacks
-  const { isOwner } = useSession(); // only the owner sees buying prices and edits
+  const { isOwner, workerPhone } = useSession(); // only the owner sees buying prices and edits
   const [kind, setKind] = useState<DeliveryKind>(bySack ? 'kiish' : 'kg');
   const sack = SACKS.find((s) => s.id === kind);
   // Kept as text so a weight like "12.5" can be typed.
@@ -213,6 +213,13 @@ export function RestockSheet({ product, onClose, onEdit }: Props) {
             )}
             {costWarning && <p className="form-warning">{costWarning}</p>}
           </>
+        )}
+        {/* An owner on a phone left on a worker looked for Edit here, and nothing said why it was gone. */}
+        {!isOwner && (
+          <p className="sheet-note">
+            🔒 {t('Only the owner can change the name and the price.')}
+            {!workerPhone && ` ${t('Are you the owner? Tap More, then Switch user.')}`}
+          </p>
         )}
       </div>
     </div>

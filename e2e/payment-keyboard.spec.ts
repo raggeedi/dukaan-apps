@@ -37,7 +37,7 @@ async function toCheckout(page: Page) {
   await page.locator('.cart-bar').click();
   await page.getByRole('button', { name: 'Next: payment' }).click();
 }
-const confirm = (page: Page) => page.getByRole('button', { name: /^Confirm/ });
+const confirm = (page: Page) => page.locator('.pay-foot .primary-button');
 
 test.describe('on a small phone', () => {
   test.use({ viewport: { width: 360, height: 616 } });
@@ -194,4 +194,20 @@ test('a digit in the middle can be fixed, and dollars take cents', async ({ page
   await page.keyboard.type('20000,50');
   await expect(cash).toHaveValue('20000,50');
   await expect(page.locator('.pay-result')).toHaveText(/Change to give.*5,500\.50/);
+});
+
+test('numbers typed at once after a box is tapped are all kept', async ({ page }) => {
+  await openApp(page);
+  await toCheckout(page);
+  const cash = cashGiven(page);
+  for (let i = 0; i < 25; i++) {
+    // 1 was typed before; it is wiped and a new amount typed very fast.
+    await cash.fill('1');
+    await cash.blur();
+    await cash.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    for (const digit of '134') await page.keyboard.type(digit);
+    await expect(cash).toHaveValue('134');
+  }
 });

@@ -115,7 +115,19 @@ export function WelcomeScreen() {
   const loginReady = email.includes('@') && password.length >= 6;
   // Too short for a password, and only numbers: the PIN from the owner.
   const looksLikePin = mode === 'login' && /^\d{4,5}$/.test(password);
-  const newReady = loginReady && shopName.trim().length > 0 && phone.trim().length >= 7;
+  // What is still missing for a new account: the grey button says it.
+  const missing =
+    shopName.trim() === ''
+      ? businessType === 'restaurant'
+        ? t('Write the restaurant name')
+        : t('Write the shop name')
+      : phone.trim().length < 7
+        ? t('Write your phone number')
+        : !email.includes('@')
+          ? t('Write your email')
+          : password.length < 6
+            ? t('Choose a password of 6 or more')
+            : '';
 
   return (
     <div className="screen">
@@ -207,8 +219,8 @@ export function WelcomeScreen() {
           {message && <p className={good ? 'good-text' : 'error-text'}>{message}</p>}
           {mode === 'new' ? (
             <>
-              <button className="primary-button" disabled={!newReady || busy} onClick={() => submit(true, true)}>
-                {t('Create account')}
+              <button className="primary-button" disabled={missing !== '' || busy} onClick={() => submit(true, true)}>
+                {missing || t('Create account')}
               </button>
               <p className="sheet-note center">
                 {t('Already have an account?')}{' '}
