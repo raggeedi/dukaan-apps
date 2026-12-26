@@ -360,6 +360,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .kpi strong { display: block; font-size: clamp(18px, 6vw, 22px); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi em { display: block; font-style: normal; font-size: 12px; font-weight: 700; margin-top: 2px; color: var(--mute); }
 .kpi.profit strong, .c-pos { color: var(--pos); }
+.kpi.profit strong.c-neg { color: var(--neg); } /* a loss */
 .kpi.credit strong, .c-amb { color: var(--amber); }
 .c-neg { color: var(--neg); }
 .kpi em.c-pos { color: var(--pos); }
@@ -630,7 +631,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .meat-note .sheet-note { margin: 0; }
 .business-type.active .business-icon { background: var(--card); }
 .business-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.business-text strong { font-size: 17px; }
+.business-text strong { font-size: 17px; overflow-wrap: normal; }
+.business-type.soon { gap: 8px; }
+.business-type.soon strong { font-size: 15px; }
 .business-text small { color: var(--mute); font-size: 13px; line-height: 1.35; }
 .soon-tag { font-size: 12px; font-weight: 800; color: var(--mute); background: var(--line); padding: 3px 9px; border-radius: 999px; }
 
@@ -909,7 +912,7 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
   font-weight: 800; font-size: 13.5px; color: var(--amber); text-align: left;
 }
 .wait-strip-head u { white-space: nowrap; }
-.wait-strip-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.wait-strip-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(92px, calc((100% - 28px) / 3.2)); gap: 8px; margin: 6px -10px 0; padding: 2px 10px 4px; overflow-x: auto; }
 .wait-chip {
   background: var(--card); border-radius: 12px; padding: 7px 9px; box-shadow: var(--shadow);
   text-align: left; font-size: 12px; min-width: 0;
@@ -992,6 +995,7 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
 .order-foot {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 72px; width: min(100vw, 760px);
   background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px 12px; z-index: 5;
+  box-shadow: 0 6px 0 var(--card); /* the line above the bottom menu, where dishes showed through */
 }
 .order-foot-total { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 18px; margin-bottom: 10px; }
 .order-foot-total small { display: block; color: var(--mute); font-weight: 600; font-size: 12.5px; }
@@ -1107,7 +1111,8 @@ button.ready-row { width: 100%; text-align: left; color: var(--ink); }
 
 /* ---------- Restaurant costs (src/costs/) ---------- */
 .report-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.report-buttons .primary-button { margin-top: 0; }
+.report-buttons .primary-button, .report-buttons .add-cost { margin: 0; }
+.report-buttons { margin-bottom: 12px; }
 .report-buttons .add-cost { background: var(--card); border: 2px solid var(--brand); font-size: 16px; }
 .kpi-button { text-align: left; color: var(--ink); width: 100%; }
 .math-line span { display: flex; flex-direction: column; min-width: 0; }

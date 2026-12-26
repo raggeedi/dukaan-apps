@@ -3,11 +3,11 @@ import { t } from '../i18n/i18n';
 
 // A row of ready-made food photos. Tapping one gives its picture as a small
 // JPEG (data URL), the same as a photo taken with the camera.
-export function FoodPhotoGrid({ onPick }: { onPick: (dataUrl: string) => void }) {
+export function FoodPhotoGrid({ onPick }: { onPick: (dataUrl: string, name: string) => void }) {
   return (
     <div className="food-photo-grid">
       {FOOD_PHOTOS.map((p) => (
-        <button type="button" key={p.id} onClick={async () => onPick(await foodPhotoData(p.url))} aria-label={t(p.label)}>
+        <button type="button" key={p.id} onClick={async () => onPick(await foodPhotoData(p.url), t(p.label))} aria-label={t(p.label)}>
           <img src={p.url} alt="" loading="lazy" />
           <small>{t(p.label)}</small>
         </button>

@@ -10,7 +10,7 @@ import { t, tWord } from '../i18n/i18n';
 import { useBusy } from '../lib/useBusy';
 import { saveDish, setSoldOut, todayKey } from './restaurantActions';
 import { isMeasured } from '../lib/units';
-import { archiveProduct } from '../stock/stockActions';
+import { archiveProduct, sameProductName } from '../stock/stockActions';
 import { fromMinor, moneyInputMode, moneyNumber, toMinor, typedMoney } from '../lib/money';
 
 // Dish groups offered on the form. Groups already used show too.
@@ -111,10 +111,12 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
   const [category, setCategory] = useState(dish?.category ?? RESTAURANT_CATEGORIES[0]);
   const [emoji, setEmoji] = useState(dish?.emoji ?? '🍽️');
   const [photo, setPhoto] = useState<string | null>(dish?.photo ?? null);
+  const [fromPhoto, setFromPhoto] = useState(''); // the name a tapped food photo gave
   // Sold by the plate (¼, ½, ¾, 1…) like rice and meat, or one by one like chapati and tea.
   const [plate, setPlate] = useState(dish ? isMeasured(dish) : true);
   const canSave = name.trim() !== '' && toMinor(price) > 0;
 
+  const [same, setSame] = useState(''); // a dish with this name is on the Menu already: asked once
   const saving = useBusy(); // a double tap must not add the dish twice
   // Delete asks once more ("Yes, delete …") before the dish goes. Old bills
   // and reports keep its name.
@@ -131,6 +133,12 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
     await saving.run(() => saveAndClose());
   }
   async function saveAndClose() {
+    if (!same && name.trim() !== dish?.name) {
+      const found = await sameProductName(name, dish?.id);
+      setSame(found);
+      // Busy for a moment: a double tap must not go past the question.
+      if (found) return void (await new Promise((done) => setTimeout(done, 600)));
+    }
     await saveDish({
       was: dish ?? undefined,
       name: name.trim(),
@@ -158,7 +166,7 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
         </div>
         <label>
           {t('Name')} *
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Rice and goat meat')} autoFocus={!dish} />
+          <input value={name} onChange={(e) => { setName(e.target.value); setSame(''); }} placeholder={t('e.g. Rice and goat meat')} autoFocus={!dish} />
         </label>
         <label>{t('How is it sold?')}</label>
         <div className="segmented">
@@ -196,7 +204,17 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
           )}
         </div>
         <small className="sheet-note">{t('Food photos')}</small>
-        <FoodPhotoGrid onPick={setPhoto} />
+        <FoodPhotoGrid
+          onPick={(picture, food) => {
+            setPhoto(picture);
+            // The picture tapped first: its food is the name, and can be changed.
+            if (!dish && (name.trim() === '' || name === fromPhoto)) {
+              setName(food);
+              setFromPhoto(food);
+              setSame('');
+            }
+          }}
+        />
         <small className="sheet-note">{t('or pick one')}</small>
         <div className="chiprow">
           {pictures.filter((p) => shownEmoji(p) === p).map((p) => (
@@ -205,8 +223,9 @@ function DishForm({ dish, onClose }: { dish: Product | null; onClose: () => void
             </button>
           ))}
         </div>
+        {same && <p className="form-warning">{t('{name} is on the Menu already. Save again only if this is another dish.', { name: same })}</p>}
         <button className="primary-button" type="submit" disabled={!canSave || saving.busy}>
-          {t('Save')}
+          {name.trim() === '' ? t('Write the name') : toMinor(price) > 0 ? t('Save') : t('Write the price')}
         </button>
         {dish && (
           <>
