@@ -130,6 +130,40 @@ test.describe('on a small phone', () => {
   });
 });
 
+test('typing after Exact or a note replaces the amount', async ({ page }) => {
+  await openApp(page);
+  await toCheckout(page);
+  const cash = cashGiven(page);
+  await page.getByRole('button', { name: '20,000', exact: true }).click();
+  await expect(cash).toHaveValue('20,000');
+  await cash.click();
+  await expect.poll(() => cash.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!)).toBe(6);
+  await page.keyboard.type('15000');
+  await expect(cash).toHaveValue('15,000');
+});
+
+// Nothing in the pay bar is wider than its box.
+const barFits = (page: Page) => page.locator('.pay-bar > div').evaluateAll((all) => all.every((el) => el.scrollWidth <= el.clientWidth));
+
+test.describe('on the smallest phones', () => {
+  test.use({ viewport: { width: 280, height: 500 } });
+
+  test('a very big amount fits, and the box typed in is not under Confirm', async ({ page }) => {
+    await phoneKeyboard(page);
+    await openApp(page);
+    await toCheckout(page);
+    await cashGiven(page).click();
+    // (Typed at a person's speed: this many digits at once and Enter is a barcode scanner.)
+    await page.keyboard.type('999999999', { delay: 100 });
+    await expect(page.locator('.pay-result')).toHaveText(/999,985,499/);
+    expect(await barFits(page)).toBe(true);
+    for (const part of [page.locator('.pay-bar'), cashGiven(page)]) await expectSeen(page, part);
+    // ✓ closes the keyboard, and Confirm is there.
+    await page.keyboard.press('Enter');
+    await expectSeen(page, confirm(page), 0);
+  });
+});
+
 test('a digit in the middle can be fixed, and dollars take cents', async ({ page }) => {
   await openApp(page);
   await toCheckout(page);
