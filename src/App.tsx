@@ -150,7 +150,7 @@ export function App() {
     <div className="app">
       {updateBar}
       {shown === 'menu' && <MenuScreen />}
-      {shown === 'sell' && <SellScreen key={fresh} cart={cart} restaurant={restaurant} />}
+      {shown === 'sell' && <SellScreen key={fresh} cart={cart} restaurant={restaurant} onOpenMenu={() => openTab('menu')} />}
       {shown === 'stock' && <StockScreen />}
       {shown === 'credit' && <CreditScreen />}
       {shown === 'report' && <ReportScreen key={fresh} restaurant={restaurant} onSellAgain={sellAgain} />}

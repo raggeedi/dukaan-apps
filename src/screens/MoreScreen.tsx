@@ -23,6 +23,7 @@ import { useWaitingRows } from '../sync/usePendingChanges';
 import { LanguagePicker } from '../i18n/LanguagePicker';
 import { Copyright, Wordmark } from '../components/Wordmark';
 import { fillRestaurantDemo, hasRestaurantDemo, removeRestaurantDemo } from '../restaurant/demoRestaurant';
+import { isPlateMode } from '../lib/units';
 import { setBusinessType, type BusinessType } from '../restaurant/restaurantActions';
 import meatPhoto from '../assets/meat-shop.jpg';
 import { setMeatShop } from '../meat/meatActions';
@@ -493,7 +494,7 @@ function StaffSettings() {
         )}
         {emailFor && emailTaken(newEmail, emailFor.id) && takenNote}
 
-        <p className="sheet-note">{t('Add a cashier (PIN of 4 to 6 numbers):')}</p>
+        <p className="sheet-note">{isPlateMode() ? t('Add a waiter or cashier (PIN of 4 to 6 numbers):') : t('Add a cashier (PIN of 4 to 6 numbers):')}</p>
         <div className="count-row inline-form">
           <input placeholder={t('Name')} value={name} onChange={(e) => setName(e.target.value)} />
           <input

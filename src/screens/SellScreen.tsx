@@ -60,7 +60,7 @@ function savedAdding(hasDishes: boolean): AddingTo | null {
 // order to be paid later, when the food has come (restaurant/PayLater.tsx).
 // The cart is kept by App, so it stays while the cashier looks at another tab
 // (a client's credit, the stock) in the middle of a sale.
-export function SellScreen({ cart, restaurant = false }: { cart: Cart; restaurant?: boolean }) {
+export function SellScreen({ cart, restaurant = false, onOpenMenu }: { cart: Cart; restaurant?: boolean; onOpenMenu?: () => void }) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   // Which panel is open: none, the cart, or the checkout (payment) step.
@@ -494,6 +494,13 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
       {!isLoading && !emptyShop && products.length === 0 && (
         <p className="empty">{restaurant && search ? t('No dishes found.') : restaurant ? t('No dishes yet. Add them on the Menu tab.') : t('No products found.')}</p>
       )}
+      {!isLoading && restaurant && isOwner && products.length === 0 && !search && category === 'All' && (
+        <div className="report">
+          <button className="primary-button" onClick={onOpenMenu}>
+            {t('Open the Menu')}
+          </button>
+        </div>
+      )}
 
       <div className="product-grid">
         {/* `after`: owner only, a tile at the end of the grid to add a new product.
@@ -560,6 +567,9 @@ export function SellScreen({ cart, restaurant = false }: { cart: Cart; restauran
           onSaved={(name) => {
             cart.clear();
             setSavingOrder(false);
+            // Up to "Waiting to pay", where the order now is: from far down the
+            // menu it looked like it was gone.
+            window.scrollTo(0, 0);
             showMessage(t('{name} saved · pay when the food has come', { name }));
           }}
         />

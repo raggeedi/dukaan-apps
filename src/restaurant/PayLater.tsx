@@ -106,7 +106,8 @@ export function useOpenOrders() {
 
 // ---------- On the Sell screen ----------
 
-// "Waiting to pay · 3 orders" with the first few. Hidden when none.
+// "Waiting to pay · 3 orders" with each one, oldest first (swipe for more: with
+// only the first three, a fourth order just saved was nowhere). Hidden when none.
 export function WaitingStrip({ onOpenList, onOpenOrder }: { onOpenList: () => void; onOpenOrder: (id: string) => void }) {
   const orders = useOpenOrders();
   const now = useNow();
@@ -119,7 +120,7 @@ export function WaitingStrip({ onOpenList, onOpenOrder }: { onOpenList: () => vo
         <u>{t('See all')}</u>
       </button>
       <div className="wait-strip-list">
-        {orders.slice(0, 3).map((o) => {
+        {orders.map((o) => {
           const mins = minutesSince(o.created_at, now);
           return (
             <button key={o.id} className="wait-chip" onClick={() => onOpenOrder(o.id)}>
@@ -205,7 +206,7 @@ export function SaveOrderSheet({
             </button>
           ))}
         </div>
-        <h3>{t('Or write who or where')}</h3>
+        <h3>{t('Or write another table, who or where')}</h3>
         <input
           value={words}
           maxLength={40}
